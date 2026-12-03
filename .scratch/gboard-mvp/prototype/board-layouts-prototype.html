@@ -2407,7 +2407,7 @@
         const onTime = open.filter(ev => !isOverdue(ev, now));
         const dated = onTime.filter(ev => (ev.reopenedOn || eventTime(ev).slice(0, 10)) === today).sort(byTime);
         const anytime = onTime.filter(ev => !eventTime(ev)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        const future = onTime.filter(ev => ev.kind === 'adhoc' && eventTime(ev).slice(0, 10) > today).sort(byTime);
+        const future = onTime.filter(ev => ev.kind === 'adhoc' && eventTime(ev).slice(0, 10) > today && ev.reopenedOn !== today).sort(byTime);
         const completed = store.events
           .filter(ev => ev.status === 'completed' && ev.completedAt?.slice(0, 10) === today)
           .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
@@ -3504,7 +3504,7 @@
             ev.dueAt = d.scheduled ? d.dueDate + (d.dueTime ? 'T' + d.dueTime + ':00' : '') : null;
             ev.reminderLevel = d.scheduled && d.notifyOnce ? 'alert' : 'silent';
             ev.remindAt = ev.reminderLevel === 'alert' ? d.remindAt + ':00' : null;
-            delete ev.reopenedOn;
+            if (existingEvent && ev.dueAt !== existingEvent.dueAt) delete ev.reopenedOn;
           }
           if (isNative) {
             try { await nativeCommand('saveEvent', { event: ev }); } catch (error) { d.saving = false; reportNativeError(error); return; }
