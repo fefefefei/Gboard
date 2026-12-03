@@ -17,7 +17,7 @@ public struct SystemReminder: Equatable, Sendable {
     }
 }
 
-public final class NativeNotificationClient: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+public final class NativeNotificationClient: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable, BoardNotificationServicing {
     public var onAction: (@Sendable (String, String) -> Void)?
     public var onError: (@Sendable (Error) -> Void)?
     private let center: UNUserNotificationCenter
@@ -118,5 +118,11 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
             }
         }
         completionHandler()
+    }
+}
+
+extension NativeNotificationClient {
+    public func replacePending(_ values: [EventNotification]) {
+        replacePending(values.map { SystemReminder(id: $0.id, eventID: $0.eventID, title: $0.title, note: $0.note, fireAt: $0.fireAt) })
     }
 }

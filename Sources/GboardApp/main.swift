@@ -32,6 +32,7 @@ final class GboardApp: NSObject, NSApplicationDelegate {
                 return snapshot
             }
             services.onSummon = { [weak board] in board?.showFront() }
+            services.onReturnToDesktop = { [weak board] in board?.returnToDesktop() }
             services.onCalendarSync = { [weak self] in
                 self?.perform {
                     try engine.syncCalendar()
@@ -90,12 +91,6 @@ final class GboardApp: NSObject, NSApplicationDelegate {
 
 private func selfUnavailable() -> Error {
     NSError(domain: "Gboard", code: 1, userInfo: [NSLocalizedDescriptionKey: "Gboard is unavailable"])
-}
-
-extension NativeNotificationClient: NotificationClient {
-    public func replacePending(_ values: [EventNotification]) {
-        replacePending(values.map { SystemReminder(id: $0.id, eventID: $0.eventID, title: $0.title, note: $0.note, fireAt: $0.fireAt) })
-    }
 }
 
 MainActor.assumeIsolated {

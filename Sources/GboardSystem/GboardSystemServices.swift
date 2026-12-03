@@ -2,17 +2,30 @@ import AppKit
 import CoreGraphics
 import ServiceManagement
 
+public protocol BoardNotificationServicing: NotificationClient {
+    var onAction: (@Sendable (String, String) -> Void)? { get set }
+    var onError: (@Sendable (Error) -> Void)? { get set }
+    func refreshPermission(requestIfNeeded: Bool, completion: @escaping @Sendable (String) -> Void)
+}
+
+public protocol BoardLaunchServicing: AnyObject {
+    var isEnabled: Bool { get }
+    func setEnabled(_ enabled: Bool) throws
+}
+
 @MainActor
 public final class GboardSystemServices: NSObject {
     public var onSummon: (() -> Void)?
+    public var onReturnToDesktop: (() -> Void)?
     public var onCalendarSync: (() -> Void)?
     public var onEvent: ((String, [String: Any]) -> Void)?
     public var onNotificationAction: ((String, String) -> Void)?
     public var onError: ((Error) -> Void)?
-    public let notifications: NativeNotificationClient
+    public let notifications: any BoardNotificationServicing
     public let preferences: BoardPreferences
     private let panel: NSPanel
     private let dataDirectory: URL
+    private let launch: any BoardLaunchServicing
     private let hotkey = BoardHotkeyController()
     private let calendarScheduler = BoardCalendarScheduler()
     private var appearanceObservation: NSKeyValueObservation?
@@ -22,18 +35,19 @@ public final class GboardSystemServices: NSObject {
     private var notificationPermission = "notDetermined"
     private var started = false
 
-    public init(panel: NSPanel, dataDirectory: URL, preferences: BoardPreferences = BoardPreferences(), notifications: NativeNotificationClient = NativeNotificationClient()) {
+    public init(panel: NSPanel, dataDirectory: URL, preferences: BoardPreferences = BoardPreferences(), notifications: any BoardNotificationServicing = NativeNotificationClient(), launch: any BoardLaunchServicing = SMAppLaunchService()) {
         self.panel = panel
         self.dataDirectory = dataDirectory
         self.preferences = preferences
         self.notifications = notifications
+        self.launch = launch
         super.init()
     }
 
     public func start() throws {
         guard !started else { return }
         started = true
-        hotkey.onSummon = { [weak self] in self?.summon() }
+        hotkey.onSummon = { [weak self] in self?.toggleSummon() }
         hotkey.onCapture = { [weak self] value in
             guard let self else { return }
             self.preferences.hotkey = value
@@ -68,8 +82,13 @@ public final class GboardSystemServices: NSObject {
         onSummon?()
     }
 
+    public func toggleSummon() {
+        applyPlacement(anchor: preferences.displayAnchor)
+        if panel.level == .floating { onReturnToDesktop?() } else { onSummon?() }
+    }
+
     public func snapshot() -> [String: Any] {
-        ["appearance": appearance, "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "notificationPermission": notificationPermission, "dataDirectory": dataDirectory.path, "prefs": ["hotkey": preferences.hotkey.label, "displayAnchor": preferences.displayAnchor.rawValue, "theme": preferences.theme.rawValue, "archivePurgeDays": preferences.archivePurgeDays, "launchAtLogin": SMAppService.mainApp.status == .enabled, "tagPaletteColors": preferences.tagPaletteColors]]
+        ["appearance": appearance, "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "notificationPermission": notificationPermission, "dataDirectory": dataDirectory.path, "prefs": ["hotkey": preferences.hotkey.label, "displayAnchor": preferences.displayAnchor.rawValue, "theme": preferences.theme.rawValue, "archivePurgeDays": preferences.archivePurgeDays, "launchAtLogin": launch.isEnabled, "tagPaletteColors": preferences.tagPaletteColors]]
     }
 
     public func handle(command: String, payload: [String: Any]) throws -> Any? {
@@ -106,8 +125,7 @@ public final class GboardSystemServices: NSObject {
                 onCalendarSync?()
             case "launchAtLogin":
                 guard let enabled = value as? Bool else { throw invalidPreference() }
-                if enabled { try SMAppService.mainApp.register() }
-                else { try SMAppService.mainApp.unregister() }
+                try launch.setEnabled(enabled)
                 preferences.defaults.set(enabled, forKey: "launchAtLogin")
             default: return nil
             }

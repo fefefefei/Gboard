@@ -22,6 +22,24 @@ final class BoardPlacementCalculatorTests: XCTestCase {
         XCTAssertEqual(memory.size, CGSize(width: 1000, height: 700))
     }
 
+    func testMainScreenChangeKeepsResidentPlacementAndFallbackFollowsNewMain() {
+        let memory = BoardPlacementMemory(screenID: "external", relativeOrigin: CGPoint(x: 120, y: 80), size: CGSize(width: 760, height: 518))
+        let laptop = BoardScreen(id: "laptop", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true)
+        let external = BoardScreen(id: "external", visibleFrame: CGRect(x: -1920, y: 100, width: 1920, height: 1080))
+        let before = BoardPlacementCalculator.place(memory: memory, screens: [laptop, external], anchor: .resident, mouseLocation: .zero)
+        XCTAssertEqual(before?.screenID, "external")
+        XCTAssertEqual(before?.frame, CGRect(x: -1800, y: 180, width: 760, height: 518))
+        let promoted = BoardScreen(id: "external", visibleFrame: CGRect(x: -1920, y: 100, width: 1920, height: 1080), isMain: true)
+        let demoted = BoardScreen(id: "laptop", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900))
+        let after = BoardPlacementCalculator.place(memory: memory, screens: [demoted, promoted], anchor: .resident, mouseLocation: .zero)
+        XCTAssertEqual(after, before)
+        let laptopMemory = BoardPlacementMemory(screenID: "laptop", relativeOrigin: CGPoint(x: 50, y: 60), size: BoardPlacementCalculator.defaultSize)
+        let fallback = BoardPlacementCalculator.place(memory: laptopMemory, screens: [promoted], anchor: .resident, mouseLocation: .zero)
+        XCTAssertEqual(fallback?.screenID, "external")
+        XCTAssertEqual(fallback?.isFallback, true)
+        XCTAssertEqual(fallback?.frame, CGRect(x: -1870, y: 160, width: 760, height: 518))
+    }
+
     func testMouseAnchorUsesCursorScreenWithoutChangingResidentMemory() {
         let memory = BoardPlacementMemory(screenID: "main", relativeOrigin: CGPoint(x: 50, y: 70), size: CGSize(width: 760, height: 518))
         let screens = [BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true), BoardScreen(id: "upper", visibleFrame: CGRect(x: 0, y: 900, width: 1920, height: 1080))]
