@@ -457,11 +457,11 @@ public final class BoardEngine {
     private func updatePreference(_ key: String, value: Any) throws {
         switch key {
         case "theme":
-            guard let theme = value as? String, ["system", "dark", "light"].contains(theme) else { throw failure("Invalid theme") }
+            guard let raw = value as? String, BoardTheme(rawValue: raw) != nil else { throw failure("Invalid theme") }
         case "displayAnchor":
-            guard let anchor = value as? String, ["常驻显示器", "当前光标屏"].contains(anchor) else { throw failure("Invalid display anchor") }
+            guard let raw = value as? String, BoardDisplayAnchor(rawValue: raw) != nil else { throw failure("Invalid display anchor") }
         case "archivePurgeDays":
-            guard let days = value as? Int, [0, 14, 30].contains(days) else { throw failure("Invalid archive purge interval") }
+            guard let days = value as? Int, BoardPreferences.allowedArchivePurgeDays.contains(days) else { throw failure("Invalid archive purge interval") }
         case "launchAtLogin":
             guard value is Bool else { throw failure("Invalid launch at login value") }
         default: throw failure("Unknown preference")

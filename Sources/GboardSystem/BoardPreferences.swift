@@ -20,6 +20,10 @@ public enum BoardTheme: String, Codable, Sendable {
     case light
 }
 
+public extension BoardPreferences {
+    static let allowedArchivePurgeDays = [0, 14, 30]
+}
+
 public final class BoardPreferences {
     public let defaults: UserDefaults
 

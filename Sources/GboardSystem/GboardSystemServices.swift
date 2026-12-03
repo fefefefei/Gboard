@@ -126,7 +126,7 @@ public final class GboardSystemServices: NSObject {
                 preferences.displayAnchor = anchor
                 applyPlacement(anchor: anchor)
             case "archivePurgeDays":
-                guard let days = value as? Int, [0, 14, 30].contains(days) else { throw invalidPreference() }
+                guard let days = value as? Int, BoardPreferences.allowedArchivePurgeDays.contains(days) else { throw invalidPreference() }
                 preferences.archivePurgeDays = days
                 onCalendarSync?()
             case "launchAtLogin":

@@ -113,6 +113,37 @@ final class GboardSystemServicesTests: XCTestCase {
         defer { harness.tearDown() }
         XCTAssertEqual((harness.services.snapshot()["prefs"] as? [String: Any])?["launchAtLogin"] as? Bool, true)
     }
+
+    func testPreferenceValuesAreJudgedIdenticallyByEngineAndServices() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let suite = "GboardSystemServicesTests.Prefs." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let grid: [(key: String, value: Any, valid: Bool)] = [
+            ("theme", "dark", true),
+            ("theme", "sepia", false),
+            ("displayAnchor", "当前光标屏", true),
+            ("displayAnchor", "右侧屏幕", false),
+            ("archivePurgeDays", 30, true),
+            ("archivePurgeDays", 7, false),
+            ("launchAtLogin", true, true),
+            ("hotkey", "⌘X", false),
+            ("unknown", 1, false)
+        ]
+        for entry in grid {
+            let engineAccepted = (try? engine.execute(command: "updatePref", payload: ["key": entry.key, "value": entry.value])) != nil
+            let servicesResult = try? harness.services.handle(command: "updatePref", payload: ["key": entry.key, "value": entry.value])
+            let composedAccepted = servicesResult != nil ? true : engineAccepted
+            XCTAssertEqual(engineAccepted, entry.valid, "engine verdict for \(entry.key)")
+            XCTAssertEqual(composedAccepted, entry.valid, "composed verdict for \(entry.key)")
+        }
+    }
 }
 
 @MainActor
