@@ -51,3 +51,7 @@
 - 测试宿主的真实 `WKWebView` 经打包离线资源和 `GboardBridge`，在 Event Editor 输入标题与 Markdown 备注并保存，重新打开临时数据库确认内容。另一测试在完成长按确认后注入外部权威状态并立即切换设置：确认及退场结束后才提交完成和切换，外部事件仍保留。修复前该测试观察到设置过早打开且事件仍为 open。测试使用合成 DOM 事件和浮出测试窗口，不能证明实际鼠标、桌面层显示或视觉效果。
 - `xcodebuild ... CODE_SIGNING_ALLOWED=NO test`：18 项 XCTest 全部通过；`python3 scripts/verify-source.py` 与 `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs` 通过。测试日志含系统 AppIntents、WebKit 音频和进程断言警告。
 - 尚未在已安装应用中人工完成三种排期、Tag Picker 拖拽删除、完成/撤销/归档与完整进程重启验收；上述测试不能替代该验收。动画的 0.25× 慢放、实际粒子视觉、失败回滚和后台节流仍待验证。
+
+## 安全暂停
+
+用户于 2026-12-03 因余额不足要求停止。#22 实现 `2a0d784` 已合入 `codex/gboard-mvp`；主代理直接核验 `/tmp/gboard22-final.log` 的 18 项 XCTest、0 失败输出，停止阶段仅复跑静态与桥接快速检查，未重新完整构建或安装。#22 保持开放，#23–#25 未开始。当前 `/Applications/Gboard.app` 仍为 #21 签名版本。恢复入口见 `.scratch/gboard-mvp/handoff/gboard-mvp-implementation-handoff.md`。
