@@ -113,3 +113,13 @@
 - `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过（桥接层未改动，回归确认）。
 
 仍需已安装应用实机验收（本轮静态与测试宿主验证不覆盖）：编辑器开启 alert 保存后真实系统授权弹窗的时机与表现；横幅「完成」动作回写；「已发出」标记在应用重启后对横幅清除场景的实际抑制；真实休眠唤醒路径（`didWakeNotification` → `catchUpAfterWake`）与补发 +1 秒投递时延；真实窗口遮挡/后台下 WKWebView 定时器节流对 S7 墙钟链路的影响；其余 #24/#25 实机清单维持原状。
+
+## 2026-12-04 编辑器滚动条复验
+
+浏览器验证方在 760×518 视口经 HTTP 预览测得 `.editor-stack` `scrollHeight 276 / clientHeight 129`，据此质疑默认编辑器溢出。本轮在真实宿主与预览分别复测，结论：原生 760×518 默认编辑器无纵向滚动条；预览的 370 pt 矮看板是验证方数字的原因，不代表原生窗口。
+
+- 测试宿主真实 `WKWebView`（打包 `gboard://` 资源，`data-native` 生效）：新增 `testEditorDefaultStateShowsNoVerticalScrollbarAtDefaultWindowSize`，空引擎下经 `#btnToolNew` 打开默认编辑器，`window.innerWidth/innerHeight` 为 760/518，`#boardWindow` `offsetWidth/offsetHeight` 为 760/518（外框未变），`#scheduleCard` 处于默认收拢。页面实际滚动的元素是 `form.editor-stack`（`overflow-y: auto`；验证方猜的 `.editor-stack` 恰为正确容器）：`clientHeight 277 / scrollHeight 277 / offsetHeight 277`，内容实高 272（`scrollHeight` 在未溢出时被钳制到 `clientHeight`，故另测子元素高）。余量 5 pt。编辑器视角内无任何 `overflow-y: auto/scroll` 元素出现 `scrollHeight > clientHeight`，`document.scrollingElement` 未溢出，零 JS 错误。断言：`scrollHeight ≤ clientHeight`、`offsetHeight == clientHeight`、无溢出元素、外框 760×518 不变。生产代码零改动——原生默认态本就放得下，无需布局修复。
+- 浏览器预览（无原生桥，`http://127.0.0.1:4173` 只读）：视口 760×518 时复现验证方全部数字——看板 728×370，`.editor-stack` `clientHeight 129 / scrollHeight 276 / offsetHeight 129`。原因在预览台架构：非原生 CSS 里 `.board-window` 高为 `min(518px, calc(100vh - 148px))`，`.stage` 另有 `54px/86px` 上下内边距与菜单栏、原型条占位，760×518 视口下看板只剩 370 pt 高。将视口放大到 792×666 使看板自身恰为 760×518 后：`.editor-stack` `clientHeight 277 / scrollHeight 277 / offsetHeight 277`，内容实高 276，不溢出，与原生一致；276 与原生 272 的 4 pt 差未单独归因（预览种子数据含 4 枚 Tag、原生空引擎仅默认 Tag，且两环境字体渲染不同），两态均在 277 pt 容器内放得下。故「370 pt 矮看板」即为验证方结论的原因，属预览环境差异而非产品缺陷。
+- 余量仅 5 pt 的说明：默认态恰能放下，但任何使内容增高 6 pt 以上的改动（如 Tag 行换行加高）都会触发纵向滚动。这是 CODING_STANDARDS § 4 设计的降级路径（内框溢出才滚动），不视为缺陷；后续改动若抬高默认编辑器内容，须以本测试复验。
+- 该测试使用测试宿主窗口与合成点击，未覆盖已安装 `/Applications/Gboard.app` 的实机外观；原生滚动条为 macOS 覆盖式，`offsetHeight == clientHeight` 断言在出现非覆盖式滚动条时兜底。
+- 命令复验（本工作树实跑）：`xcodegen generate --spec project.yml` 重新生成工程；`xcodebuild ... CODE_SIGNING_ALLOWED=NO test` 通过，日志 `Executed 55 tests, with 0 failures (0 unexpected)`（54 项基线 + 本轮新增 1 项，其中 WebKit 测试 8 项）；`python3 scripts/verify-source.py` 通过；`node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs` 2 项通过。
