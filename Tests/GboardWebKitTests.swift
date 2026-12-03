@@ -114,6 +114,141 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertTrue(events.contains { $0["id"] as? String == "external" })
     }
 
+    func testRenderedBucketsMatchEngineBucketsAcrossDockViews() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        func day(_ offset: Int) -> String {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date())!)
+        }
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "overdue-day", "title": "Overdue day", "dueAt": day(-1)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "overdue-time", "title": "Overdue time", "dueAt": day(-1) + "T08:00:00"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "today", "title": "Today", "dueAt": day(0)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "anytime", "title": "Anytime"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "future", "title": "Future", "dueAt": day(3)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "done", "title": "Done"])
+        _ = try XCTUnwrap(engine).execute(command: "completeEvent", payload: ["id": "done"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "dropped", "title": "Dropped"])
+        _ = try XCTUnwrap(engine).execute(command: "archiveRecord", payload: ["id": "dropped", "kind": "event"])
+        _ = try XCTUnwrap(engine).execute(command: "completeEvent", payload: ["id": "overdue-day"])
+        _ = try XCTUnwrap(engine).execute(command: "saveRule", payload: ["id": "daily", "title": "Daily rule", "schedule": ["kind": "daily", "time": "08:00"]])
+        let expected = try XCTUnwrap(try XCTUnwrap(engine).snapshot()["buckets"] as? [String: Any])
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        let tracker = WKUserScript(source: "window.__gboardErrors = []; window.addEventListener('error', e => window.__gboardErrors.push(e.message)); window.addEventListener('unhandledrejection', e => window.__gboardErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        board.webView.configuration.userContentController.addUserScript(tracker)
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let overview = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            await waitUntil(() => document.querySelector('.overview-detail [data-card-id="anytime"]'));
+            return {
+                pending: [...document.querySelectorAll('.overview-detail [data-card-id]')].map(el => el.dataset.cardId),
+                completed: [...document.querySelectorAll('.rail-card[data-card-id]')].map(el => el.dataset.cardId),
+                triggerHidden: document.getElementById('overdueTriggerWrap').classList.contains('hidden'),
+                badge: document.querySelector('.overdue-badge-num')?.textContent ?? ''
+            };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(Set(overview?["pending"] as? [String] ?? []), Set(ids(expected["overviewPending"])))
+        XCTAssertEqual(overview?["completed"] as? [String], ids(expected["overviewCompleted"]))
+        XCTAssertEqual(overview?["triggerHidden"] as? Bool, false)
+        XCTAssertEqual(overview?["badge"] as? String, String((expected["overdue"] as? [[String: Any]])?.count ?? 0))
+        let plans = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            document.querySelector('#viewBaseIcons button[aria-label="今日"]').click();
+            await new Promise(r => setTimeout(r, 200));
+            document.querySelector('#viewBaseIcons button[aria-label="计划"]').click();
+            await waitUntil(() => document.querySelector('[data-list="future"]'));
+            return {
+                rules: [...document.querySelectorAll('[data-list="rules"] [data-card-id]')].map(el => el.dataset.cardId.replace(/^rule:/, '')),
+                future: [...document.querySelectorAll('[data-list="future"] [data-card-id]')].map(el => el.dataset.cardId),
+                completeButtons: document.querySelectorAll('[data-list="rules"] [data-hold-complete], [data-list="future"] [data-hold-complete]').length,
+                titles: [...document.querySelectorAll('h3')].map(h => h.textContent)
+            };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(Set(plans?["rules"] as? [String] ?? []), Set(ids(expected["plansRules"])))
+        XCTAssertEqual(Set(plans?["future"] as? [String] ?? []), Set(ids(expected["plansEvents"])))
+        XCTAssertEqual(plans?["completeButtons"] as? Int, 0)
+        let planTitles = plans?["titles"] as? [String] ?? []
+        XCTAssertTrue(planTitles.contains("循环计划"))
+        XCTAssertTrue(planTitles.contains("未来事项"))
+        let archive = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            document.querySelector('#viewBaseIcons button[aria-label="归档"]').click();
+            await waitUntil(() => document.querySelector('[data-list="history"]'));
+            return {
+                inactive: [...document.querySelectorAll('[data-list="inactive"] [data-card-id]')].map(el => el.dataset.cardId.replace(/^rule:/, '')),
+                history: [...document.querySelectorAll('[data-list="history"] [data-card-id]')].map(el => el.dataset.cardId),
+                titles: [...document.querySelectorAll('h3')].map(h => h.textContent)
+            };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(Set(archive?["inactive"] as? [String] ?? []), Set(ids(expected["archiveRecords"])))
+        XCTAssertEqual(Set(archive?["history"] as? [String] ?? []), Set(ids(expected["archiveCompleted"])))
+        let archiveTitles = archive?["titles"] as? [String] ?? []
+        XCTAssertTrue(archiveTitles.contains("已停用 / 已归档"))
+        XCTAssertTrue(archiveTitles.contains("历史已完成"))
+        let overdue = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            document.getElementById('btnOverdueToggle').click();
+            await waitUntil(() => document.querySelector('[data-list="overdue"] [data-card-id]'));
+            return [...document.querySelectorAll('[data-list="overdue"] [data-card-id]')].map(el => el.dataset.cardId);
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String]
+        XCTAssertEqual(Set(overdue ?? []), Set(ids(expected["overdue"])))
+        let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
+        XCTAssertEqual(errors, [])
+    }
+
+    func testOverdueTriggerAppearsWhenPreciseDueTimePasses() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        let dueAt = formatter.string(from: Date().addingTimeInterval(4))
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "probe", "title": "Precise probe", "dueAt": dueAt])
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let before = try await board.webView.callAsyncJavaScript("""
+            const wrap = document.getElementById('overdueTriggerWrap');
+            for (let i = 0; i < 100 && !document.querySelector('.overview-detail [data-card-id="probe"]'); i++) await new Promise(r => setTimeout(r, 50));
+            return { hidden: wrap.classList.contains('hidden'), badge: document.querySelector('.overdue-badge-num')?.textContent ?? '' };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(before?["hidden"] as? Bool, true)
+        XCTAssertEqual(before?["badge"] as? String, "0")
+        let after = try await board.webView.callAsyncJavaScript("""
+            const wrap = document.getElementById('overdueTriggerWrap');
+            for (let i = 0; i < 240 && wrap.classList.contains('hidden'); i++) await new Promise(r => setTimeout(r, 50));
+            return { hidden: wrap.classList.contains('hidden'), badge: document.querySelector('.overdue-badge-num')?.textContent ?? '', pendingCards: document.querySelectorAll('.overview-detail [data-card-id]').length };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(after?["hidden"] as? Bool, false)
+        XCTAssertEqual(after?["badge"] as? String, "1")
+        XCTAssertEqual(after?["pendingCards"] as? Int, 0)
+    }
+
     func testEditorSavesThroughNativeBridgeAndReopensFromDatabase() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests." + UUID().uuidString
@@ -160,6 +295,10 @@ final class GboardWebKitTests: XCTestCase {
         let reopenedEvents = try XCTUnwrap(try reopened.snapshot()["events"] as? [[String: Any]])
         XCTAssertEqual(reopenedEvents.first?["title"] as? String, "Native editor event")
         XCTAssertEqual(reopenedEvents.first?["note"] as? String, "**native note**")
+    }
+
+    private func ids(_ value: Any?) -> [String] {
+        (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
 
 }

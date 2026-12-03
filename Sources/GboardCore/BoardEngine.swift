@@ -174,8 +174,11 @@ public final class BoardEngine {
                     }
                     event["instanceEdited"] = true
                 } else {
-                    if let due = input["dueAt"] { event["dueAt"] = due is NSNull || (due as? String)?.isEmpty == true ? NSNull() : try dateString(due, allowDay: true) as Any }
-                    event["reopenedOn"] = NSNull()
+                    if let due = input["dueAt"] {
+                        let schedule: Any = due is NSNull || (due as? String)?.isEmpty == true ? NSNull() : try dateString(due, allowDay: true)
+                        if (event["dueAt"] as? String) != (schedule as? String) || (event["dueAt"] is NSNull) != (schedule is NSNull) { event["reopenedOn"] = NSNull() }
+                        event["dueAt"] = schedule
+                    }
                 }
                 if let remind = input["remindAt"] { event["remindAt"] = remind is NSNull || (remind as? String)?.isEmpty == true ? NSNull() : try dateString(remind, allowDay: false) as Any }
                 if event["reminderLevel"] as? String == "alert" {
@@ -216,6 +219,7 @@ public final class BoardEngine {
                     guard item["status"] as? String == "archived" || (table == "events" && item["status"] as? String == "completed") else { throw failure("Only an archived or completed record can be restored") }
                     if table == "rules" {
                         item["status"] = "active"
+                        try db.execute(sql: "UPDATE events SET status='open', archived_at=NULL WHERE rule_id=? AND status='archived' AND completed_at IS NULL AND substr(scheduled_at,1,10)=?", arguments: [id, day(now)])
                     } else {
                         item["status"] = "open"
                         item["completedAt"] = NSNull()
