@@ -389,6 +389,70 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(commands, ["requestNotificationPermission", "openNotificationSettings"])
     }
 
+    func testEditorDefaultStateShowsNoVerticalScrollbarAtDefaultWindowSize() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        let tracker = WKUserScript(source: "window.__gboardErrors = []; window.addEventListener('error', e => window.__gboardErrors.push(e.message)); window.addEventListener('unhandledrejection', e => window.__gboardErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        board.webView.configuration.userContentController.addUserScript(tracker)
+        board.load()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let measured = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            await waitUntil(() => document.querySelector('#btnToolNew'));
+            document.querySelector('#btnToolNew').click();
+            await waitUntil(() => document.querySelector('.editor-stack #edTitle'));
+            await new Promise(resolve => setTimeout(resolve, 600));
+            const stack = document.querySelector('.editor-stack');
+            const scrollingElement = document.scrollingElement;
+            const overflowers = [...document.querySelectorAll('.view-pane *')].filter(el => {
+                const overflowY = getComputedStyle(el).overflowY;
+                return (overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+            }).map(el => el.id || String(el.className));
+            return {
+                width: window.innerWidth, height: window.innerHeight,
+                native: document.documentElement.hasAttribute('data-native'),
+                boardWidth: document.getElementById('boardWindow').offsetWidth,
+                boardHeight: document.getElementById('boardWindow').offsetHeight,
+                stackClientHeight: stack.clientHeight,
+                stackScrollHeight: stack.scrollHeight,
+                stackOffsetHeight: stack.offsetHeight,
+                stackContentHeight: [...stack.children].reduce((sum, el) => sum + el.offsetHeight, 0) + Math.max(0, stack.children.length - 1) * parseFloat(getComputedStyle(stack).rowGap || 0),
+                pageClientHeight: scrollingElement.clientHeight,
+                pageScrollHeight: scrollingElement.scrollHeight,
+                scheduleCardHidden: document.getElementById('scheduleCard').hidden,
+                verticalOverflowers: overflowers
+            };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        let result = try XCTUnwrap(measured)
+        XCTAssertEqual(result["width"] as? Int, 760)
+        XCTAssertEqual(result["height"] as? Int, 518)
+        XCTAssertEqual(result["native"] as? Bool, true)
+        XCTAssertEqual(result["boardWidth"] as? Int, 760)
+        XCTAssertEqual(result["boardHeight"] as? Int, 518)
+        XCTAssertEqual(result["scheduleCardHidden"] as? Bool, true)
+        let stackClientHeight = try XCTUnwrap(result["stackClientHeight"] as? Int)
+        let stackScrollHeight = try XCTUnwrap(result["stackScrollHeight"] as? Int)
+        let stackOffsetHeight = try XCTUnwrap(result["stackOffsetHeight"] as? Int)
+        XCTAssertLessThanOrEqual(stackScrollHeight, stackClientHeight, "editor stack scrollHeight \(stackScrollHeight) exceeds clientHeight \(stackClientHeight)")
+        XCTAssertEqual(stackOffsetHeight, stackClientHeight, "editor stack offsetHeight \(stackOffsetHeight) differs from clientHeight \(stackClientHeight)")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(result["pageScrollHeight"] as? Int), try XCTUnwrap(result["pageClientHeight"] as? Int))
+        XCTAssertEqual(result["verticalOverflowers"] as? [String] ?? ["unavailable"], [])
+        let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
+        XCTAssertEqual(errors ?? ["unavailable"], [])
+    }
+
     private func ids(_ value: Any?) -> [String] {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
