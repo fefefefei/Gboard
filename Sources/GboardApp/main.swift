@@ -39,6 +39,12 @@ final class GboardApp: NSObject, NSApplicationDelegate {
                     board.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
                 }
             }
+            services.onWake = { [weak self] in
+                self?.perform {
+                    try engine.catchUpAfterWake()
+                    board.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
+                }
+            }
             services.onEvent = { [weak self, weak board] event, payload in
                 board?.bridge.send(event: event, payload: payload)
                 self?.perform {

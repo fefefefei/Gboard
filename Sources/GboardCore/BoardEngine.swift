@@ -7,13 +7,15 @@ public struct EventNotification: Equatable {
     public let title: String
     public let note: String
     public let fireAt: Date
+    public let wakeCatchUp: Bool
 
-    public init(id: String, eventID: String, title: String, note: String, fireAt: Date) {
+    public init(id: String, eventID: String, title: String, note: String, fireAt: Date, wakeCatchUp: Bool = false) {
         self.id = id
         self.eventID = eventID
         self.title = title
         self.note = note
         self.fireAt = fireAt
+        self.wakeCatchUp = wakeCatchUp
     }
 }
 
@@ -249,7 +251,7 @@ public final class BoardEngine {
         case "syncCalendar": try syncCalendar()
         default: throw failure("Unknown command: \(command)")
         }
-        try reconcileNotifications()
+        try reconcileNotifications(wake: false)
         return try snapshot()
     }
 
@@ -268,7 +270,14 @@ public final class BoardEngine {
         lock.lock()
         defer { lock.unlock() }
         try database.write { db in try syncCalendar(db, now: clock()) }
-        try reconcileNotifications()
+        try reconcileNotifications(wake: false)
+    }
+
+    public func catchUpAfterWake() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try database.write { db in try syncCalendar(db, now: clock()) }
+        try reconcileNotifications(wake: true)
     }
 
     private func syncCalendar(_ db: Database, now: Date) throws {
@@ -343,18 +352,19 @@ public final class BoardEngine {
         return event
     }
 
-    private func reconcileNotifications() throws {
+    private func reconcileNotifications(wake: Bool) throws {
         guard let notificationClient else { return }
         let now = clock()
         let today = day(now)
         let notifications: [EventNotification] = try database.read { db in
             try records(db, table: "events").compactMap { event -> EventNotification? in
                 guard event["status"] as? String == "open", event["reminderLevel"] as? String == "alert", let remind = event["remindAt"] as? String, let scheduled = date(remind), let id = event["id"] as? String else { return nil }
-                let fireAt: Date
-                if scheduled > now { fireAt = scheduled }
-                else if day(scheduled) == today { fireAt = now.addingTimeInterval(1) }
-                else { return nil }
-                return EventNotification(id: "gboard.event." + id + "." + remind, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: fireAt)
+                let notificationID = "gboard.event." + id + "." + remind
+                if scheduled > now {
+                    return EventNotification(id: notificationID, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: scheduled)
+                }
+                guard day(scheduled) == today else { return nil }
+                return EventNotification(id: notificationID, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: wake ? now.addingTimeInterval(1) : scheduled, wakeCatchUp: wake)
             }.sorted { $0.fireAt == $1.fireAt ? $0.id < $1.id : $0.fireAt < $1.fireAt }
         }
         notificationClient.replacePending(notifications)

@@ -142,3 +142,70 @@ private final class LaunchDouble: BoardLaunchServicing {
         enabledWrite = enabled
     }
 }
+
+final class NativeNotificationSyncPlanTests: XCTestCase {
+    private let now = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
+
+    private func reminder(fireAt: Date, wakeCatchUp: Bool = false, id: String = "gboard.event.one.2026-12-03T08:30:00") -> EventNotification {
+        EventNotification(id: id, eventID: "one", title: "Standup", note: "", fireAt: fireAt, wakeCatchUp: wakeCatchUp)
+    }
+
+    func testClearedDeliveredBannerNeverReissuesOnOrdinarySyncOrWake() {
+        let issued = NativeNotificationClient.syncPlan(desired: [reminder(fireAt: now.addingTimeInterval(-3600))], validIDs: [reminder(fireAt: now).id], pendingIDs: [], deliveredIDs: [], issuedIDs: [reminder(fireAt: now).id], now: now)
+        XCTAssertEqual(issued.add, [])
+        XCTAssertEqual(issued.markIssued, [])
+        let wake = NativeNotificationClient.syncPlan(desired: [reminder(fireAt: now.addingTimeInterval(1), wakeCatchUp: true)], validIDs: [reminder(fireAt: now).id], pendingIDs: [], deliveredIDs: [], issuedIDs: [reminder(fireAt: now).id], now: now)
+        XCTAssertEqual(wake.add, [])
+        XCTAssertEqual(wake.markIssued, [])
+    }
+
+    func testOrdinarySyncSkipsDueReminderWhileWakeSignalDeliversItOnce() {
+        let due = reminder(fireAt: now.addingTimeInterval(-3600))
+        let ordinary = NativeNotificationClient.syncPlan(desired: [due], validIDs: [due.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(ordinary.add, [])
+        let wake = reminder(fireAt: now.addingTimeInterval(1), wakeCatchUp: true)
+        let delivered = NativeNotificationClient.syncPlan(desired: [wake], validIDs: [wake.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(delivered.add.map(\.id), [wake.id])
+        XCTAssertEqual(delivered.markIssued, [wake.id])
+        let repeated = NativeNotificationClient.syncPlan(desired: [wake], validIDs: [wake.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [wake.id], now: now)
+        XCTAssertEqual(repeated.add, [])
+    }
+
+    func testObservedDeliveryIsAdoptedAsIssuedOnce() {
+        let due = reminder(fireAt: now.addingTimeInterval(-3600))
+        let plan = NativeNotificationClient.syncPlan(desired: [due], validIDs: [due.id], pendingIDs: [], deliveredIDs: [due.id], issuedIDs: [], now: now)
+        XCTAssertEqual(plan.add, [])
+        XCTAssertEqual(plan.markIssued, [due.id])
+    }
+
+    func testFutureReminderSchedulesOnceAndPendingRequestIsNotReadded() {
+        let future = reminder(fireAt: now.addingTimeInterval(3600))
+        let fresh = NativeNotificationClient.syncPlan(desired: [future], validIDs: [future.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(fresh.add.map(\.id), [future.id])
+        XCTAssertEqual(fresh.markIssued, [])
+        let scheduled = NativeNotificationClient.syncPlan(desired: [future], validIDs: [future.id], pendingIDs: [future.id], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(scheduled.add, [])
+    }
+
+    func testStalePendingAndDeliveredRequestsAreRemovedAfterEventLeavesQueue() {
+        let staleID = "gboard.event.gone.2026-12-03T08:30:00"
+        let foreignID = "com.other.app.notification"
+        let plan = NativeNotificationClient.syncPlan(desired: [], validIDs: [], pendingIDs: [staleID, foreignID], deliveredIDs: [staleID, foreignID], issuedIDs: [], now: now)
+        XCTAssertEqual(plan.removePending, [staleID])
+        XCTAssertEqual(plan.removeDelivered, [staleID])
+    }
+
+    func testIssueStorePersistsAndPrunesMarksByDay() throws {
+        let suite = "NativeNotificationSyncPlanTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReminderIssueStore(defaults: defaults)
+        store.markIssued("a", day: "2026-12-02")
+        store.markIssued("b", day: "2026-12-03")
+        XCTAssertEqual(store.issuedIDs(), ["a", "b"])
+        store.pruneIssued(earlierThan: "2026-12-03")
+        XCTAssertEqual(store.issuedIDs(), ["b"])
+        store.markIssued("b", day: "2026-12-03")
+        XCTAssertEqual(store.issuedIDs(), ["b"])
+    }
+}

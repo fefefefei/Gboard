@@ -18,6 +18,7 @@ public final class GboardSystemServices: NSObject {
     public var onSummon: (() -> Void)?
     public var onReturnToDesktop: (() -> Void)?
     public var onCalendarSync: (() -> Void)?
+    public var onWake: (() -> Void)?
     public var onEvent: ((String, [String: Any]) -> Void)?
     public var onNotificationAction: ((String, String) -> Void)?
     public var onError: ((Error) -> Void)?
@@ -62,6 +63,7 @@ public final class GboardSystemServices: NSObject {
             DispatchQueue.main.async { self?.onError?(error) }
         }
         calendarScheduler.onSync = { [weak self] in self?.onCalendarSync?() }
+        calendarScheduler.onWake = { [weak self] in self?.onWake?() }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didMoveNotification, object: panel)

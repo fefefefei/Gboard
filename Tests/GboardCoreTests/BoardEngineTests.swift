@@ -349,23 +349,34 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T12:00:00"])
     }
 
-    func testWakeCatchUpDeliversTodaysDueAlertOnceWithoutDuplicates() throws {
+    func testOrdinarySyncNeverReissuesTodaysDueReminderWhileWakeCatchUpFlagsIt() throws {
         let recorder = NotificationRecorder()
         var now = try testDate("2026-12-03T09:00:00")
         let engine = try makeEngine(clock: { now }, notifications: recorder)
         _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Standup", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T08:30:00"])
         XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T08:30:00"])
         XCTAssertEqual(recorder.latest.map(\.eventID), ["one"])
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T09:00:01")])
+        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T08:30:00")])
+        XCTAssertEqual(recorder.latest.map(\.wakeCatchUp), [false])
         try engine.syncCalendar()
         XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T08:30:00"])
+        XCTAssertEqual(recorder.latest.map(\.wakeCatchUp), [false])
+        try engine.catchUpAfterWake()
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T08:30:00"])
         XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T09:00:01")])
+        XCTAssertEqual(recorder.latest.map(\.wakeCatchUp), [true])
         now = try testDate("2026-12-03T10:00:00")
         try engine.syncCalendar()
         XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T08:30:00"])
+        XCTAssertEqual(recorder.latest.map(\.wakeCatchUp), [false])
+        try engine.catchUpAfterWake()
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T08:30:00"])
         XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T10:00:01")])
+        XCTAssertEqual(recorder.latest.map(\.wakeCatchUp), [true])
         now = try testDate("2026-12-04T09:00:00")
         try engine.syncCalendar()
+        XCTAssertEqual(recorder.latest, [])
+        try engine.catchUpAfterWake()
         XCTAssertEqual(recorder.latest, [])
     }
 
