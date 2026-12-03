@@ -1731,6 +1731,9 @@
       let notificationPermission = null;
       let dataDirectory = '';
       let nativeMutationCount = 0;
+      let pendingConfirmations = 0;
+      let deferredView = null;
+      let deferredColumn = null;
       let deferredNativeState = null;
       const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
       const f2 = n => n.toFixed(2);
@@ -2334,8 +2337,12 @@
             confirmed = true;
             btnEl.classList.remove('holding');
             btnEl.classList.add('burst');
+            pendingConfirmations += 1;
             if (withConfetti) spawnConfetti(btnEl, confettiColor);
-            after(withConfetti ? 0.54 : 0.12, () => onConfirm?.());
+            after(withConfetti ? 0.54 : 0.12, () => {
+              onConfirm?.();
+              pendingConfirmations -= 1;
+            });
             return;
           }
           holdRaf = requestAnimationFrame(holdLoop);
@@ -2343,7 +2350,7 @@
 
         btnEl.addEventListener('pointerdown', e => {
           e.stopPropagation();
-          if (e.button !== 0 || holding || confirmed) return;
+          if (e.button !== 0 || holding || confirmed || pendingConfirmations || focusDeck.hasPendingExits() || nativeMutationCount) return;
           holding = true;
           holdStart = engine.clock;
           btnEl.classList.add('holding');
@@ -2356,7 +2363,7 @@
           if (e.key !== ' ' && e.key !== 'Enter') return;
           e.preventDefault();
           e.stopPropagation();
-          if (e.repeat || holding || confirmed) return;
+          if (e.repeat || holding || confirmed || pendingConfirmations || focusDeck.hasPendingExits() || nativeMutationCount) return;
           holding = true;
           holdStart = engine.clock;
           btnEl.classList.add('holding');
@@ -3112,6 +3119,7 @@
       })();
 
       function setActiveCol(col, keepFocus) {
+        if (pendingConfirmations || focusDeck.hasPendingExits() || nativeMutationCount) { deferredColumn = { col, keepFocus }; return; }
         if (ui.activeCol === col) return;
         if (ui.focusedId) focusDeck.setFocused(null);
         railPress.t = 1;
@@ -5074,6 +5082,7 @@
 
       function switchWindowView(nextView) {
         railPress.t = 1;
+        if (pendingConfirmations || focusDeck.hasPendingExits() || nativeMutationCount) { deferredView = nextView; return; }
         if (nextView === ui.view) return;
         const prevView = ui.view;
         if (prevView === 'editor') { ui.editorDraft = null; ui.syncTagPicker = null; }
@@ -5158,10 +5167,20 @@
         renderViewMotion();
         perspectiveDock.frameRender();
         focusDeck.frameRender();
-        if (isNative && !nativeMutationCount && !focusDeck.hasPendingExits() && deferredNativeState) {
+        if (isNative && !pendingConfirmations && !nativeMutationCount && !focusDeck.hasPendingExits() && deferredNativeState) {
           const state = deferredNativeState;
           deferredNativeState = null;
           applyNativeState(state);
+        }
+        if (!pendingConfirmations && !nativeMutationCount && !focusDeck.hasPendingExits() && deferredView) {
+          const nextView = deferredView;
+          deferredView = null;
+          deferredColumn = null;
+          switchWindowView(nextView);
+        } else if (!pendingConfirmations && !nativeMutationCount && !focusDeck.hasPendingExits() && deferredColumn) {
+          const { col, keepFocus } = deferredColumn;
+          deferredColumn = null;
+          if (ui.view === 'overview') setActiveCol(col, keepFocus);
         }
         updateTelemetryLive();
       });
@@ -5323,7 +5342,7 @@
         document.getElementById('menubarClock').textContent = `${now.getMonth() + 1}月${now.getDate()}日 周${weekdayNames[now.getDay()]} ${now.toTimeString().slice(0, 5)}`;
         if (!activePane || (!dayChanged && !changed && overdue === lastOverdue)) return;
         lastOverdue = overdue;
-        if (ui.view === 'editor' || ui.view === 'settings' || (isNative && focusDeck.hasPendingExits())) {
+        if (ui.view === 'editor' || ui.view === 'settings' || (pendingConfirmations || focusDeck.hasPendingExits())) {
           perspectiveDock.updateBadges();
           updateTopBarUI();
           renderInspectorOnly();
@@ -5358,7 +5377,7 @@
       function applyNativeState(payload) {
         const state = payload?.state || payload;
         if (!state?.tags || !state?.rules || !state?.events || !state?.prefs) return;
-        if (nativeMutationCount > 0 || focusDeck.hasPendingExits()) { deferredNativeState = state; return; }
+        if (pendingConfirmations || nativeMutationCount > 0 || focusDeck.hasPendingExits()) { deferredNativeState = state; return; }
         const tagsChanged = JSON.stringify(store.tags) !== JSON.stringify(state.tags) || JSON.stringify(store.tagColors) !== JSON.stringify(state.tagColors);
         store = { ...state, tags: state.tags.map(tag => ({ ...tag, isDefault: tag.id === 'default' })), tagColors: state.tagColors || state.prefs.tagPaletteColors || [...DEFAULT_TAG_COLORS] };
         setTheme(store.prefs.theme);
