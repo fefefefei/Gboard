@@ -70,3 +70,22 @@
 - `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过。
 - `xcodegen generate --spec project.yml`：工程重新生成成功。
 - 未由自动化覆盖、仍需实机验收的项目：`DispatchWallTime` 午夜定时器与真实系统休眠唤醒补检（`BoardCalendarScheduler` 无单测，实际触发顺序与次数未验证）；在已安装运行中的 Gboard 内完成 Perspective Dock 三页切换、Overdue Trigger 显隐、Archive 恢复停用规则与逾期事项、以及重启与系统时间跨日推进后的界面实时同步（WebKit 测试使用测试宿主窗口与合成点击，不等于已安装应用实测）；真实系统时间跨日的日历日变更通知路径。#23 验收第 1 条的引擎部分已全部由测试覆盖；第 2 条整体仍开放。
+
+## 2026-12-04 #24 复验
+
+- `xcodegen generate --spec project.yml`：重新生成工程，纳入新增的 `GboardSystemServicesTests` 与 `BoardLaunchService.swift`。
+- `xcodebuild ... CODE_SIGNING_ALLOWED=NO test`：45 项 XCTest 全部通过（日志 `Executed 45 tests, with 0 failures`）。相对 #23 基线（30 项）新增 15 项：
+  - 通知队列幂等（模拟 `NotificationClient` 与受控时钟）：多次改动、完成、恢复、归档后 `replacePending` 始终携带全量最新队列且不累积；通知请求 ID 为 `gboard.event.<eventID>.<remindAt>`，随提醒时刻变化生成新 ID（`testNotificationQueueRecomputesIdempotentlyAcrossEditsAndLifecycle`）。silent 事件与已跨日的过期 `remindAt` 不进队列（`testSilentEventsAndPastReminderDaysStayOutOfQueue`）。
+  - 唤醒补提醒（独立提交 `79a110a`，可单独回退）：当日已到期的 `alert` 事件在唤醒/同步后立即补发（同步时刻 +1 秒触发），重复同步同 ID 不重复；跨休眠已到期的延后提醒同样补发且不重复；次日轮转后不再补发（`testWakeCatchUpDeliversTodaysDueAlertOnceWithoutDuplicates`、`testSnoozedReminderComingDueAcrossSleepIsCaughtUpAfterWake`）。配套 `NativeNotificationClient` 不再按 `fireAt > Date()` 丢件，并跳过已投递的同 ID 通知防止重复弹横幅。
+  - 延后 15 分钟（沿用 #14 schema，不加列）：`snoozeEvent` 以点击时刻 +15 分钟覆写 `remindAt`、对循环实例置 `instanceEdited = true` 并重排通知；其后 Rule 更新不覆盖该实例（`testSnoozeActionWritesClickTimePlusFifteenMinutesAndReschedules`）。
+  - 新建 Rule 默认 `silent` 且不产生通知（`testNewRuleDefaultsToSilentReminderWithoutNotification`；前端初值本就为 `silent`，未改）。
+  - `updatePref` 拒绝 `hotkey` 键，原生录制流程写入的 `hotkey` 字典不被引擎覆盖（`testUpdatePrefNeverOverwritesNativeHotkeyCaptureValue`）。
+  - 全局快捷键呼出切换：桌面层级呼出浮出、浮出层级呼出退回桌面；重开路径恒为仅浮出（`testHotkeyToggleBringsToFrontFromDesktopAndReturnsToDesktopWhenFront`、`testReopenSummonAlwaysBringsToFrontRegardlessOfLevel`）。
+  - 通知权限闭环：`notDetermined` 时 App Settings 权限按钮改发 `requestNotificationPermission`（原生经 `UNUserNotificationCenter.requestAuthorization` 申请并回推 `notificationPermissionDidChange`），已授权时继续跳转系统设置（`testPermissionRequestFromNotDeterminedAsksSystemAndEmitsChange`、`testPermissionRefreshWhenAuthorizedSkipsSystemPrompt`、`testNotificationPermissionControlRequestsAuthorizationWhenUndetermined`）。
+  - 开机自启经 `BoardLaunchServicing` 接缝读写，快照状态来自接缝；测试注入替身，不触达 `SMAppService`（`testLaunchAtLoginPreferenceRoutesThroughLaunchService`、`testSnapshotReportsLaunchStatusThroughService`）。
+  - 多屏定位：主屏标志在两屏间移动后常驻记忆不受影响，记忆屏断开时回退目标跟随新主屏（`testMainScreenChangeKeepsResidentPlacementAndFallbackFollowsNewMain`）。
+  - 无声通知对齐（#7 Answer）：`content.sound` 置空、`willPresent` 返回 `[.banner, .list]`、授权选项仅 `[.alert]`。该路径直连真实 `UNUserNotificationCenter`，按测试约束不进入测试，无自动化断言。
+- `python3 scripts/verify-source.py`：含前端权限按钮分支改动在内的零注释、JavaScript 语法与离线资源检查通过。
+- `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过。
+- 分支已合并 `codex/gboard-mvp`（其顶端未移动），合并后复跑上述四项命令全部通过，`git status` 干净。
+- 未由自动化覆盖、仍需已安装应用实机验收的项目：真实 `UNUserNotificationCenter` 的授权弹窗、横幅展示与「完成 / 延后 15 分钟」动作回写看板；已投递通知跳过去重与横幅被手动清除后的补发行为；补提醒 +1 秒触发的实际投递时延与休眠唤醒路径；`RegisterEventHotKey` 默认 `⌃⌥ Space` 呼出/退回与设置页录制（`BoardHotkeyController` 无单测）；录制态 `NSEvent` 本地监听与 Esc 取消；`SMAppService.mainApp` 真实注册与登录项状态；`NSApplication.didChangeScreenParameters` 热插拔到 `BoardPlacementCalculator` 的端到端接线（计算器为纯函数已测）；重置位置尺寸、Finder 打开数据目录、退出应用、外观与减弱动态效果实时同步（相关原生实现未改动，属 #24 验收第 3 条实机清单）。
