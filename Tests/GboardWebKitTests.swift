@@ -297,6 +297,52 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(reopenedEvents.first?["note"] as? String, "**native note**")
     }
 
+    func testNotificationPermissionControlRequestsAuthorizationWhenUndetermined() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.bridge.commandHandler = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = {
+            bootstrap.fulfill()
+            return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true, "notificationPermission": "notDetermined"]
+        }
+        var commands: [String] = []
+        board.bridge.commandHandler = { command, _ in commands.append(command); return [:] }
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        _ = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            await waitUntil(() => document.querySelector('#btnToolSettings'));
+            document.querySelector('#btnToolSettings').click();
+            await waitUntil(() => document.querySelector('#openNotificationSettings'));
+            document.querySelector('#openNotificationSettings').click();
+            return document.querySelector('#openNotificationSettings').textContent;
+            """, arguments: [:], in: nil, contentWorld: .page) as? String
+        for _ in 0..<100 { if commands.count >= 1 { break }; try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(commands, ["requestNotificationPermission"])
+        board.bridge.send(event: "notificationPermissionDidChange", payload: ["notificationPermission": "authorized"])
+        let label = try await board.webView.callAsyncJavaScript("""
+            const button = document.querySelector('#openNotificationSettings');
+            for (let i = 0; i < 100 && button.textContent !== '已授权'; i++) await new Promise(r => setTimeout(r, 50));
+            button.click();
+            return button.textContent;
+            """, arguments: [:], in: nil, contentWorld: .page) as? String
+        XCTAssertEqual(label, "已授权")
+        for _ in 0..<100 { if commands.count >= 2 { break }; try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(commands, ["requestNotificationPermission", "openNotificationSettings"])
+    }
+
     private func ids(_ value: Any?) -> [String] {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
