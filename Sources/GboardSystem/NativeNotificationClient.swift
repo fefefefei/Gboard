@@ -1,28 +1,12 @@
 import Foundation
 import UserNotifications
 
-public struct SystemReminder: Equatable, Sendable {
-    public let id: String
-    public let eventID: String
-    public let title: String
-    public let note: String
-    public let fireAt: Date
-
-    public init(id: String, eventID: String, title: String, note: String, fireAt: Date) {
-        self.id = id
-        self.eventID = eventID
-        self.title = title
-        self.note = note
-        self.fireAt = fireAt
-    }
-}
-
 public final class NativeNotificationClient: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable, BoardNotificationServicing {
     public var onAction: (@Sendable (String, String) -> Void)?
     public var onError: (@Sendable (Error) -> Void)?
     private let center: UNUserNotificationCenter
     private let queue = DispatchQueue(label: "com.fefefefei.Gboard.notifications")
-    private var desired: [SystemReminder] = []
+    private var desired: [EventNotification] = []
     private var revision = 0
     private var synchronizing = false
     private let categoryID = "gboard.event"
@@ -35,7 +19,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         center.setNotificationCategories([UNNotificationCategory(identifier: categoryID, actions: [complete], intentIdentifiers: [], options: [])])
     }
 
-    public func replacePending(_ reminders: [SystemReminder]) {
+    public func replacePending(_ reminders: [EventNotification]) {
         queue.async {
             self.desired = reminders.sorted { $0.fireAt < $1.fireAt }
             self.revision += 1
@@ -117,11 +101,5 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
             }
         }
         completionHandler()
-    }
-}
-
-extension NativeNotificationClient {
-    public func replacePending(_ values: [EventNotification]) {
-        replacePending(values.map { SystemReminder(id: $0.id, eventID: $0.eventID, title: $0.title, note: $0.note, fireAt: $0.fireAt) })
     }
 }
