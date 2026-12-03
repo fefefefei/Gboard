@@ -7,7 +7,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate {
     private var lastMouseDown: NSEvent?
     private var isFront = false
     private let resourceHandler: BoardResourceHandler
-    var frameDidChange: ((NSRect) -> Void)?
 
     init() {
         let root = Bundle.main.resourceURL!.appendingPathComponent("WebUI", isDirectory: true)
@@ -71,12 +70,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate {
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
-    func resetFrame() {
-        setContentSize(NSSize(width: 760, height: 518))
-        center()
-        frameDidChange?(frame)
-    }
-
     private func beginDrag() {
         guard NSEvent.pressedMouseButtons & 1 == 1, let event = lastMouseDown else { return }
         performDrag(with: event)
@@ -85,9 +78,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate {
     func windowDidResignKey(_ notification: Notification) {
         if isFront { returnToDesktop() }
     }
-
-    func windowDidMove(_ notification: Notification) { frameDidChange?(frame) }
-    func windowDidResize(_ notification: Notification) { frameDidChange?(frame) }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
