@@ -361,10 +361,15 @@ public final class BoardEngine {
     private func reconcileNotifications() throws {
         guard let notificationClient else { return }
         let now = clock()
+        let today = day(now)
         let notifications: [EventNotification] = try database.read { db in
-            try records(db, table: "events").compactMap { event in
-                guard event["status"] as? String == "open", event["reminderLevel"] as? String == "alert", let remind = event["remindAt"] as? String, let fireAt = date(remind), fireAt > now, let id = event["id"] as? String else { return nil }
-                return EventNotification(id: "gboard.event." + id, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: fireAt)
+            try records(db, table: "events").compactMap { event -> EventNotification? in
+                guard event["status"] as? String == "open", event["reminderLevel"] as? String == "alert", let remind = event["remindAt"] as? String, let scheduled = date(remind), let id = event["id"] as? String else { return nil }
+                let fireAt: Date
+                if scheduled > now { fireAt = scheduled }
+                else if day(scheduled) == today { fireAt = now.addingTimeInterval(1) }
+                else { return nil }
+                return EventNotification(id: "gboard.event." + id + "." + remind, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: fireAt)
             }.sorted { $0.fireAt == $1.fireAt ? $0.id < $1.id : $0.fireAt < $1.fireAt }
         }
         notificationClient.replacePending(notifications)

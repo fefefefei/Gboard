@@ -70,7 +70,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         guard !synchronizing else { return }
         synchronizing = true
         let currentRevision = revision
-        let reminders = Array(desired.filter { $0.fireAt > Date() }.prefix(64))
+        let reminders = Array(desired.prefix(64))
         let validIDs = Set(desired.map(\.id))
         center.getPendingNotificationRequests { requests in
             let pendingIDs = requests.map(\.identifier)
@@ -83,7 +83,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
                     self.center.removePendingNotificationRequests(withIdentifiers: stalePending)
                     self.center.removeDeliveredNotifications(withIdentifiers: staleDelivered)
                     let group = DispatchGroup()
-                    for reminder in reminders {
+                    for reminder in reminders where !deliveredIDs.contains(reminder.id) {
                         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: reminder.fireAt)
                         let content = UNMutableNotificationContent()
                         content.title = reminder.title
