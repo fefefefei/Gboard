@@ -107,6 +107,10 @@ public final class GboardSystemServices: NSObject {
         case "openNotificationSettings":
             if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.fefefefei.Gboard") { NSWorkspace.shared.open(url) }
         case "requestNotificationPermission": refreshPermission(requestIfNeeded: true)
+        case "saveEvent", "saveRule":
+            let input = payload["event"] as? [String: Any] ?? payload["rule"] as? [String: Any] ?? payload
+            if input["reminderLevel"] as? String == "alert" { refreshPermission(requestIfNeeded: true) }
+            return nil
         case "quitApp": NSApp.terminate(nil)
         case "updatePref":
             guard let key = payload["key"] as? String else { throw invalidPreference() }

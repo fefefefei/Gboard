@@ -59,6 +59,46 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(harness.services.snapshot()["notificationPermission"] as? String, "authorized")
     }
 
+    func testSavingAlertEventRequestsAuthorizationWhenUndetermined() async throws {
+        let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let emitted = expectation(description: "notificationPermissionDidChange")
+        harness.services.onEvent = { event, _ in
+            guard event == "notificationPermissionDidChange" else { return }
+            emitted.fulfill()
+        }
+        let result = try harness.services.handle(command: "saveEvent", payload: ["event": ["id": "one", "title": "Standup", "reminderLevel": "alert", "dueAt": "2026-12-03", "remindAt": "2026-12-03T11:00:00"]])
+        XCTAssertNil(result)
+        await fulfillment(of: [emitted], timeout: 5)
+        XCTAssertEqual(harness.notifications.authorizationRequested, true)
+    }
+
+    func testSavingSilentEventSkipsAuthorizationRequest() async throws {
+        let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        XCTAssertNil(try harness.services.handle(command: "saveEvent", payload: ["event": ["id": "quiet", "title": "Quiet", "reminderLevel": "silent"]]))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(harness.notifications.authorizationRequested, false)
+    }
+
+    func testSavingAlertRuleRequestsAuthorizationOnlyWhenUndetermined() async throws {
+        let authorized = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { authorized.tearDown() }
+        XCTAssertNil(try authorized.services.handle(command: "saveRule", payload: ["rule": ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "remindTime": "08:00"], "reminderLevel": "alert"]]))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(authorized.notifications.authorizationRequested, false)
+        let undetermined = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
+        defer { undetermined.tearDown() }
+        let emitted = expectation(description: "notificationPermissionDidChange")
+        undetermined.services.onEvent = { event, _ in
+            guard event == "notificationPermissionDidChange" else { return }
+            emitted.fulfill()
+        }
+        XCTAssertNil(try undetermined.services.handle(command: "saveRule", payload: ["rule": ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "remindTime": "08:00"], "reminderLevel": "alert"]]))
+        await fulfillment(of: [emitted], timeout: 5)
+        XCTAssertEqual(undetermined.notifications.authorizationRequested, true)
+    }
+
     func testLaunchAtLoginPreferenceRoutesThroughLaunchService() throws {
         let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", launchEnabled: false)
         defer { harness.tearDown() }
