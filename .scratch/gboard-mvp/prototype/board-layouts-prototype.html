@@ -2339,10 +2339,10 @@
             btnEl.classList.add('burst');
             pendingConfirmations += 1;
             if (withConfetti) spawnConfetti(btnEl, confettiColor);
-            after(withConfetti ? 0.54 : 0.12, () => {
+            setTimeout(() => {
               onConfirm?.();
               pendingConfirmations -= 1;
-            });
+            }, withConfetti ? 540 : 120);
             return;
           }
           holdRaf = requestAnimationFrame(holdLoop);
@@ -2822,6 +2822,12 @@
           if (r.exiting) return;
           r.exiting = true;
           pendingExits.add({ row: r, commit: onDone });
+          setTimeout(() => {
+            const entry = [...pendingExits].find(item => item.row === r);
+            if (!entry) return;
+            pendingExits.delete(entry);
+            entry.commit?.();
+          }, 1500);
           r.el.style.pointerEvents = 'none';
           r.el.classList.remove('expanded', 'recessed');
           r.el.style.zIndex = 2;
@@ -3115,7 +3121,13 @@
           departures.forEach(item => nextRail.appendChild(item.layer));
         }
 
-        return { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns, hasPendingExits: () => pendingExits.size > 0 };
+        function flushPendingCommits() {
+          const entries = [...pendingExits];
+          pendingExits.clear();
+          entries.forEach(entry => entry.commit?.());
+        }
+
+        return { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns, hasPendingExits: () => pendingExits.size > 0, flushPendingCommits };
       })();
 
       function setActiveCol(col, keepFocus) {
@@ -5448,6 +5460,17 @@
           focusDeck.remeasureTargets();
         }
       });
+
+      const flushDeferredCommits = () => {
+        focusDeck.flushPendingCommits();
+        if (deferredNativeState) {
+          const state = deferredNativeState;
+          deferredNativeState = null;
+          applyNativeState(state);
+        }
+      };
+      document.addEventListener('visibilitychange', () => { if (document.hidden) flushDeferredCommits(); });
+      window.addEventListener('pagehide', flushDeferredCommits);
 
       setTheme(store.prefs.theme);
       setReducedMotion(engine.reduceMotion);
