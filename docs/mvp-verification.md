@@ -20,6 +20,8 @@
 - 本机 `Gboard` 签名身份 SHA-1 为 `27BD77FD34D15A86E7CB2E9F5D4D67A77B81B746`。Release 构建安装至 `/Applications/Gboard.app`；`codesign --verify --deep --strict` 通过，Bundle ID 为 `com.fefefefei.Gboard`。原安装脚本的 `grep -q` 与 `pipefail` 组合导致签名检查管道提前失败；改为完整读取输出后安装成功。
 - 在 `/tmp/gboard21-rollback` 用安装脚本临时副本演练替换后失败：脚本指向原工程，在 `mv` 后注入 `false`，禁用运行实例检测以避免干扰实际应用。日志显示恢复构建前备份，旧包中的 `rollback-marker` 内容 `prior-version` 保留。此演练未在 `/Applications` 注入故障，也未验证恢复运行实例。
 - 原生 `boardVisibilityDidChange` 载荷改为前端读取的 `visible` 字段。
+- 新增 `GboardWebKitTests`，在测试宿主的真实 `WKWebView` 加载打包的 `gboard://app/index.html`，以临时数据库和独立 defaults 验证 bootstrap 的事件显示、`stateDidSync` 后空状态、原生桥接、最小尺寸，以及通过 JavaScript 切换编辑器和设置后外框不变。15 项 XCTest 全通过。测试监听 JavaScript `error` 和未处理 Promise 拒绝，检查已记录资源没有 HTTP(S) 条目；它不覆盖 `console.error`、网络层所有请求、实际鼠标拖拽或键盘焦点。测试日志含系统 AppIntents、pasteboard 和音频服务连接警告。
+- 命令 `open /Applications/Gboard.app` 前后，以 `pgrep -fl` 检查可执行文件路径，均仅观察到 PID `40616`。这证明该次重开没有新增同路径进程；未证明现有面板获得焦点。
 - 原生 UI 自动化可读到 `gboard://app/index.html`，并通过无障碍动作打开编辑器；截图仍显示初始 Overview，文本输入没有进入标题字段，坐标点击返回 `noWindowsAvailable`。目前无法区分自动化窗口定位问题与实际焦点或渲染问题，不能视为文本输入、视角切换或零错误通过。尚未取得运行时网络请求和控制台的完整记录。
 
 ## 放行前必须补测
