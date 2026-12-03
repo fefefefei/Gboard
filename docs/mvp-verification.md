@@ -35,7 +35,7 @@
 - [ ] Mission Control、全屏 Space、Stage Manager、点击壁纸显示桌面下的可见性。
 - [ ] 默认与录制快捷键呼出/退回，Spotlight 重开仅浮出已有实例。
 - [ ] 多屏拔插、主屏变化、常驻屏恢复、当前光标屏呼出与尺寸位置重置。
-- [ ] 通知授权、实际横幅、完成/延后动作回写、休眠跨日唤醒补检。
+- [ ] 通知授权、实际横幅、「完成」动作回写、休眠跨日唤醒补检。
 - [ ] 系统/深色/浅色、减弱动态效果、开机自启实际运行。
 - [ ] 在应用内逐项验证新建、编辑、长按完成、撤销完成、归档、恢复、永久删除及重启后的数据。
 - [ ] Tag 及调色板增删、默认 Tag 保护、引用回迁与重启保留。
@@ -76,8 +76,7 @@
 - `xcodegen generate --spec project.yml`：重新生成工程，纳入新增的 `GboardSystemServicesTests` 与 `BoardLaunchService.swift`。
 - `xcodebuild ... CODE_SIGNING_ALLOWED=NO test`：45 项 XCTest 全部通过（日志 `Executed 45 tests, with 0 failures`）。相对 #23 基线（30 项）新增 15 项：
   - 通知队列幂等（模拟 `NotificationClient` 与受控时钟）：多次改动、完成、恢复、归档后 `replacePending` 始终携带全量最新队列且不累积；通知请求 ID 为 `gboard.event.<eventID>.<remindAt>`，随提醒时刻变化生成新 ID（`testNotificationQueueRecomputesIdempotentlyAcrossEditsAndLifecycle`）。silent 事件与已跨日的过期 `remindAt` 不进队列（`testSilentEventsAndPastReminderDaysStayOutOfQueue`）。
-  - 唤醒补提醒（独立提交 `79a110a`，可单独回退）：当日已到期的 `alert` 事件在唤醒/同步后立即补发（同步时刻 +1 秒触发），重复同步同 ID 不重复；跨休眠已到期的延后提醒同样补发且不重复；次日轮转后不再补发（`testWakeCatchUpDeliversTodaysDueAlertOnceWithoutDuplicates`、`testSnoozedReminderComingDueAcrossSleepIsCaughtUpAfterWake`）。配套 `NativeNotificationClient` 不再按 `fireAt > Date()` 丢件，并跳过已投递的同 ID 通知防止重复弹横幅。
-  - 延后 15 分钟（沿用 #14 schema，不加列）：`snoozeEvent` 以点击时刻 +15 分钟覆写 `remindAt`、对循环实例置 `instanceEdited = true` 并重排通知；其后 Rule 更新不覆盖该实例（`testSnoozeActionWritesClickTimePlusFifteenMinutesAndReschedules`）。
+  - 唤醒补提醒（独立提交 `79a110a`，可单独回退）：当日已到期的 `alert` 事件在唤醒/同步后立即补发（同步时刻 +1 秒触发），重复同步同 ID 不重复；次日轮转后不再补发（`testWakeCatchUpDeliversTodaysDueAlertOnceWithoutDuplicates`）。配套 `NativeNotificationClient` 不再按 `fireAt > Date()` 丢件，并跳过已投递的同 ID 通知防止重复弹横幅。2026-12-04 审查修复后该行为已按新约束重写，见下文复验记录。
   - 新建 Rule 默认 `silent` 且不产生通知（`testNewRuleDefaultsToSilentReminderWithoutNotification`；前端初值本就为 `silent`，未改）。
   - `updatePref` 拒绝 `hotkey` 键，原生录制流程写入的 `hotkey` 字典不被引擎覆盖（`testUpdatePrefNeverOverwritesNativeHotkeyCaptureValue`）。
   - 全局快捷键呼出切换：桌面层级呼出浮出、浮出层级呼出退回桌面；重开路径恒为仅浮出（`testHotkeyToggleBringsToFrontFromDesktopAndReturnsToDesktopWhenFront`、`testReopenSummonAlwaysBringsToFrontRegardlessOfLevel`）。
@@ -88,4 +87,29 @@
 - `python3 scripts/verify-source.py`：含前端权限按钮分支改动在内的零注释、JavaScript 语法与离线资源检查通过。
 - `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过。
 - 分支已合并 `codex/gboard-mvp`（其顶端未移动），合并后复跑上述四项命令全部通过，`git status` 干净。
-- 未由自动化覆盖、仍需已安装应用实机验收的项目：真实 `UNUserNotificationCenter` 的授权弹窗、横幅展示与「完成 / 延后 15 分钟」动作回写看板；已投递通知跳过去重与横幅被手动清除后的补发行为；补提醒 +1 秒触发的实际投递时延与休眠唤醒路径；`RegisterEventHotKey` 默认 `⌃⌥ Space` 呼出/退回与设置页录制（`BoardHotkeyController` 无单测）；录制态 `NSEvent` 本地监听与 Esc 取消；`SMAppService.mainApp` 真实注册与登录项状态；`NSApplication.didChangeScreenParameters` 热插拔到 `BoardPlacementCalculator` 的端到端接线（计算器为纯函数已测）；重置位置尺寸、Finder 打开数据目录、退出应用、外观与减弱动态效果实时同步（相关原生实现未改动，属 #24 验收第 3 条实机清单）。
+- 未由自动化覆盖、仍需已安装应用实机验收的项目：真实 `UNUserNotificationCenter` 的授权弹窗、横幅展示与「完成」动作回写看板；已投递通知跳过去重与横幅被手动清除后的补发行为；补提醒 +1 秒触发的实际投递时延与休眠唤醒路径；`RegisterEventHotKey` 默认 `⌃⌥ Space` 呼出/退回与设置页录制（`BoardHotkeyController` 无单测）；录制态 `NSEvent` 本地监听与 Esc 取消；`SMAppService.mainApp` 真实注册与登录项状态；`NSApplication.didChangeScreenParameters` 热插拔到 `BoardPlacementCalculator` 的端到端接线（计算器为纯函数已测）；重置位置尺寸、Finder 打开数据目录、退出应用、外观与减弱动态效果实时同步（相关原生实现未改动，属 #24 验收第 3 条实机清单）。
+
+## 2026-12-04 审查修复复验
+
+针对 `codex/gboard-mvp` 代码审查（1 blocker / 3 should-fix / 5 nit / 1 flag）与 2026-12-04 两项用户决策（移除延后；唤醒补发仅限显式唤醒信号且不依赖系统已投递列表）的修复分支 `codex/gboard-review-fixes`。逐项改动：
+
+- 决策 1（移除延后 15 分钟）：删除 `BoardEngine.snoozeEvent`、`snoozeEvent` 命令与通知分类中的「延后 15 分钟」动作；通知栏仅路由「完成」动作；同步删除两个 snooze 引擎测试；`spec.md` 故事 24、`GboardBridge` 通知契约与实机验收清单改为仅「完成」，与 #14/#24 当前 GitHub 正文一致（提交 `9184983`）。
+- P1（授权不变量）：`GboardSystemServices.handle` 拦截 `saveEvent`/`saveRule`，payload 携带 `reminderLevel == "alert"` 时立即 `refreshPermission(requestIfNeeded: true)`，随后仍落回 `BoardEngine` 执行保存。App Settings 权限按钮路径保持不变。由系统服务接缝替身固定：`notDetermined` 下保存 alert Event / alert Rule 断言 `authorizationRequested == true` 并收到 `notificationPermissionDidChange`；保存 silent Event 与已授权下保存 alert Rule 断言不触发系统申请（`testSavingAlertEventRequestsAuthorizationWhenUndetermined`、`testSavingSilentEventSkipsAuthorizationRequest`、`testSavingAlertRuleRequestsAuthorizationOnlyWhenUndetermined`）。
+- 决策 2 + P2（唤醒补发约束）：`BoardCalendarScheduler` 把 `didWakeNotification` 分流为显式 `onWake` 信号（屏幕唤醒、日变更、时钟与时区变化仍走普通同步）；`BoardEngine.catchUpAfterWake()` 才会以 `wakeCatchUp = true` 补发当日已到期提醒，普通同步对已到期项仅携带 `fireAt = remindAt` 的占位项（客户端永不重发）。`NativeNotificationClient` 新增 `ReminderIssueStore`（`UserDefaults` 持久化的「已发出」标记，按日修剪）与纯函数 `syncPlan`：已标记 ID 一律不再 add；观察到系统已投递的 ID 首次收编为标记（`willPresent` 与 delivered 观察均写入标记）；唤醒项 add 即标记。横幅被手动清除后，普通同步与后续唤醒都不会重发同一条。引擎测试改写为断言普通同步恒为 `wakeCatchUp == false`、仅唤醒信号翻转为 `true`、次日轮转后队列清空（`testOrdinarySyncNeverReissuesTodaysDueReminderWhileWakeCatchUpFlagsIt`）；`syncPlan` 由 6 项纯函数测试固定（清除不重发、唤醒仅一次、投递收编、未来项幂等、过期请求清理、标记按日修剪）。注意：唤醒重发决策读取的是持久标记；系统已投递列表只在首次观察时把 ID 收编进标记，此后清除横幅不再触发任何补发。
+- S7（完成提交墙钟兜底）：Hold-to-Complete/Archive/Purge 的确认延时改用 `setTimeout` 墙钟（弹簧视觉仍走 engine 时钟）；`exitCard` 注册 1.5 s 墙钟兜底，弹簧稳定提交（`frameRender`）仍是可见路径的唯一提交者，遮挡导致 rAF 停摆时由兜底提交；新增 `visibilitychange`（hidden）与 `pagehide` 时 flush `pendingExits` 与 `deferredNativeState`。WebKit 测试在礼花确认后令 `requestAnimationFrame` 空转，断言 `completeEvent` 仍经墙钟时限到达命令处理器并写库（`testCompletionCommitsThroughWallClockWhenAnimationFramesStop`）；原 `testCompletionWaitsForAnimationBeforeSwitchingViews` 继续固定可见路径的 §3 提交顺序。测试以合成 rAF 停摆模拟，未验证真实 macOS 遮挡/后台的定时器节流行为。
+- S2：删除 `DesktopBoard.resetFrame`、`frameDidChange` 与 `windowDidMove/windowDidResize` 覆写；复位语义唯一收口于 `GboardSystemServices.handle("resetBoardFrame")`（提交 `8657b00`）。
+- S1：删除全部空态文案（暂无待办 / 暂无完成事项 / 暂无循环计划 / 暂无未来事项 / 暂无逾期事件 / 暂无归档事项 / 暂无完成记录）与 `.empty-hint` 样式，空列表自然呈现（提交 `4d87f29`）。
+- S6：前端 `getBuckets` 四个比较器补齐与引擎一致的 ID 决胜键（时间升序同刻按 ID 升序、随时按创建倒序同刻按 ID 升序、今日已完成按完成倒序同刻按 ID 降序）；一致性测试新增两条同日全天同刻事件与两条随时事件，并把 Overview 待办与 Overdue 断言从集合改为顺序全等（`testRenderedBucketsMatchEngineBucketsAcrossDockViews`）。
+- S3：`archivePurgeDays` 合法集合收口为 `BoardPreferences.allowedArchivePurgeDays`，引擎侧 `theme`/`displayAnchor` 改用 `BoardTheme`/`BoardDisplayAnchor` 原值校验；新增引擎与服务两条路径对同一批合法/非法值判定一致的 parity 测试（`testPreferenceValuesAreJudgedIdenticallyByEngineAndServices`）。
+- S4：删除 `SystemReminder`，`NativeNotificationClient` 直接消费 `EventNotification`（提交 `b9bbba3`）。
+- S5（浏览器回退复刻引擎公式）与 P3（`saveRule` 按原日覆盖逾期 open 实例）按审查与用户裁决保持现状，未改动。
+- 通知请求 ID 格式裁决：维持 `gboard.event.<eventID>.<remindAt>`。它是满足三项要求的最简格式：确定性且每条提醒唯一（#14）；改提醒时刻即生成新 ID，旧 pending/delivered 由既有 stale 清理撤销；唤醒补发复用同一 ID，使持久「已发出」标记无需平行 ID 方案。移除 snooze 后不存在编辑器之外的 `remindAt` 改写路径。
+
+命令复验（均在本工作树实跑）：
+
+- `xcodegen generate --spec project.yml`：重新生成工程，纳入新增测试与改动源文件。
+- `xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/DerivedData/SourcePackages CODE_SIGNING_ALLOWED=NO test`：54 项 XCTest 全部通过（日志 `Executed 54 tests, with 0 failures (0 unexpected)`），含真实 `WKWebView` 的 7 项 WebKit 测试。相对审查基线（45 项）净增 9 项：+3 授权接缝、+6 `syncPlan`/存储、+1 墙钟提交、+改写唤醒测试、+S3 parity、+S6 顺序固定，−2 snooze 测试。
+- `python3 scripts/verify-source.py`：源码零注释、内联 JavaScript 语法与离线脚本资源检查通过（覆盖全部 HTML 改动）。
+- `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过（桥接层未改动，回归确认）。
+
+仍需已安装应用实机验收（本轮静态与测试宿主验证不覆盖）：编辑器开启 alert 保存后真实系统授权弹窗的时机与表现；横幅「完成」动作回写；「已发出」标记在应用重启后对横幅清除场景的实际抑制；真实休眠唤醒路径（`didWakeNotification` → `catchUpAfterWake`）与补发 +1 秒投递时延；真实窗口遮挡/后台下 WKWebView 定时器节流对 S7 墙钟链路的影响；其余 #24/#25 实机清单维持原状。

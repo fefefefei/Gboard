@@ -18,6 +18,7 @@ public final class GboardSystemServices: NSObject {
     public var onSummon: (() -> Void)?
     public var onReturnToDesktop: (() -> Void)?
     public var onCalendarSync: (() -> Void)?
+    public var onWake: (() -> Void)?
     public var onEvent: ((String, [String: Any]) -> Void)?
     public var onNotificationAction: ((String, String) -> Void)?
     public var onError: ((Error) -> Void)?
@@ -62,6 +63,7 @@ public final class GboardSystemServices: NSObject {
             DispatchQueue.main.async { self?.onError?(error) }
         }
         calendarScheduler.onSync = { [weak self] in self?.onCalendarSync?() }
+        calendarScheduler.onWake = { [weak self] in self?.onWake?() }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didMoveNotification, object: panel)
@@ -105,6 +107,10 @@ public final class GboardSystemServices: NSObject {
         case "openNotificationSettings":
             if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.fefefefei.Gboard") { NSWorkspace.shared.open(url) }
         case "requestNotificationPermission": refreshPermission(requestIfNeeded: true)
+        case "saveEvent", "saveRule":
+            let input = payload["event"] as? [String: Any] ?? payload["rule"] as? [String: Any] ?? payload
+            if input["reminderLevel"] as? String == "alert" { refreshPermission(requestIfNeeded: true) }
+            return nil
         case "quitApp": NSApp.terminate(nil)
         case "updatePref":
             guard let key = payload["key"] as? String else { throw invalidPreference() }
@@ -120,7 +126,7 @@ public final class GboardSystemServices: NSObject {
                 preferences.displayAnchor = anchor
                 applyPlacement(anchor: anchor)
             case "archivePurgeDays":
-                guard let days = value as? Int, [0, 14, 30].contains(days) else { throw invalidPreference() }
+                guard let days = value as? Int, BoardPreferences.allowedArchivePurgeDays.contains(days) else { throw invalidPreference() }
                 preferences.archivePurgeDays = days
                 onCalendarSync?()
             case "launchAtLogin":

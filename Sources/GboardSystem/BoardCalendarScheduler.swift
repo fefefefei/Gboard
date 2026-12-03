@@ -3,6 +3,7 @@ import AppKit
 @MainActor
 public final class BoardCalendarScheduler: NSObject {
     public var onSync: (() -> Void)?
+    public var onWake: (() -> Void)?
     private var timer: DispatchSourceTimer?
     private var running = false
 
@@ -12,7 +13,7 @@ public final class BoardCalendarScheduler: NSObject {
         guard !running else { return }
         running = true
         let workspace = NSWorkspace.shared.notificationCenter
-        workspace.addObserver(self, selector: #selector(refresh), name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(systemWake), name: NSWorkspace.didWakeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(refresh), name: NSWorkspace.screensDidWakeNotification, object: nil)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(refresh), name: .NSCalendarDayChanged, object: nil)
@@ -23,8 +24,18 @@ public final class BoardCalendarScheduler: NSObject {
 
     @objc public func refresh() {
         guard running else { return }
-        timer?.cancel()
         onSync?()
+        reschedule()
+    }
+
+    @objc public func systemWake() {
+        guard running else { return }
+        onWake?()
+        reschedule()
+    }
+
+    private func reschedule() {
+        timer?.cancel()
         let now = Date()
         guard let next = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) else { return }
         let interval = next.timeIntervalSince1970

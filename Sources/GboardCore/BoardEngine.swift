@@ -7,13 +7,15 @@ public struct EventNotification: Equatable {
     public let title: String
     public let note: String
     public let fireAt: Date
+    public let wakeCatchUp: Bool
 
-    public init(id: String, eventID: String, title: String, note: String, fireAt: Date) {
+    public init(id: String, eventID: String, title: String, note: String, fireAt: Date, wakeCatchUp: Bool = false) {
         self.id = id
         self.eventID = eventID
         self.title = title
         self.note = note
         self.fireAt = fireAt
+        self.wakeCatchUp = wakeCatchUp
     }
 }
 
@@ -246,11 +248,10 @@ public final class BoardEngine {
                 if !colors.contains(color) { colors.append(color) }
             } else { colors.removeAll { $0 == color } }
             defaults.set(colors, forKey: "tagPaletteColors")
-        case "snoozeEvent": try snoozeEvent(id: identifier(payload), minutes: payload["minutes"] as? Int ?? 15)
         case "syncCalendar": try syncCalendar()
         default: throw failure("Unknown command: \(command)")
         }
-        try reconcileNotifications()
+        try reconcileNotifications(wake: false)
         return try snapshot()
     }
 
@@ -269,7 +270,14 @@ public final class BoardEngine {
         lock.lock()
         defer { lock.unlock() }
         try database.write { db in try syncCalendar(db, now: clock()) }
-        try reconcileNotifications()
+        try reconcileNotifications(wake: false)
+    }
+
+    public func catchUpAfterWake() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try database.write { db in try syncCalendar(db, now: clock()) }
+        try reconcileNotifications(wake: true)
     }
 
     private func syncCalendar(_ db: Database, now: Date) throws {
@@ -310,20 +318,6 @@ public final class BoardEngine {
         }
     }
 
-    public func snoozeEvent(id: String, minutes: Int = 15) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        guard (1...1440).contains(minutes) else { throw failure("Invalid snooze duration") }
-        try database.write { db in
-            guard var event = try record(db, table: "events", id: id) else { throw failure("Event not found") }
-            guard event["status"] as? String == "open", event["reminderLevel"] as? String == "alert" else { throw failure("Only an open alert Event can be snoozed") }
-            event["remindAt"] = timestamp(clock().addingTimeInterval(Double(minutes) * 60))
-            if event["kind"] as? String == "scheduled" { event["instanceEdited"] = true }
-            try persist(db, table: "events", record: event)
-        }
-        try reconcileNotifications()
-    }
-
     private func purgeEvent(_ db: Database, event: [String: Any]) throws {
         if let ruleID = event["ruleId"] as? String, let scheduledAt = event["scheduledAt"] as? String, var rule = try record(db, table: "rules", id: ruleID) {
             var skipped = Set(rule["skippedDays"] as? [String] ?? [])
@@ -358,18 +352,19 @@ public final class BoardEngine {
         return event
     }
 
-    private func reconcileNotifications() throws {
+    private func reconcileNotifications(wake: Bool) throws {
         guard let notificationClient else { return }
         let now = clock()
         let today = day(now)
         let notifications: [EventNotification] = try database.read { db in
             try records(db, table: "events").compactMap { event -> EventNotification? in
                 guard event["status"] as? String == "open", event["reminderLevel"] as? String == "alert", let remind = event["remindAt"] as? String, let scheduled = date(remind), let id = event["id"] as? String else { return nil }
-                let fireAt: Date
-                if scheduled > now { fireAt = scheduled }
-                else if day(scheduled) == today { fireAt = now.addingTimeInterval(1) }
-                else { return nil }
-                return EventNotification(id: "gboard.event." + id + "." + remind, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: fireAt)
+                let notificationID = "gboard.event." + id + "." + remind
+                if scheduled > now {
+                    return EventNotification(id: notificationID, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: scheduled)
+                }
+                guard day(scheduled) == today else { return nil }
+                return EventNotification(id: notificationID, eventID: id, title: event["title"] as? String ?? "", note: event["note"] as? String ?? "", fireAt: wake ? now.addingTimeInterval(1) : scheduled, wakeCatchUp: wake)
             }.sorted { $0.fireAt == $1.fireAt ? $0.id < $1.id : $0.fireAt < $1.fireAt }
         }
         notificationClient.replacePending(notifications)
@@ -462,11 +457,11 @@ public final class BoardEngine {
     private func updatePreference(_ key: String, value: Any) throws {
         switch key {
         case "theme":
-            guard let theme = value as? String, ["system", "dark", "light"].contains(theme) else { throw failure("Invalid theme") }
+            guard let raw = value as? String, BoardTheme(rawValue: raw) != nil else { throw failure("Invalid theme") }
         case "displayAnchor":
-            guard let anchor = value as? String, ["常驻显示器", "当前光标屏"].contains(anchor) else { throw failure("Invalid display anchor") }
+            guard let raw = value as? String, BoardDisplayAnchor(rawValue: raw) != nil else { throw failure("Invalid display anchor") }
         case "archivePurgeDays":
-            guard let days = value as? Int, [0, 14, 30].contains(days) else { throw failure("Invalid archive purge interval") }
+            guard let days = value as? Int, BoardPreferences.allowedArchivePurgeDays.contains(days) else { throw failure("Invalid archive purge interval") }
         case "launchAtLogin":
             guard value is Bool else { throw failure("Invalid launch at login value") }
         default: throw failure("Unknown preference")

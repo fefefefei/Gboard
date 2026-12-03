@@ -114,6 +114,48 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertTrue(events.contains { $0["id"] as? String == "external" })
     }
 
+    func testCompletionCommitsThroughWallClockWhenAnimationFramesStop() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "probe", "title": "Stalled probe"])
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.bridge.commandHandler = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        let committed = expectation(description: "completeEvent committed")
+        board.bridge.commandHandler = { command, payload in
+            if command == "completeEvent" { committed.fulfill() }
+            return try XCTUnwrap(engine).execute(command: command, payload: payload)
+        }
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        _ = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            await waitUntil(() => document.querySelector('[data-card-id="probe"] [data-hold-complete]'));
+            const card = document.querySelector('[data-card-id="probe"]');
+            card.click();
+            const hold = card.querySelector('[data-hold-complete]');
+            hold.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            for (let i = 0; i < 100 && !hold.classList.contains('burst'); i++) await new Promise(r => setTimeout(r, 50));
+            if (!hold.classList.contains('burst')) throw new Error('Hold did not confirm');
+            window.requestAnimationFrame = () => 0;
+            return true;
+            """, arguments: [:], in: nil, contentWorld: .page) as? Bool
+        await fulfillment(of: [committed], timeout: 10)
+        let events = try XCTUnwrap(try XCTUnwrap(engine).snapshot()["events"] as? [[String: Any]])
+        XCTAssertEqual(events.first { $0["id"] as? String == "probe" }?["status"] as? String, "completed")
+    }
+
     func testRenderedBucketsMatchEngineBucketsAcrossDockViews() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
@@ -127,7 +169,11 @@ final class GboardWebKitTests: XCTestCase {
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "overdue-day", "title": "Overdue day", "dueAt": day(-1)])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "overdue-time", "title": "Overdue time", "dueAt": day(-1) + "T08:00:00"])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "today", "title": "Today", "dueAt": day(0)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-day-a", "title": "Tie Day A", "dueAt": day(0)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-day-b", "title": "Tie Day B", "dueAt": day(0)])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "anytime", "title": "Anytime"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-a", "title": "Tie A"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-b", "title": "Tie B"])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "future", "title": "Future", "dueAt": day(3)])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "done", "title": "Done"])
         _ = try XCTUnwrap(engine).execute(command: "completeEvent", payload: ["id": "done"])
@@ -161,7 +207,7 @@ final class GboardWebKitTests: XCTestCase {
                 badge: document.querySelector('.overdue-badge-num')?.textContent ?? ''
             };
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
-        XCTAssertEqual(Set(overview?["pending"] as? [String] ?? []), Set(ids(expected["overviewPending"])))
+        XCTAssertEqual(overview?["pending"] as? [String] ?? [], ids(expected["overviewPending"]))
         XCTAssertEqual(overview?["completed"] as? [String], ids(expected["overviewCompleted"]))
         XCTAssertEqual(overview?["triggerHidden"] as? Bool, false)
         XCTAssertEqual(overview?["badge"] as? String, String((expected["overdue"] as? [[String: Any]])?.count ?? 0))
@@ -205,7 +251,7 @@ final class GboardWebKitTests: XCTestCase {
             await waitUntil(() => document.querySelector('[data-list="overdue"] [data-card-id]'));
             return [...document.querySelectorAll('[data-list="overdue"] [data-card-id]')].map(el => el.dataset.cardId);
             """, arguments: [:], in: nil, contentWorld: .page) as? [String]
-        XCTAssertEqual(Set(overdue ?? []), Set(ids(expected["overdue"])))
+        XCTAssertEqual(overdue ?? [], ids(expected["overdue"]))
         let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
         XCTAssertEqual(errors, [])
     }

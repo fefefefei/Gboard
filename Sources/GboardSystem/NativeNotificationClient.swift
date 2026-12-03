@@ -1,44 +1,30 @@
 import Foundation
 import UserNotifications
 
-public struct SystemReminder: Equatable, Sendable {
-    public let id: String
-    public let eventID: String
-    public let title: String
-    public let note: String
-    public let fireAt: Date
-
-    public init(id: String, eventID: String, title: String, note: String, fireAt: Date) {
-        self.id = id
-        self.eventID = eventID
-        self.title = title
-        self.note = note
-        self.fireAt = fireAt
-    }
-}
-
 public final class NativeNotificationClient: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable, BoardNotificationServicing {
     public var onAction: (@Sendable (String, String) -> Void)?
     public var onError: (@Sendable (Error) -> Void)?
     private let center: UNUserNotificationCenter
     private let queue = DispatchQueue(label: "com.fefefefei.Gboard.notifications")
-    private var desired: [SystemReminder] = []
+    private var desired: [EventNotification] = []
     private var revision = 0
     private var synchronizing = false
     private let categoryID = "gboard.event"
+    private static let requestIDPrefix = "gboard.event."
+    private let issues: ReminderIssueStore
 
-    public init(center: UNUserNotificationCenter = .current()) {
+    public init(center: UNUserNotificationCenter = .current(), defaults: UserDefaults = .standard) {
         self.center = center
+        self.issues = ReminderIssueStore(defaults: defaults)
         super.init()
         center.delegate = self
         let complete = UNNotificationAction(identifier: "complete", title: "完成", options: [])
-        let snooze = UNNotificationAction(identifier: "snooze15", title: "延后 15 分钟", options: [])
-        center.setNotificationCategories([UNNotificationCategory(identifier: categoryID, actions: [complete, snooze], intentIdentifiers: [], options: [])])
+        center.setNotificationCategories([UNNotificationCategory(identifier: categoryID, actions: [complete], intentIdentifiers: [], options: [])])
     }
 
-    public func replacePending(_ reminders: [SystemReminder]) {
+    public func replacePending(_ reminders: [EventNotification]) {
         queue.async {
-            self.desired = reminders.sorted { $0.fireAt < $1.fireAt }
+            self.desired = reminders.sorted { $0.fireAt == $1.fireAt ? $0.id < $1.id : $0.fireAt < $1.fireAt }
             self.revision += 1
             self.synchronize()
         }
@@ -66,6 +52,32 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         }
     }
 
+    struct SyncPlan {
+        var add: [EventNotification]
+        var markIssued: [String]
+        var removePending: [String]
+        var removeDelivered: [String]
+    }
+
+    static func syncPlan(desired: [EventNotification], validIDs: Set<String>, pendingIDs: Set<String>, deliveredIDs: Set<String>, issuedIDs: Set<String>, now: Date) -> SyncPlan {
+        var add: [EventNotification] = []
+        var markIssued: [String] = []
+        for reminder in desired {
+            guard !issuedIDs.contains(reminder.id) else { continue }
+            if deliveredIDs.contains(reminder.id) {
+                markIssued.append(reminder.id)
+                continue
+            }
+            guard !pendingIDs.contains(reminder.id) else { continue }
+            guard reminder.wakeCatchUp || reminder.fireAt > now else { continue }
+            add.append(reminder)
+            if reminder.wakeCatchUp { markIssued.append(reminder.id) }
+        }
+        let removePending = pendingIDs.filter { $0.hasPrefix(requestIDPrefix) && !validIDs.contains($0) }.sorted()
+        let removeDelivered = deliveredIDs.filter { $0.hasPrefix(requestIDPrefix) && !validIDs.contains($0) }.sorted()
+        return SyncPlan(add: add, markIssued: markIssued, removePending: removePending, removeDelivered: removeDelivered)
+    }
+
     private func synchronize() {
         guard !synchronizing else { return }
         synchronizing = true
@@ -73,17 +85,18 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         let reminders = Array(desired.prefix(64))
         let validIDs = Set(desired.map(\.id))
         center.getPendingNotificationRequests { requests in
-            let pendingIDs = requests.map(\.identifier)
+            let pendingIDs = Set(requests.map(\.identifier))
             self.center.getDeliveredNotifications { delivered in
-                let deliveredIDs = delivered.map(\.request.identifier)
+                let deliveredIDs = Set(delivered.map(\.request.identifier))
                 self.queue.async {
-                    let requestedIDs = Set(reminders.map(\.id))
-                    let stalePending = pendingIDs.filter { $0.hasPrefix("gboard.event.") && !requestedIDs.contains($0) }
-                    let staleDelivered = deliveredIDs.filter { $0.hasPrefix("gboard.event.") && !validIDs.contains($0) }
-                    self.center.removePendingNotificationRequests(withIdentifiers: stalePending)
-                    self.center.removeDeliveredNotifications(withIdentifiers: staleDelivered)
+                    let today = Self.dayKey(Date())
+                    self.issues.pruneIssued(earlierThan: today)
+                    let plan = Self.syncPlan(desired: reminders, validIDs: validIDs, pendingIDs: pendingIDs, deliveredIDs: deliveredIDs, issuedIDs: self.issues.issuedIDs(), now: Date())
+                    plan.markIssued.forEach { self.issues.markIssued($0, day: today) }
+                    self.center.removePendingNotificationRequests(withIdentifiers: plan.removePending)
+                    self.center.removeDeliveredNotifications(withIdentifiers: plan.removeDelivered)
                     let group = DispatchGroup()
-                    for reminder in reminders where !deliveredIDs.contains(reminder.id) {
+                    for reminder in plan.add {
                         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: reminder.fireAt)
                         let content = UNMutableNotificationContent()
                         content.title = reminder.title
@@ -106,14 +119,24 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         }
     }
 
+    private static func dayKey(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
     public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if notification.request.identifier.hasPrefix(Self.requestIDPrefix) {
+            issues.markIssued(notification.request.identifier, day: Self.dayKey(Date()))
+        }
         completionHandler([.banner, .list])
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         if let eventID = response.notification.request.content.userInfo["eventID"] as? String {
             let action = response.actionIdentifier
-            if action == "complete" || action == "snooze15" {
+            if action == "complete" {
                 DispatchQueue.main.async { self.onAction?(eventID, action) }
             }
         }
@@ -121,8 +144,36 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     }
 }
 
-extension NativeNotificationClient {
-    public func replacePending(_ values: [EventNotification]) {
-        replacePending(values.map { SystemReminder(id: $0.id, eventID: $0.eventID, title: $0.title, note: $0.note, fireAt: $0.fireAt) })
+struct ReminderIssueStore {
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+    private let key = "issuedReminders"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    func issuedIDs() -> Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        return Set((defaults.dictionary(forKey: key) as? [String: String] ?? [:]).keys)
+    }
+
+    func markIssued(_ id: String, day: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        var issues = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+        guard issues[id] == nil else { return }
+        issues[id] = day
+        defaults.set(issues, forKey: key)
+    }
+
+    func pruneIssued(earlierThan day: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let issues = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+        let kept = issues.filter { $0.value >= day }
+        guard kept.count != issues.count else { return }
+        defaults.set(kept, forKey: key)
     }
 }

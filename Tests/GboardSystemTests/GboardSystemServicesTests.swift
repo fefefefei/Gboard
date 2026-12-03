@@ -59,6 +59,46 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(harness.services.snapshot()["notificationPermission"] as? String, "authorized")
     }
 
+    func testSavingAlertEventRequestsAuthorizationWhenUndetermined() async throws {
+        let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let emitted = expectation(description: "notificationPermissionDidChange")
+        harness.services.onEvent = { event, _ in
+            guard event == "notificationPermissionDidChange" else { return }
+            emitted.fulfill()
+        }
+        let result = try harness.services.handle(command: "saveEvent", payload: ["event": ["id": "one", "title": "Standup", "reminderLevel": "alert", "dueAt": "2026-12-03", "remindAt": "2026-12-03T11:00:00"]])
+        XCTAssertNil(result)
+        await fulfillment(of: [emitted], timeout: 5)
+        XCTAssertEqual(harness.notifications.authorizationRequested, true)
+    }
+
+    func testSavingSilentEventSkipsAuthorizationRequest() async throws {
+        let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        XCTAssertNil(try harness.services.handle(command: "saveEvent", payload: ["event": ["id": "quiet", "title": "Quiet", "reminderLevel": "silent"]]))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(harness.notifications.authorizationRequested, false)
+    }
+
+    func testSavingAlertRuleRequestsAuthorizationOnlyWhenUndetermined() async throws {
+        let authorized = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { authorized.tearDown() }
+        XCTAssertNil(try authorized.services.handle(command: "saveRule", payload: ["rule": ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "remindTime": "08:00"], "reminderLevel": "alert"]]))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(authorized.notifications.authorizationRequested, false)
+        let undetermined = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
+        defer { undetermined.tearDown() }
+        let emitted = expectation(description: "notificationPermissionDidChange")
+        undetermined.services.onEvent = { event, _ in
+            guard event == "notificationPermissionDidChange" else { return }
+            emitted.fulfill()
+        }
+        XCTAssertNil(try undetermined.services.handle(command: "saveRule", payload: ["rule": ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "remindTime": "08:00"], "reminderLevel": "alert"]]))
+        await fulfillment(of: [emitted], timeout: 5)
+        XCTAssertEqual(undetermined.notifications.authorizationRequested, true)
+    }
+
     func testLaunchAtLoginPreferenceRoutesThroughLaunchService() throws {
         let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", launchEnabled: false)
         defer { harness.tearDown() }
@@ -72,6 +112,37 @@ final class GboardSystemServicesTests: XCTestCase {
         let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", launchEnabled: true)
         defer { harness.tearDown() }
         XCTAssertEqual((harness.services.snapshot()["prefs"] as? [String: Any])?["launchAtLogin"] as? Bool, true)
+    }
+
+    func testPreferenceValuesAreJudgedIdenticallyByEngineAndServices() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let suite = "GboardSystemServicesTests.Prefs." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let grid: [(key: String, value: Any, valid: Bool)] = [
+            ("theme", "dark", true),
+            ("theme", "sepia", false),
+            ("displayAnchor", "当前光标屏", true),
+            ("displayAnchor", "右侧屏幕", false),
+            ("archivePurgeDays", 30, true),
+            ("archivePurgeDays", 7, false),
+            ("launchAtLogin", true, true),
+            ("hotkey", "⌘X", false),
+            ("unknown", 1, false)
+        ]
+        for entry in grid {
+            let engineAccepted = (try? engine.execute(command: "updatePref", payload: ["key": entry.key, "value": entry.value])) != nil
+            let servicesResult = try? harness.services.handle(command: "updatePref", payload: ["key": entry.key, "value": entry.value])
+            let composedAccepted = servicesResult != nil ? true : engineAccepted
+            XCTAssertEqual(engineAccepted, entry.valid, "engine verdict for \(entry.key)")
+            XCTAssertEqual(composedAccepted, entry.valid, "composed verdict for \(entry.key)")
+        }
     }
 }
 
@@ -140,5 +211,72 @@ private final class LaunchDouble: BoardLaunchServicing {
 
     func setEnabled(_ enabled: Bool) throws {
         enabledWrite = enabled
+    }
+}
+
+final class NativeNotificationSyncPlanTests: XCTestCase {
+    private let now = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
+
+    private func reminder(fireAt: Date, wakeCatchUp: Bool = false, id: String = "gboard.event.one.2026-12-03T08:30:00") -> EventNotification {
+        EventNotification(id: id, eventID: "one", title: "Standup", note: "", fireAt: fireAt, wakeCatchUp: wakeCatchUp)
+    }
+
+    func testClearedDeliveredBannerNeverReissuesOnOrdinarySyncOrWake() {
+        let issued = NativeNotificationClient.syncPlan(desired: [reminder(fireAt: now.addingTimeInterval(-3600))], validIDs: [reminder(fireAt: now).id], pendingIDs: [], deliveredIDs: [], issuedIDs: [reminder(fireAt: now).id], now: now)
+        XCTAssertEqual(issued.add, [])
+        XCTAssertEqual(issued.markIssued, [])
+        let wake = NativeNotificationClient.syncPlan(desired: [reminder(fireAt: now.addingTimeInterval(1), wakeCatchUp: true)], validIDs: [reminder(fireAt: now).id], pendingIDs: [], deliveredIDs: [], issuedIDs: [reminder(fireAt: now).id], now: now)
+        XCTAssertEqual(wake.add, [])
+        XCTAssertEqual(wake.markIssued, [])
+    }
+
+    func testOrdinarySyncSkipsDueReminderWhileWakeSignalDeliversItOnce() {
+        let due = reminder(fireAt: now.addingTimeInterval(-3600))
+        let ordinary = NativeNotificationClient.syncPlan(desired: [due], validIDs: [due.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(ordinary.add, [])
+        let wake = reminder(fireAt: now.addingTimeInterval(1), wakeCatchUp: true)
+        let delivered = NativeNotificationClient.syncPlan(desired: [wake], validIDs: [wake.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(delivered.add.map(\.id), [wake.id])
+        XCTAssertEqual(delivered.markIssued, [wake.id])
+        let repeated = NativeNotificationClient.syncPlan(desired: [wake], validIDs: [wake.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [wake.id], now: now)
+        XCTAssertEqual(repeated.add, [])
+    }
+
+    func testObservedDeliveryIsAdoptedAsIssuedOnce() {
+        let due = reminder(fireAt: now.addingTimeInterval(-3600))
+        let plan = NativeNotificationClient.syncPlan(desired: [due], validIDs: [due.id], pendingIDs: [], deliveredIDs: [due.id], issuedIDs: [], now: now)
+        XCTAssertEqual(plan.add, [])
+        XCTAssertEqual(plan.markIssued, [due.id])
+    }
+
+    func testFutureReminderSchedulesOnceAndPendingRequestIsNotReadded() {
+        let future = reminder(fireAt: now.addingTimeInterval(3600))
+        let fresh = NativeNotificationClient.syncPlan(desired: [future], validIDs: [future.id], pendingIDs: [], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(fresh.add.map(\.id), [future.id])
+        XCTAssertEqual(fresh.markIssued, [])
+        let scheduled = NativeNotificationClient.syncPlan(desired: [future], validIDs: [future.id], pendingIDs: [future.id], deliveredIDs: [], issuedIDs: [], now: now)
+        XCTAssertEqual(scheduled.add, [])
+    }
+
+    func testStalePendingAndDeliveredRequestsAreRemovedAfterEventLeavesQueue() {
+        let staleID = "gboard.event.gone.2026-12-03T08:30:00"
+        let foreignID = "com.other.app.notification"
+        let plan = NativeNotificationClient.syncPlan(desired: [], validIDs: [], pendingIDs: [staleID, foreignID], deliveredIDs: [staleID, foreignID], issuedIDs: [], now: now)
+        XCTAssertEqual(plan.removePending, [staleID])
+        XCTAssertEqual(plan.removeDelivered, [staleID])
+    }
+
+    func testIssueStorePersistsAndPrunesMarksByDay() throws {
+        let suite = "NativeNotificationSyncPlanTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReminderIssueStore(defaults: defaults)
+        store.markIssued("a", day: "2026-12-02")
+        store.markIssued("b", day: "2026-12-03")
+        XCTAssertEqual(store.issuedIDs(), ["a", "b"])
+        store.pruneIssued(earlierThan: "2026-12-03")
+        XCTAssertEqual(store.issuedIDs(), ["b"])
+        store.markIssued("b", day: "2026-12-03")
+        XCTAssertEqual(store.issuedIDs(), ["b"])
     }
 }
