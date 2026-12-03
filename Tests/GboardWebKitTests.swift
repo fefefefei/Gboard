@@ -9,19 +9,21 @@ final class GboardWebKitTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let emptyState = try XCTUnwrap(engine).snapshot()
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "probe", "title": "Bridge probe"])
+        let board = DesktopBoard()
         defer {
+            board.bridge.bootstrapProvider = nil
+            board.close()
+            engine = nil
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         }
-        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
-        let emptyState = try engine.snapshot()
-        _ = try engine.execute(command: "saveEvent", payload: ["id": "probe", "title": "Bridge probe"])
-        let board = DesktopBoard()
-        defer { board.close() }
         let bootstrap = expectation(description: "native bootstrap")
         board.bridge.bootstrapProvider = {
             bootstrap.fulfill()
-            return ["state": try engine.snapshot(), "appearance": "dark", "reduceMotion": true]
+            return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true]
         }
         let tracker = WKUserScript(source: "window.__gboardErrors = []; window.addEventListener('error', e => window.__gboardErrors.push(e.message)); window.addEventListener('unhandledrejection', e => window.__gboardErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true)
         board.webView.configuration.userContentController.addUserScript(tracker)
