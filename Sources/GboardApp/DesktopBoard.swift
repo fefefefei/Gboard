@@ -61,14 +61,14 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate {
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
-        bridge.send(event: "boardVisibilityDidChange", payload: ["isFront": true])
+        bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
 
     func returnToDesktop() {
         isFront = false
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         orderFrontRegardless()
-        bridge.send(event: "boardVisibilityDidChange", payload: ["isFront": false])
+        bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
     func resetFrame() {

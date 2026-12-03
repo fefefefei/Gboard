@@ -13,19 +13,20 @@
 | 原生桌面宿主独立编译链接 | 通过 | AppKit、WebKit、离线 URL scheme 与桥接；不含 GRDB 集成 |
 | `bash -n scripts/build-install.sh` | 通过 | 安装脚本语法 |
 
-## 当前执行环境阻断
+## 2026-12-03 #21 复验
 
-- `xcodebuild` 在解析 GRDB.swift 时退出，报错 `Could not resolve host: github.com`。完整应用构建与数据库测试尚未取得通过证据。
-- `security find-certificate -a -c Gboard -Z` 返回钥匙串查询错误；`codesign --dryrun --force --sign Gboard` 对临时探测文件返回 `Gboard: no identity found`。用户已确认本机证书名为 `Gboard`；这些结果仅说明当前受限进程未能使用该签名身份，不能推断证书不存在。
-- 当前会话无法写入仓库 `.git`，创建集成分支和提交失败。实现以工作区改动保留，没有提交、合并或推送。
-- 未安装或替换 `/Applications/Gboard.app`，未更改签名、钥匙串或系统权限。
+- `xcodegen generate` 与使用真实 GRDB.swift 7.12.1 的 `xcodebuild ... CODE_SIGNING_ALLOWED=NO test` 通过：14 项 XCTest，0 失败。测试运行日志含系统 AppIntents 服务连接警告；不影响测试结果。
+- `python3 scripts/verify-source.py`、`node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`（2 项）和 `bash -n scripts/build-install.sh` 通过。静态脚本检查源码注释、JavaScript 语法和离线脚本资源，不等于完整视觉或术语审查。
+- 本机 `Gboard` 签名身份 SHA-1 为 `27BD77FD34D15A86E7CB2E9F5D4D67A77B81B746`。Release 构建安装至 `/Applications/Gboard.app`；`codesign --verify --deep --strict` 通过，Bundle ID 为 `com.fefefefei.Gboard`。原安装脚本的 `grep -q` 与 `pipefail` 组合导致签名检查管道提前失败；改为完整读取输出后安装成功。
+- 在 `/tmp/gboard21-rollback` 用安装脚本临时副本演练替换后失败：脚本指向原工程，在 `mv` 后注入 `false`，禁用运行实例检测以避免干扰实际应用。日志显示恢复构建前备份，旧包中的 `rollback-marker` 内容 `prior-version` 保留。此演练未在 `/Applications` 注入故障，也未验证恢复运行实例。
+- 原生 `boardVisibilityDidChange` 载荷改为前端读取的 `visible` 字段。
 
 ## 放行前必须补测
 
 以下项目均未被以上静态或独立验证替代；完成实测前保持 #14 与相应实现票开放。
 
-- [ ] 在可获取 GRDB 的环境执行 README 中的完整 `xcodebuild test`，验证真实 SQLite WAL 持久化与事务。
-- [ ] 使用 `Gboard` 证书运行安装脚本，核验 Bundle ID、签名、离线资源与启动。
+- [x] 使用真实 GRDB 执行完整 `xcodebuild test`。现有测试范围不覆盖全部生命周期与通知要求。
+- [x] 使用 `Gboard` 证书运行安装脚本，核验 Bundle ID、签名及打包的离线资源。原生运行时检查单独记录。
 - [ ] 覆盖构建升级后数据及通知权限继承；安装失败恢复旧版演练。
 - [ ] 桌面层首次点击、文本输入、顶栏跨屏拖拽、边缘缩放及各视角切换时外框不变。
 - [ ] Mission Control、全屏 Space、Stage Manager、点击壁纸显示桌面下的可见性。
