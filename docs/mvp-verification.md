@@ -55,3 +55,18 @@
 ## 安全暂停
 
 用户于 2026-12-03 因余额不足要求停止。#22 实现 `2a0d784` 已合入 `codex/gboard-mvp`；主代理直接核验 `/tmp/gboard22-final.log` 的 18 项 XCTest、0 失败输出，停止阶段仅复跑静态与桥接快速检查，未重新完整构建或安装。#22 保持开放，#23–#25 未开始。当前 `/Applications/Gboard.app` 仍为 #21 签名版本。恢复入口见 `.scratch/gboard-mvp/handoff/gboard-mvp-implementation-handoff.md`。
+
+## 2026-12-04 #23 复验
+
+- `xcodebuild ... CODE_SIGNING_ALLOWED=NO test`：30 项 XCTest 全部通过（日志 `Executed 30 tests, with 0 failures`）。新增 12 项引擎与 WebKit 测试覆盖：
+  - 逾期边界：全天单次自明日及以后经今日待办、跨日 `00:00` 才转逾期；循环实例统一跨日逾期且当日新实例同刻生成，重复 `syncCalendar` 不再生（`testAllDayDueDateExpiresOnlyAtNextMidnight`、`testScheduledInstanceExpiresAtNextMidnightWhileNewInstanceAppears`）。精确时刻过点即逾期的既有断言保持通过。
+  - 休眠多日补齐：时钟自 `2026-12-01` 推进至 `2026-12-04` 后 `syncCalendar` 幂等补齐缺失实例，隔日完成项转「历史已完成」，未完成实例按跨日判逾期（`testSyncCalendarAfterSleepDaysCatchesUpIdempotently`）。
+  - 清理豁免：`archivePurgeDays = 14` 时跨过清理线的「历史已完成」保留、无 `completedAt` 的已归档事件被清理（`testPurgeSparesHistoryCompletedAndExpiresInactiveArchive`）。
+  - 归档语义解耦：Plans 停用 Rule 连带归档 open 实例、已完成实例与逾期补打卡记录不受影响（`testArchivingRuleCascadesOnlyOpenInstances`）；修复恢复停用 Rule 后当日实例仍为 archived 的偏差，恢复后当日实例重开为 open，早于今日的实例不复活，单独跳过过的当日实例同样重开（`testRestoringRuleReopensTodayInstanceAndKeepsEarlierDaysArchived`、`testRestoringRuleReopensIndividuallySkippedTodayInstance`）。
+  - `reopenedOn` 闭环：恢复逾期项写入当日 `reopenedOn`、当日归入今日待办、次日零点重判逾期（`testRestoringOverdueEventExemptsItUntilNextMidnight`）；修复保存即清除 `reopenedOn` 的偏差，改排期（含移除排期）才清除（`testEditingRestoredOverdueEventKeepsExemptionUntilScheduleChanges`）。逾期完成直入「历史已完成」由 `testOverdueCompletionLandsInHistoryArchive` 固定。
+  - 分桶一致：真实 `WKWebView` 内以引擎种子对比 Overview 双栏、Plans 两段、Archive 两区、Overdue Board 的 DOM 卡片集合与引擎 `buckets`，角标数字与逾期计数一致，Plans 不渲染完成按钮，零 JS 错误（`testRenderedBucketsMatchEngineBucketsAcrossDockViews`）。前端 `getBuckets` 的 future 桶补上与引擎一致的 `reopenedOn` 排除；浏览器模式保存改为仅排期变化时清除 `reopenedOn`，与引擎一致。该改动无法经公开命令构造出差异状态（`reopenedOn` 仅由恢复逾期项写入，且改排期即清除），属公式对齐，由上述一致性测试以可达状态固定。
+  - 到点转逾期无需操作：精确时刻截止的事件在测试宿主 `WKWebView` 中随每秒重算自行出现 Overdue Trigger 角标 `1`、今日待办清空，期间无任何桥接命令（`testOverdueTriggerAppearsWhenPreciseDueTimePasses`）。
+- `python3 scripts/verify-source.py`：源码零注释、内联 JavaScript 语法、离线脚本资源检查通过。
+- `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过。
+- `xcodegen generate --spec project.yml`：工程重新生成成功。
+- 未由自动化覆盖、仍需实机验收的项目：`DispatchWallTime` 午夜定时器与真实系统休眠唤醒补检（`BoardCalendarScheduler` 无单测，实际触发顺序与次数未验证）；在已安装运行中的 Gboard 内完成 Perspective Dock 三页切换、Overdue Trigger 显隐、Archive 恢复停用规则与逾期事项、以及重启与系统时间跨日推进后的界面实时同步（WebKit 测试使用测试宿主窗口与合成点击，不等于已安装应用实测）；真实系统时间跨日的日历日变更通知路径。#23 验收第 1 条的引擎部分已全部由测试覆盖；第 2 条整体仍开放。
