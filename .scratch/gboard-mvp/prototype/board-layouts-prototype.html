@@ -1,0 +1,4428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gboard</title>
+  <style>
+    :root {
+      --stage-bg: radial-gradient(110% 90% at 78% 12%, #24211f 0%, #141518 46%, #0b0c0e 100%);
+      --board: rgba(23, 23, 25, 0.86);
+      --vessel: rgba(255, 255, 255, 0.044);
+      --card: #1f1f22;
+      --surface: #252529;
+      --popover: #2a2a2f;
+      --fill-1: rgba(255, 255, 255, 0.075);
+      --fill-2: rgba(255, 255, 255, 0.13);
+      --fill-3: rgba(255, 255, 255, 0.20);
+      --inverse: #f3f2ee;
+      --on-inverse: #141416;
+      --text: #f3f2ee;
+      --text-2: rgba(243, 242, 238, 0.72);
+      --muted: rgba(243, 242, 238, 0.54);
+      --muted-2: rgba(243, 242, 238, 0.34);
+      --overdue: #FF4D42;
+      --overdue-wash: rgba(255, 77, 66, 0.14);
+      --overdue-wash-hover: rgba(255, 77, 66, 0.21);
+      --green: #34C759;
+      --green-soft: rgba(52, 199, 89, 0.16);
+      --green-text: #4cd964;
+      --cascade-wash: rgba(229, 169, 16, 0.18);
+      --cascade-ink: #E5A910;
+      --perspective-size: 48px;
+      --r-board: 28px;
+      --r-vessel: 20px;
+      --r-card: 16px;
+      --r-tile: 13px;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    body[data-theme="light"] {
+      --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
+      --board: rgba(247, 246, 243, 0.90);
+      --vessel: rgba(24, 24, 26, 0.045);
+      --card: #ffffff;
+      --surface: #eceae5;
+      --popover: #f7f6f3;
+      --fill-1: rgba(24, 24, 26, 0.065);
+      --fill-2: rgba(24, 24, 26, 0.11);
+      --fill-3: rgba(24, 24, 26, 0.17);
+      --inverse: #18181a;
+      --on-inverse: #f7f6f3;
+      --text: #18181a;
+      --text-2: rgba(24, 24, 26, 0.74);
+      --muted: rgba(24, 24, 26, 0.56);
+      --muted-2: rgba(24, 24, 26, 0.36);
+      --overdue: #D92D20;
+      --overdue-wash: rgba(217, 45, 32, 0.095);
+      --overdue-wash-hover: rgba(217, 45, 32, 0.145);
+      --green: #1F8B4C;
+      --green-soft: rgba(31, 139, 76, 0.13);
+      --green-text: #197A42;
+      --cascade-wash: rgba(178, 128, 0, 0.15);
+      --cascade-ink: #9A6E00;
+    }
+
+    body[data-theme="stage"] {
+      --stage-bg: #000000;
+      --board: #0f0f10;
+      --vessel: #161618;
+      --card: #171717;
+      --surface: #262626;
+      --popover: #242426;
+      --fill-1: rgba(255, 255, 255, 0.07);
+      --fill-2: rgba(255, 255, 255, 0.13);
+      --fill-3: rgba(255, 255, 255, 0.19);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    body {
+      background: var(--stage-bg);
+      overflow-x: hidden;
+      transition: background 0.35s ease, color 0.25s ease;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .stage-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.035;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .macos-menubar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 28px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      background: rgba(16, 16, 18, 0.28);
+      backdrop-filter: blur(18px);
+      z-index: 50;
+      user-select: none;
+    }
+    body[data-theme="light"] .macos-menubar { background: rgba(255, 255, 255, 0.36); }
+    .menubar-left { display: flex; align-items: center; gap: 10px; }
+
+    .dynamic-island-overlay {
+      position: fixed;
+      top: 40px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px) scale(0.95);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 95;
+      background: var(--card);
+      border-radius: 999px;
+      padding: 8px 10px 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+    .dynamic-island-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .stage {
+      position: relative;
+      z-index: 10;
+      min-height: 100vh;
+      padding: 54px 16px 86px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 18px;
+    }
+    .board-window {
+      position: relative;
+      width: min(760px, 100%);
+      height: min(560px, calc(100vh - 148px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--board);
+      backdrop-filter: blur(28px) saturate(140%);
+      -webkit-backdrop-filter: blur(28px) saturate(140%);
+      border-radius: var(--r-board);
+      padding: 15px 16px 16px;
+      transition: background 0.3s ease;
+    }
+
+    .window-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 48px;
+      flex: 0 0 48px;
+      margin-bottom: 14px;
+      position: relative;
+      z-index: 40;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 48px;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .view-dock {
+      position: relative;
+      width: var(--perspective-size);
+      height: 48px;
+      flex-shrink: 0;
+    }
+    .view-dock-bg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: var(--perspective-size);
+      height: 48px;
+      border-radius: 24px;
+      background: var(--surface);
+      transform-origin: 24px 24px;
+      will-change: width, transform;
+    }
+    .view-dock-mask {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: var(--perspective-size);
+      height: 48px;
+      border-radius: 24px;
+      overflow: hidden;
+      transform-origin: 24px 24px;
+      will-change: width, transform;
+    }
+    .view-dock-track {
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      width: 128px;
+      height: 40px;
+      will-change: transform;
+    }
+    .view-icons {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      gap: 4px;
+    }
+    .view-icons > * {
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      position: relative;
+    }
+    .view-icons.base button {
+      background: none;
+      border: 0;
+      color: var(--muted);
+      cursor: pointer;
+      border-radius: 20px;
+      outline: none;
+      padding: 0;
+    }
+    .view-icons.base button.has-dot::after {
+      content: "";
+      position: absolute;
+      top: 7px; right: 7px;
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .view-icons.top { pointer-events: none; color: var(--on-inverse); }
+    .view-icons svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      display: block;
+    }
+    .view-indicator {
+      position: absolute;
+      left: 0; top: 0;
+      width: 40px; height: 40px;
+      border-radius: 20px;
+      background: var(--inverse);
+      pointer-events: none;
+    }
+
+    .overdue-trigger-wrap {
+      width: 44px;
+      height: 44px;
+      opacity: 1;
+      transform: scale(1);
+      transition:
+        width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.22s ease,
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        margin 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .overdue-trigger-wrap.hidden {
+      width: 0;
+      opacity: 0;
+      transform: scale(0.6);
+      margin-left: -8px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .overdue-trigger-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: var(--overdue-wash);
+      color: var(--overdue);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease;
+    }
+    .overdue-trigger-btn:hover { background: var(--overdue-wash-hover); transform: scale(1.06); }
+    .overdue-trigger-btn:active { transform: scale(0.9); }
+    .overdue-trigger-btn.active { background: var(--overdue); color: #ffffff; }
+    .overdue-trigger-btn svg {
+      width: 17px; height: 17px;
+      fill: none; stroke: currentColor; stroke-width: 1.9;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+    .overdue-badge-num {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--overdue);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 15px;
+      text-align: center;
+    }
+    .overdue-trigger-btn.active .overdue-badge-num {
+      background: var(--on-inverse);
+      color: var(--overdue);
+    }
+
+    .sym-btn {
+      appearance: none;
+      border: none;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--fill-1);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease;
+    }
+    .sym-btn:hover { background: var(--fill-2); transform: scale(1.06); }
+    .sym-btn:active { transform: scale(0.88); }
+    .sym-btn.sm { width: 32px; height: 32px; }
+    .sym-btn.md { width: 36px; height: 36px; }
+    .sym-btn.lg { width: 38px; height: 38px; }
+    .sym-btn.primary { background: var(--inverse); color: var(--on-inverse); }
+    .sym-btn.primary:hover { opacity: 0.92; }
+    .sym-btn.celebrate { background: var(--green); color: #ffffff; }
+    .sym-btn.danger { background: var(--overdue-wash); color: var(--overdue); }
+    .sym-btn.danger:hover { background: var(--overdue-wash-hover); }
+    .sym-btn.active-tool { background: var(--inverse); color: var(--on-inverse); }
+    .sym-btn.cascade-dot::after {
+      content: "";
+      position: absolute;
+      top: 5px; right: 5px;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--cascade-ink);
+    }
+    .sym-btn svg {
+      width: 17px; height: 17px;
+      stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round;
+      fill: none; pointer-events: none;
+      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .sym-btn.active-tool svg { transform: rotate(45deg); }
+    .sym-btn.rotate-open svg { transform: rotate(45deg); }
+    .sym-btn.sm svg { width: 14px; height: 14px; }
+    .sym-btn.md svg { width: 16px; height: 16px; }
+
+    .window-viewport {
+      position: relative;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .view-pane {
+      flex: 1 1 0;
+      min-height: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.24s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+    }
+    .view-pane.leaving {
+      opacity: 0;
+      filter: blur(5px);
+      transform: scale(0.985) translateY(4px);
+    }
+    .view-pane.entering {
+      opacity: 0;
+      filter: blur(5px);
+      transform: scale(0.985) translateY(-4px);
+    }
+    body.reduce-motion .view-pane,
+    body.reduce-motion .view-pane.leaving,
+    body.reduce-motion .view-pane.entering {
+      filter: none !important;
+      transform: none !important;
+      transition: opacity 0.14s ease !important;
+    }
+
+    .board-two-cols {
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      gap: 12px;
+      width: 100%;
+      flex: 1 1 0;
+      min-height: 0;
+      height: 100%;
+    }
+    .col-pane {
+      position: relative;
+      order: 1;
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--vessel);
+      border-radius: var(--r-vessel);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: background 0.2s ease, opacity 0.24s ease, padding 0.28s cubic-bezier(0.22, 1, 0.36, 1), gap 0.28s ease;
+    }
+    .column-fall-layer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 8;
+    }
+    .col-pane.compressed {
+      order: 0;
+      flex: 0 0 var(--perspective-size);
+      min-width: var(--perspective-size);
+      cursor: pointer;
+      padding: 0 4px;
+      gap: 0;
+    }
+    .col-pane.compressed:hover {
+      background: var(--fill-1);
+    }
+    .col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 12px 4px;
+      max-height: 28px;
+      opacity: 1;
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, padding 0.28s ease;
+    }
+    .col-pane.compressed .col-head {
+      max-height: 0;
+      opacity: 0;
+      padding: 0;
+    }
+    .col-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .col-count { font-size: 12px; color: var(--muted-2); font-weight: 520; }
+
+    .ex-list-scroll {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 10px 12px 16px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--fill-2) transparent;
+    }
+    .col-pane.compressed .ex-list-scroll {
+      padding: 12px 0 18px;
+    }
+    .ex-list-scroll::-webkit-scrollbar,
+    .list-stack::-webkit-scrollbar,
+    .editor-stack::-webkit-scrollbar,
+    .settings-stack::-webkit-scrollbar {
+      width: 5px;
+    }
+    .ex-list-scroll::-webkit-scrollbar-thumb,
+    .list-stack::-webkit-scrollbar-thumb,
+    .editor-stack::-webkit-scrollbar-thumb,
+    .settings-stack::-webkit-scrollbar-thumb {
+      background: var(--fill-2);
+      border-radius: 999px;
+    }
+    .ex-list {
+      position: relative;
+      width: 100%;
+    }
+    .ex-card {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      background: var(--card);
+      border-radius: var(--r-card);
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      will-change: transform, height, opacity;
+      transform-origin: center top;
+      transition: background 0.18s ease;
+    }
+    .ex-card:hover { background: var(--surface); }
+    .ex-card.expanded { background: var(--surface); cursor: default; }
+    .ex-card.recessed:hover { background: var(--surface); }
+    .ex-card.overdue { background: var(--overdue-wash); }
+    .ex-card.overdue:hover, .ex-card.overdue.expanded { background: var(--overdue-wash-hover); }
+    .ex-card.rhythm-done {
+      background: var(--fill-1);
+    }
+    .ex-card.rhythm-done:hover, .ex-card.rhythm-done.expanded { background: var(--fill-2); }
+    .ex-card.rhythm-done .card-title {
+      color: var(--muted);
+    }
+    .ex-card.cascading {
+      background: var(--cascade-wash) !important;
+      animation: cascadeArchive 0.56s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    }
+    @keyframes cascadeArchive {
+      0% { transform: scale(1); opacity: 1; filter: blur(0px); }
+      28% { transform: scale(1.03); opacity: 1; }
+      100% { transform: scale(0.72) translateY(-16px); opacity: 0; filter: blur(6px); }
+    }
+
+    .ex-head {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .col-pane.compressed .ex-head {
+      padding: 10px 0;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+    }
+    .card-title-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 0;
+    }
+    .col-pane.compressed .card-title-row {
+      justify-content: center;
+      gap: 0;
+    }
+    .col-pane.compressed .card-title,
+    .col-pane.compressed .card-time,
+    .col-pane.compressed .card-note-preview {
+      display: none;
+    }
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 540;
+      line-height: 20px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .col-pane.compressed .card-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-time {
+      font-size: 11px;
+      font-weight: 520;
+      color: var(--muted);
+      padding-left: 28px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ex-card.no-tag .card-time { padding-left: 0; }
+    .ex-card.overdue .card-time { color: var(--overdue); font-weight: 620; }
+    .markdown-note { overflow-wrap: anywhere; line-height: 1.5; }
+    .markdown-note > :first-child { margin-top: 0; }
+    .markdown-note > :last-child { margin-bottom: 0; }
+    .markdown-note p { margin: 0 0 6px; }
+    .markdown-note h1, .markdown-note h2, .markdown-note h3 { font-size: 1.1em; margin: 8px 0 4px; }
+    .markdown-note ul, .markdown-note ol { padding-left: 18px; margin: 4px 0; }
+    .markdown-note blockquote { margin: 4px 0; padding: 6px 10px; background: var(--fill-1); border-radius: 8px; }
+    .markdown-note code { font-family: var(--mono); font-size: 0.92em; background: var(--fill-1); border-radius: 4px; padding: 1px 3px; }
+    .markdown-note pre { white-space: pre-wrap; padding: 8px; background: var(--fill-1); border-radius: 8px; }
+    .markdown-note pre code { padding: 0; background: none; }
+    .markdown-note a { color: var(--text); text-decoration: underline; }
+    .markdown-note table { border-spacing: 8px 3px; text-align: left; }
+    .card-note-preview {
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--muted);
+      padding-left: 28px;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .ex-card.no-tag .card-note-preview { padding-left: 0; }
+    .ex-card.expanded .card-note-preview { -webkit-line-clamp: 1; }
+
+    .ex-more {
+      position: absolute;
+      right: 12px;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity, transform;
+    }
+    .col-pane.compressed .ex-more { display: none; }
+    .ex-card { --action-cover: var(--surface); }
+    .ex-card.overdue { --action-cover: color-mix(in srgb, var(--surface), #ff4d42 21%); }
+    .ex-card.rhythm-done { --action-cover: color-mix(in srgb, var(--surface), var(--text) 8%); }
+    .ex-card.expanded, .ex-card.overdue.expanded, .ex-card.rhythm-done.expanded { background: var(--action-cover); }
+    .ex-more::before {
+      content: '';
+      position: absolute;
+      inset: 0 -12px 0 -32px;
+      background: linear-gradient(to right, transparent, var(--action-cover) 32px);
+      z-index: -1;
+      pointer-events: none;
+    }
+    .ex-more { z-index: 2; isolation: isolate; }
+    .record-list .ex-head { gap: 7px; }
+    .record-list .ex-card { border-radius: 15px; }
+    .record-list .markdown-note { font-size: 12px; color: var(--muted); }
+    .list-stack { padding: 10px 12px 16px; }
+    .calendar-btn.on { background: var(--inverse); color: var(--on-inverse); }
+    .alert-mode-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .hold-done-btn.archive .hold-core { background: var(--fill-1); color: var(--text); }
+    .hold-done-btn.archive .hold-ring-prog { stroke: var(--text); }
+    .hold-done-btn.archive .hold-ring-track { stroke: var(--fill-2); }
+    .seg-pills.icon-segments .seg-pill, .seg-pills.icon-segments .seg-pill-ghost { width: 36px; height: 32px; padding: 7px 9px; display: inline-flex; align-items: center; justify-content: center; }
+    .icon-segments svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .ex-more-note {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-2);
+      background: var(--fill-1);
+      border-radius: 11px;
+      padding: 8px 10px;
+    }
+    .ex-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .orb-surface {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .orb-surface::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIj48ZmlsdGVyIGlkPSJuIj48ZmVUdXJidWxlbmNlIHR5cGU9ImZyYWN0YWxOb2lzZSIgYmFzZUZyZXF1ZW5jeT0iMC44NSIgbnVtT2N0YXZlcz0iMyIgc3RpdGNoVGlsZXM9InN0aXRjaCIvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbHRlcj0idXJsKCNuKSIvPjwvc3ZnPg==");
+      background-size: 72px 72px;
+      mix-blend-mode: overlay;
+      opacity: 0.36;
+      pointer-events: none;
+    }
+    .orb-surface > svg,
+    .orb-surface > .glyph {
+      position: relative;
+      z-index: 1;
+    }
+    @keyframes orbPopIn {
+      0% { transform: scale(0.42); opacity: 0; }
+      65% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .orb-enter {
+      animation: orbPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tag-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .tag-badge svg {
+      width: 11px;
+      height: 11px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .island-dot {
+      width: 5.5px; height: 5.5px;
+      border-radius: 50%;
+      background: var(--overdue);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .done-check-dot {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--green-soft);
+      color: var(--green-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .done-check-dot svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 2.4; fill: none; }
+
+    .hold-done-btn {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+    .hold-done-btn.sm {
+      width: 32px;
+      height: 32px;
+    }
+    .hold-ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 38px;
+      height: 38px;
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+    .hold-done-btn.sm .hold-ring-svg {
+      width: 32px;
+      height: 32px;
+    }
+    .hold-ring-track {
+      fill: none;
+      stroke: var(--green-soft);
+      stroke-width: 2.6;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    .hold-ring-prog {
+      fill: none;
+      stroke: var(--green);
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    .hold-done-btn.danger .hold-ring-track { stroke: var(--overdue-wash); }
+    .hold-done-btn.danger .hold-ring-prog { stroke: var(--overdue); }
+    .hold-done-btn.holding .hold-ring-track,
+    .hold-done-btn.holding .hold-ring-prog { opacity: 1; }
+    .hold-core {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--green);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.16s ease;
+      pointer-events: none;
+    }
+    .hold-done-btn.sm .hold-core {
+      width: 32px;
+      height: 32px;
+    }
+    .hold-done-btn.danger .hold-core {
+      background: var(--overdue-wash);
+      color: var(--overdue);
+    }
+    .hold-done-btn.danger:hover .hold-core {
+      background: var(--overdue-wash-hover);
+    }
+    .hold-done-btn.holding .hold-core {
+      transform: scale(0.74);
+    }
+    .hold-done-btn.burst .hold-core {
+      transform: scale(1.12);
+    }
+    .hold-core svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hold-done-btn.sm .hold-core svg {
+      width: 14px;
+      height: 14px;
+    }
+    .confetti-dot {
+      position: fixed;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 150;
+      will-change: transform, opacity;
+    }
+
+
+    .subview-card {
+      position: relative;
+      flex: 1 1 0;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--vessel);
+      border-radius: var(--r-vessel);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .subview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .subview-title {
+      font-size: 16.5px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .editor-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 2px;
+    }
+    .editor-block {
+      position: relative;
+      background: var(--card);
+      border-radius: var(--r-card);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .field-label {
+      font-size: 11px;
+      font-weight: 560;
+      color: var(--muted);
+      margin-bottom: 5px;
+      display: block;
+    }
+    .field-input, .field-textarea, .field-select {
+      width: 100%;
+      border: none;
+      outline: none;
+      border-radius: 12px;
+      background: var(--fill-1);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+      padding: 9px 11px;
+      transition: background 0.15s ease;
+    }
+    .field-input:focus, .field-textarea:focus, .field-select:focus { background: var(--fill-2); }
+    .field-textarea { resize: vertical; line-height: 1.45; min-height: 76px; }
+    .form-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+    .bell-btn {
+      appearance: none;
+      border: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--fill-1);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .bell-btn:hover { background: var(--fill-2); }
+    .bell-btn:active { transform: scale(0.9); }
+    .bell-btn.on {
+      background: var(--inverse);
+      color: var(--on-inverse);
+    }
+    .bell-btn svg {
+      width: 18px;
+      height: 18px;
+      overflow: visible;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .bell-slash {
+      transition: stroke-dashoffset 0.28s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .editor-collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+    .editor-collapse.open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    .editor-collapse-inner {
+      overflow: hidden;
+    }
+    .editor-collapse.open-overflow > .editor-collapse-inner {
+      overflow: visible;
+    }
+    .alert-surface {
+      background: var(--vessel);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .alert-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 30px;
+    }
+    .alert-row-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex: 1;
+      min-width: 0;
+    }
+    .alert-inline-stack {
+      display: grid;
+      align-items: center;
+      justify-items: end;
+    }
+    .alert-inline-slot {
+      grid-area: 1 / 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .alert-inline-slot.off {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+    }
+    .alert-inline-label {
+      font-size: 11px;
+      font-weight: 560;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .field-input.compact-input {
+      height: 30px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      background: var(--card);
+    }
+    .alert-remind-slot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+      max-width: 0;
+      opacity: 0;
+      transform: translateX(8px);
+      pointer-events: none;
+      transition: max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .alert-remind-slot.show {
+      max-width: 260px;
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+    .weekday-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .weekday-pill {
+      appearance: none;
+      border: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--card);
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 11.5px;
+      font-weight: 560;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.16s ease, color 0.16s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .weekday-pill:hover { background: var(--fill-2); color: var(--text); }
+    .weekday-pill.on { background: var(--inverse); color: var(--on-inverse); transform: scale(1.04); }
+
+    .tag-zone {
+      position: relative;
+      border-radius: 14px;
+      padding: 9px;
+      background: var(--vessel);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      border: 1.5px dashed transparent;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .tag-zone.drag-active {
+      border-color: var(--muted-2);
+      background: var(--fill-1);
+    }
+    .tag-icon-pill {
+      appearance: none;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      color: #ffffff;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease, box-shadow 0.18s ease;
+    }
+    .tag-icon-pill:hover { transform: scale(1.08); }
+    .tag-icon-pill.selected {
+      box-shadow: 0 0 0 2.5px var(--card), 0 0 0 4.5px var(--inverse);
+      transform: scale(1.06);
+    }
+    .tag-icon-pill.preview-tag,
+    .tag-icon-pill.preview-tag:hover,
+    .tag-icon-pill.preview-tag.selected { transform: none; }
+    .preview-tag.orb-enter { animation: orbReveal 0.2s ease-out; }
+    @keyframes orbReveal { from { opacity: 0; } to { opacity: 1; } }
+    .tag-icon-pill.dragging-origin { opacity: 0.16; transform: scale(0.9); }
+    .tag-icon-pill svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+
+    .tag-drag-ghost {
+      position: fixed;
+      z-index: 130;
+      pointer-events: none;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+      transform: translate(-50%, -50%) scale(1.1);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, filter 0.22s ease;
+    }
+    .tag-drag-orb {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.18s ease;
+    }
+    .tag-drag-ghost.armed .tag-drag-orb {
+      background: var(--overdue) !important;
+    }
+    .tag-drag-ghost.armed {
+      border-radius: 50%;
+      transform: translate(-50%, -50%) scale(1.16);
+    }
+    .tag-drag-ghost.poof-out {
+      transform: translate(-50%, -50%) scale(1.48);
+      opacity: 0;
+      filter: blur(8px);
+    }
+    .tag-drag-ghost svg.glyph {
+      width: 17px; height: 17px;
+      fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+    .tag-drag-ring {
+      position: absolute;
+      inset: -6px;
+      width: 50px;
+      height: 50px;
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+
+    .tag-creator-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+    }
+    .tag-creator-bar.recolor-only #compIcons,
+    .tag-creator-bar.recolor-only #btnConfirmTagCreate {
+      display: none;
+    }
+    .compartment {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 42px;
+      background: var(--vessel);
+      border-radius: 12px;
+      padding: 0 8px 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .compartment-items {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 2px;
+      overflow: visible;
+    }
+    .swatch-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      touch-action: none;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+    .swatch-dot:hover { transform: scale(1.1); }
+    .swatch-dot.selected {
+      box-shadow: 0 0 0 2px var(--vessel), 0 0 0 3.6px var(--text);
+      transform: scale(1.12);
+    }
+    .swatch-dot.dragging-origin { opacity: 0.16; transform: scale(0.88); }
+    .swatch-add-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: var(--fill-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      transition: background 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .swatch-add-btn:hover { background: var(--fill-3); transform: scale(1.08); }
+    .swatch-add-btn svg {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .icon-choice-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .icon-choice-btn:hover { background: var(--fill-1); color: var(--text); }
+    .icon-choice-btn.selected { background: var(--inverse); color: var(--on-inverse); }
+    .icon-choice-btn svg {
+      width: 14px; height: 14px;
+      fill: none; stroke: currentColor; stroke-width: 1.9;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+    .expand-up-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: none;
+      background: var(--fill-1);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, transform 0.2s ease;
+    }
+    .expand-up-btn:hover { background: var(--fill-2); }
+    .expand-up-btn.open svg { transform: rotate(180deg); }
+    .expand-up-btn svg {
+      width: 14px; height: 14px;
+      fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+      transition: transform 0.2s ease;
+    }
+
+    .picker-popover {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 0;
+      z-index: 80;
+      background: var(--popover);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+      display: grid;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(8px) scale(0.94);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .picker-popover.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .picker-popover.colors { grid-template-columns: repeat(6, 24px); }
+    .picker-popover.icons { grid-template-columns: repeat(6, 30px); right: 0; left: auto; }
+
+    .list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 2px;
+    }
+    .record-list > .item-row {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      transform-origin: center top;
+      will-change: transform, opacity;
+    }
+    .item-row {
+      background: var(--card);
+      border-radius: 15px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .item-row-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    .settings-stack {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      align-content: start;
+      padding-right: 2px;
+    }
+    @media (max-width: 680px) { .settings-stack { grid-template-columns: 1fr; } }
+    .settings-panel {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .settings-sec-title { font-size: 13px; font-weight: 620; color: var(--text); }
+    .setting-kv {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--text-2);
+      padding: 4px 0;
+    }
+    .seg-pills {
+      position: relative;
+      display: inline-flex;
+      gap: 3px;
+      background: var(--card);
+      padding: 3px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .settings-panel .seg-pills {
+      background: var(--fill-1);
+    }
+    .seg-pills-track {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .seg-pills-base {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .elastic-seg-ind {
+      position: absolute;
+      left: 0;
+      top: 0;
+      background: var(--inverse);
+      border-radius: 999px;
+      z-index: 2;
+      pointer-events: none;
+      will-change: transform, width, height;
+    }
+    .elastic-seg-top {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      pointer-events: none;
+      color: var(--on-inverse);
+    }
+    .seg-pill, .seg-pill-ghost {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 11px;
+      font-weight: 560;
+      line-height: 16px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .seg-pill-ghost {
+      color: var(--on-inverse);
+    }
+    .seg-pills:not(.elastic-mounted) .seg-pill.on {
+      background: var(--inverse);
+      color: var(--on-inverse);
+    }
+
+    .proto-bar {
+      position: fixed;
+      bottom: 14px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      display: flex; align-items: center; gap: 5px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: #141416; color: #f5f5f7;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+      font-size: 12px;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+    }
+    .proto-chip {
+      appearance: none; border: none;
+      background: #252529; color: #f5f5f7;
+      font-family: var(--font); font-size: 11.5px; font-weight: 560;
+      height: 28px; padding: 0 10px; border-radius: 999px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .proto-chip:hover { background: #34343a; }
+    .proto-chip.on { background: #f5f5f7; color: #141416; }
+
+    .state-inspector {
+      width: min(760px, 100%);
+      background: var(--board);
+      backdrop-filter: blur(22px);
+      border-radius: 22px;
+      padding: 16px;
+      font-size: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .state-inspector.open { display: flex; }
+    .telemetry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .telemetry-box { background: var(--vessel); border-radius: 12px; padding: 8px 10px; }
+    .telemetry-k { font-size: 10.5px; color: var(--muted); }
+    .telemetry-v { font-family: var(--mono); font-size: 11.5px; font-weight: 600; margin-top: 2px; }
+    .state-pre {
+      margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--vessel);
+      font-family: var(--mono); font-size: 11px; line-height: 1.45; color: var(--muted);
+      max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .empty-hint { font-size: 12px; color: var(--muted-2); text-align: center; padding: 18px 8px; }
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="stage-grain"></div>
+
+  <header class="macos-menubar">
+    <div class="menubar-left">
+      <span></span>
+      <strong style="color:var(--text)">Gboard</strong>
+    </div>
+    <div class="tabular" id="menubarClock">12月2日 周三 15:40</div>
+  </header>
+
+  <div id="dynamicIslandPill" class="dynamic-island-overlay" role="alert">
+    <span class="island-dot" style="width:8px;height:8px;"></span>
+    <span style="font-size:13px;font-weight:600;" id="dynamicIslandText">早间服药</span>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <span id="islandDoneSlot"></span>
+      <button type="button" class="sym-btn sm" id="btnIslandDismiss" aria-label="稍后"></button>
+    </div>
+  </div>
+
+  <main class="stage">
+    <section id="boardWindow" class="board-window" data-module="desktop-board" aria-label="Desktop Board">
+      <header class="window-topbar">
+        <div class="topbar-left">
+          <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
+            <div id="viewDockBg" class="view-dock-bg"></div>
+            <div id="viewDockMask" class="view-dock-mask">
+              <div id="viewDockTrack" class="view-dock-track">
+                <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
+                <div id="viewInd" class="view-indicator"></div>
+                <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+          <div id="overdueTriggerWrap" class="overdue-trigger-wrap" data-module="overdue-trigger">
+            <button type="button" class="overdue-trigger-btn" id="btnOverdueToggle" aria-label="Overdue Board"></button>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button type="button" class="sym-btn" id="btnToolNew" aria-label="Event Editor"></button>
+          <button type="button" class="sym-btn" id="btnToolSettings" aria-label="App Settings"></button>
+        </div>
+      </header>
+
+      <div id="windowViewport" class="window-viewport"></div>
+    </section>
+
+    <section id="stateInspector" class="state-inspector">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <strong>Gboard State &amp; Spring Telemetry</strong>
+        <span id="telemetryToken" class="tabular" style="font-family:var(--mono);color:var(--muted);">idle</span>
+      </div>
+      <div class="telemetry-grid tabular">
+        <div class="telemetry-box"><div class="telemetry-k">Active View</div><div class="telemetry-v" id="telView">overview</div></div>
+        <div class="telemetry-box"><div class="telemetry-k">Focus Card</div><div class="telemetry-v" id="telFocus">none</div></div>
+        <div class="telemetry-box"><div class="telemetry-k">Perspective Dock</div><div class="telemetry-v" id="telSwitcher">48 / 0</div></div>
+        <div class="telemetry-box"><div class="telemetry-k">Buckets (Overdue / Rhythm / Ad-hoc)</div><div class="telemetry-v" id="telCounts">—</div></div>
+      </div>
+      <pre id="stateJson" class="state-pre"></pre>
+    </section>
+  </main>
+
+  <div class="proto-bar">
+    <button class="proto-chip" id="btnSlowMo">0.25× 慢放</button>
+    <button class="proto-chip" id="btnReduceMotion">减弱动效</button>
+    <button class="proto-chip" id="btnTheme">深色壁纸</button>
+    <button class="proto-chip" id="btnToggleOverdueDemo">清空逾期</button>
+    <button class="proto-chip" id="btnInspector">State</button>
+    <button class="proto-chip" id="btnReset">重置数据</button>
+  </div>
+
+  <script src="vendor/markdown-it-14.1.0.min.js"></script>
+  <script>
+    (() => {
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const f2 = n => n.toFixed(2);
+      const S = (x, k = 400, c = 30) => ({ x, v: 0, t: x, k, c });
+
+      const TOKENS = {
+        fade:           [420, 32],
+        soft:           [260, 24],
+        cardPosition:   [300, 30],
+        cardFade:       [300, 30],
+        columnFall:     [260, 24],
+        push:           [420, 41],
+        dockLead:       [640, 38],
+        dockTrail:      [150, 16],
+        dockOpenW:      [340, 21],
+        dockClose:      [340, 21],
+        dockStripClose: [720, 53.7],
+        dockPop:        [520, 16]
+      };
+
+      const engine = {
+        timeScale: 1.0,
+        clock: 0,
+        reduceMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        activeToken: 'idle',
+        springs: new Set(),
+        timers: [],
+        frameHooks: new Set(),
+        lastNow: performance.now()
+      };
+
+      const mk = (x, [k, c]) => { const s = S(x, k, c); engine.springs.add(s); return s; };
+      const tune = (s, k, c) => { s.k = k; s.c = c; };
+      const after = (sec, fn) => {
+        const entry = { at: engine.clock + sec, fn };
+        engine.timers.push(entry);
+        return entry;
+      };
+
+      function syncFadeVar() {
+        document.documentElement.style.setProperty('--fade', (0.19 / engine.timeScale).toFixed(3) + 's');
+      }
+      syncFadeVar();
+
+      function stepSpring(s, dt) {
+        const effC = engine.reduceMotion ? 2 * Math.sqrt(s.k) : s.c;
+        const a = -s.k * (s.x - s.t) - effC * s.v;
+        s.v += a * dt;
+        s.x += s.v * dt;
+      }
+
+      function tick(now) {
+        const rawDt = Math.min((now - engine.lastNow) / 1000, 1 / 30);
+        engine.lastNow = now;
+        const dt = Math.max(rawDt, 0.0001) * engine.timeScale;
+        engine.clock += dt;
+
+        for (let i = engine.timers.length - 1; i >= 0; i--) {
+          if (engine.clock >= engine.timers[i].at) {
+            const fn = engine.timers[i].fn;
+            engine.timers.splice(i, 1);
+            fn();
+          }
+        }
+        const sub = 4;
+        const step = dt / sub;
+        for (let i = 0; i < sub; i++) engine.springs.forEach(s => stepSpring(s, step));
+        engine.frameHooks.forEach(fn => fn(dt));
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      const ICONS = {
+        overview: `<svg viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1" ry="1" /><rect width="7" height="5" x="14" y="3" rx="1" ry="1" /><rect width="7" height="9" x="14" y="12" rx="1" ry="1" /><rect width="7" height="5" x="3" y="16" rx="1" ry="1" /></svg>`,
+        plus: `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5" /><line x1="5" y1="12" x2="19" y2="12" /></svg>`,
+        check: `<svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></svg>`,
+        checkCircle: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>`,
+        alarm: `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="14" y1="15" x2="12" y2="13" /><path d="M5 3 2 6" /><path d="m22 6-3-3" /><path d="M6.38 18.7 4 21" /><path d="M17.64 18.67 20 21" /></svg>`,
+        overdue: `<svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>`,
+        archive: `<svg viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></svg>`,
+        settings: `<svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>`,
+        edit: `<svg viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg>`,
+        undo: `<svg viewBox="0 0 24 24"><path d="M11 20h3.5a5.5 5.5 0 0 0 5.5-5.5a5.5 5.5 0 0 0-5.5-5.5H4" /><path d="M9 14 4 9l5-5" /></svg>`,
+        close: `<svg viewBox="0 0 24 24"><line x1="6" y1="18" x2="18" y2="6" /><line x1="6" y1="6" x2="18" y2="18" /></svg>`,
+        bolt: `<svg viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg>`,
+        trash: `<svg viewBox="0 0 24 24"><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><line x1="10" x2="10" y1="11" y2="17" /><line x1="14" x2="14" y1="11" y2="17" /></svg>`,
+        repeat: `<svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>`,
+        bell: `<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>`,
+        bellOff: `<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 2.2A6 6 0 0 1 18 8c0 2.6.4 4.1 1 5.2M6.3 6.3A6 6 0 0 0 6 8c0 7-3 7-3 9h14"/><path d="M10 21h4"/></svg>`,
+        calendar: `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>`,
+        chevronU: `<svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6" /></svg>`
+      };
+
+      const TAG_ICONS = {
+        circle: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg>`,
+        activity: `<svg viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></svg>`,
+        heart: `<svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>`,
+        pen: `<svg viewBox="0 0 24 24"><path d="M13 21h8" /><path d="m15 5 4 4" /><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /></svg>`,
+        book: `<svg viewBox="0 0 24 24"><path d="M12 5v16" /><path d="M12 5A5 5 0 0 0 8 3H4A2 2 0 0 0 2 5V17A2 2 0 0 0 3.999 19H8A5 5 0 0 1 12 21" /><path d="M12 5A5 5 0 0 1 16 3.002L20.001 3A2 2 0 0 1 22 5V17A2 2 0 0 1 20.001 19H16A5 5 0 0 0 12 21" /></svg>`,
+        flame: `<svg viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" /></svg>`,
+        work: `<svg viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M8 11h.01" /><path d="M12 11h4" /><path d="M8 16h.01" /><path d="M12 16h4" /></svg>`,
+        home: `<svg viewBox="0 0 24 24"><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /></svg>`,
+        coffee: `<svg viewBox="0 0 24 24"><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" /><path d="M6 2v2" /><path d="M10 2v2" /><path d="M14 2v2" /></svg>`,
+        fitness: `<svg viewBox="0 0 24 24"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg>`,
+        code: `<svg viewBox="0 0 24 24"><path d="M12 19h8" /><path d="m4 17 6-6-6-6" /></svg>`,
+        music: `<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>`,
+        moon: `<svg viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg>`,
+        sun: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><line x1="12" y1="4" x2="12" y2="2" /><line x1="17.7" y1="6.3" x2="19.1" y2="4.9" /><line x1="20" y1="12" x2="22" y2="12" /><line x1="17.7" y1="17.7" x2="19.1" y2="19.1" /><line x1="12" y1="20" x2="12" y2="22" /><line x1="6.3" y1="17.7" x2="4.9" y2="19.1" /><line x1="4" y1="12" x2="2" y2="12" /><line x1="6.3" y1="6.3" x2="4.9" y2="4.9" /></svg>`,
+        cart: `<svg viewBox="0 0 24 24"><path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18" /><path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25" /><circle cx="18" cy="20" r="2" /><circle cx="8" cy="20" r="2" /></svg>`,
+        plane: `<svg viewBox="0 0 24 24"><path d="M2 22h20" /><path d="M6.36 17.4 4 17l-2-4 1.1-.55a2 2 0 0 1 1.8 0l.17.1a2 2 0 0 0 1.8 0L8 12 5 6l.9-.45a2 2 0 0 1 2.09.2l4.02 3a2 2 0 0 0 2.1.2l4.19-2.06a2.41 2.41 0 0 1 1.73-.17L21 7a1.4 1.4 0 0 1 .87 1.99l-.38.76c-.23.46-.6.84-1.07 1.08L7.58 17.2a2 2 0 0 1-1.22.18Z" /></svg>`,
+        camera: `<svg viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" /></svg>`,
+        wallet: `<svg viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg>`,
+        leaf: `<svg viewBox="0 0 24 24"><path d="M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20" /><path d="M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13" /></svg>`,
+        star: `<svg viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></svg>`,
+        bolt: `<svg viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg>`,
+        phone: `<svg viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>`,
+        mail: `<svg viewBox="0 0 24 24"><path d="m22 7 -8.991 5.727a2 2 0 0 1 -2.009 0L2 7" /><path d="M20 4c1.105 0 2 0.895 2 2v12a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2l8 0a0 0 0 0 1 0 0l8 0Z" /></svg>`,
+        wrench: `<svg viewBox="0 0 24 24"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9" /><path d="m18 15 4-4" /><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" /></svg>`,
+        flag: `<svg viewBox="0 0 24 24"><path d="M4 22V4" /><path d="M4 4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></svg>`
+      };
+
+      const TAG_ICON_KEYS = Object.keys(TAG_ICONS);
+      const DEFAULT_TAG_COLORS = [
+        '#34C759', '#3898FF', '#E5A910', '#FF5A5F',
+        '#BF5AF2', '#FF9F0A', '#30B0C7', '#FF375F',
+        '#64D2FF', '#5E5CE6', '#8E8E93'
+      ];
+
+      function hexToHsl(hex) {
+        let clean = String(hex || '#8E8E93').replace('#', '');
+        if (clean.length === 3) clean = clean.split('').map(c => c + c).join('');
+        const num = parseInt(clean, 16) || 0;
+        const r = ((num >> 16) & 255) / 255;
+        const g = ((num >> 8) & 255) / 255;
+        const b = (num & 255) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0;
+        const l = (max + min) / 2;
+        if (max !== min) {
+          const d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+          else if (max === g) h = ((b - r) / d + 2) / 6;
+          else h = ((r - g) / d + 4) / 6;
+        }
+        return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+      }
+
+      function makeOrbBackground(hex) {
+        const [h, s, l] = hexToHsl(hex);
+        const isNeutral = s < 14;
+        const h1 = isNeutral ? h : (h + 26) % 360;
+        const h2 = isNeutral ? h : (h + 332) % 360;
+        const sHi = isNeutral ? s : Math.min(98, Math.max(s + 12, 72));
+        const sGlow = isNeutral ? s : Math.min(96, Math.max(s + 6, 68));
+        const lHi = Math.min(92, l + 28);
+        const lGlow = Math.min(82, l + 16);
+        const lDeep = Math.max(24, l - 12);
+        return [
+          `radial-gradient(circle at 22% 22%, hsla(${h1}, ${sHi}%, ${lHi}%, 0.94) 0%, hsla(${h1}, ${sHi}%, ${lHi}%, 0) 60%)`,
+          `radial-gradient(circle at 82% 84%, hsla(${h2}, ${sGlow}%, ${lGlow}%, 0.82) 0%, hsla(${h2}, ${sGlow}%, ${lGlow}%, 0) 62%)`,
+          `linear-gradient(145deg, hsl(${h}, ${s}%, ${Math.min(72, l + 6)}%) 0%, hsl(${h2}, ${s}%, ${lDeep}%) 100%)`
+        ].join(', ');
+      }
+
+      function runFlip(containerEl, selector, mutateFn, dur = 280) {
+        if (!containerEl || engine.reduceMotion) {
+          mutateFn();
+          return;
+        }
+        const beforeEls = [...containerEl.querySelectorAll(selector)];
+        const beforeRects = new Map(beforeEls.map(el => [el, el.getBoundingClientRect()]));
+        mutateFn();
+        const afterEls = [...containerEl.querySelectorAll(selector)];
+        afterEls.forEach(el => {
+          const prev = beforeRects.get(el);
+          if (!prev) return;
+          const next = el.getBoundingClientRect();
+          const dx = prev.left - next.left;
+          const dy = prev.top - next.top;
+          if (Math.hypot(dx, dy) < 0.5) return;
+          el.animate(
+            [
+              { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` },
+              { transform: 'translate(0px, 0px)' }
+            ],
+            { duration: dur / engine.timeScale, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        });
+      }
+
+      let viewDisposers = [];
+      function disposeViewEffects() {
+        viewDisposers.forEach(fn => fn());
+        viewDisposers = [];
+      }
+
+      function mountElasticSegmented(groupEl) {
+        if (!groupEl || groupEl.dataset.elasticMounted) return;
+        const buttons = [...groupEl.querySelectorAll('.seg-pill')];
+        if (buttons.length < 2) return;
+        groupEl.dataset.elasticMounted = '1';
+
+        const track = document.createElement('div');
+        track.className = 'seg-pills-track';
+        const base = document.createElement('div');
+        base.className = 'seg-pills-base';
+        buttons.forEach(b => base.appendChild(b));
+
+        const ind = document.createElement('div');
+        ind.className = 'elastic-seg-ind';
+        const top = document.createElement('div');
+        top.className = 'elastic-seg-top';
+        top.setAttribute('aria-hidden', 'true');
+        buttons.forEach(b => {
+          const clone = document.createElement('span');
+          clone.className = 'seg-pill-ghost';
+          clone.innerHTML = b.innerHTML;
+          top.appendChild(clone);
+        });
+
+        track.append(base, ind, top);
+        groupEl.appendChild(track);
+        groupEl.classList.add('elastic-mounted');
+
+        const L = mk(0, TOKENS.dockLead);
+        const R = mk(20, TOKENS.dockLead);
+
+        function activeMetrics() {
+          const idx = Math.max(0, buttons.findIndex(b => b.classList.contains('on')));
+          const b = buttons[idx];
+          const w = b ? b.offsetWidth : 0;
+          const left = b ? b.offsetLeft : 0;
+          const h = track.offsetHeight || 24;
+          const tw = track.offsetWidth || 80;
+          return { idx, left, right: left + w, w, h, tw };
+        }
+
+        function sync(immediate = false) {
+          const m = activeMetrics();
+          if (m.w <= 0) return;
+          if (immediate || engine.reduceMotion) {
+            L.x = L.t = m.left;
+            R.x = R.t = m.right;
+            L.v = R.v = 0;
+            return;
+          }
+          const curCenter = (L.x + R.x) / 2;
+          const nextCenter = (m.left + m.right) / 2;
+          const dir = Math.sign(nextCenter - curCenter);
+          if (dir === 0) {
+            tune(L, 600, 44);
+            tune(R, 600, 44);
+          } else {
+            const [lTok, rTok] = dir > 0 ? [TOKENS.dockTrail, TOKENS.dockLead] : [TOKENS.dockLead, TOKENS.dockTrail];
+            tune(L, ...lTok);
+            tune(R, ...rTok);
+          }
+          L.t = m.left;
+          R.t = m.right;
+        }
+
+        sync(true);
+
+        const hook = () => {
+          const m = activeMetrics();
+          if (m.w <= 0) return;
+          let l = L.x, r = R.x;
+          if (r < l) [l, r] = [r, l];
+          const iw = Math.max(r - l, 18);
+          const refW = Math.max(m.w, 24);
+          const ih = m.h * clamp(1 / Math.sqrt(iw / refW), 0.78, 1.04);
+          const topY = (m.h - ih) / 2;
+          ind.style.width = f2(iw) + 'px';
+          ind.style.height = f2(ih) + 'px';
+          ind.style.transform = `translate3d(${f2(l)}px,${f2(topY)}px,0)`;
+          top.style.clipPath = `inset(${f2(topY)}px ${f2(Math.max(0, m.tw - l - iw))}px ${f2(Math.max(0, m.h - topY - ih))}px ${f2(Math.max(0, l))}px round 999px)`;
+        };
+
+        engine.frameHooks.add(hook);
+        hook();
+
+        groupEl._syncElastic = sync;
+        groupEl.addEventListener('click', () => requestAnimationFrame(() => sync(false)));
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+          if (Math.abs(L.v) < 0.5 && Math.abs(R.v) < 0.5) sync(true);
+        }) : null;
+        if (ro) ro.observe(track);
+
+        viewDisposers.push(() => {
+          engine.springs.delete(L);
+          engine.springs.delete(R);
+          engine.frameHooks.delete(hook);
+          if (ro) ro.disconnect();
+        });
+      }
+
+      const SIM_NOW_BASE = new Date('2026-12-02T15:40:00').getTime();
+      const SIM_LOAD_TS = Date.now();
+      const simNow = () => new Date(SIM_NOW_BASE + (Date.now() - SIM_LOAD_TS));
+
+      function createSeedStore() {
+        return {
+          tags: [
+            { id: 'default', color: '#8E8E93', icon: 'circle', isDefault: true },
+            { id: 'health', color: '#34C759', icon: 'activity' },
+            { id: 'writing', color: '#3898FF', icon: 'pen' },
+            { id: 'daily', color: '#E5A910', icon: 'home' }
+          ],
+          tagColors: [...DEFAULT_TAG_COLORS],
+          rules: [
+            {
+              id: 'r0', title: '晨间补水与维生素', tagId: 'health',
+              defaultNote: '空腹温水 300ml', schedule: { kind: 'daily', time: '07:30' },
+              reminderLevel: 'standard', status: 'active', createdAt: '2026-11-08T07:30:00'
+            },
+            {
+              id: 'r1', title: '早间服药', tagId: 'health',
+              defaultNote: '温水送服，饭后 15 分钟', schedule: { kind: 'daily', time: '08:00' },
+              reminderLevel: 'standard', status: 'active', createdAt: '2026-11-10T08:00:00'
+            },
+            {
+              id: 'r2', title: '每日写作 30 分钟', tagId: 'writing',
+              defaultNote: '先写草稿不回头改', schedule: { kind: 'daily', time: '10:00' },
+              reminderLevel: 'standard', status: 'active', createdAt: '2026-11-12T09:00:00'
+            },
+            {
+              id: 'r3', title: '晚间服药', tagId: 'health',
+              defaultNote: '睡前 1 小时', schedule: { kind: 'daily', time: '21:00' },
+              reminderLevel: 'standard', status: 'active', createdAt: '2026-11-10T08:00:00'
+            },
+            {
+              id: 'r4', title: '周五桌面整理', tagId: 'daily',
+              defaultNote: '归档下载目录与截图', schedule: { kind: 'weekly', weekdays: [5], time: '18:00' },
+              reminderLevel: 'silent', status: 'active', createdAt: '2026-11-14T10:00:00'
+            },
+            {
+              id: 'r5', title: '睡前拉伸', tagId: 'health',
+              defaultNote: '肩颈与下背 10 分钟', schedule: { kind: 'daily', time: '22:30' },
+              reminderLevel: 'silent', status: 'archived',
+              createdAt: '2026-11-05T20:00:00', archivedAt: '2026-11-28T23:00:00'
+            }
+          ],
+          events: [
+            {
+              id: 'e0', kind: 'scheduled', ruleId: 'r0', title: '晨间补水与维生素', tagId: 'health',
+              note: '空腹温水 300ml', noteCustomized: false,
+              scheduledAt: '2026-12-02T07:30:00', reminderLevel: 'standard', status: 'completed',
+              completedAt: '2026-12-02T07:38:00', createdAt: '2026-12-02T07:30:00'
+            },
+            {
+              id: 'e1', kind: 'scheduled', ruleId: 'r1', title: '早间服药', tagId: 'health',
+              note: '温水送服，饭后 15 分钟', noteCustomized: false,
+              scheduledAt: '2026-12-02T08:00:00', reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-12-02T08:00:00'
+            },
+            {
+              id: 'e2', kind: 'scheduled', ruleId: 'r2', title: '每日写作 30 分钟', tagId: 'writing',
+              note: '先写草稿不回头改', noteCustomized: false,
+              scheduledAt: '2026-12-01T10:00:00', reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-12-01T10:00:00'
+            },
+            {
+              id: 'e3', kind: 'scheduled', ruleId: 'r2', title: '每日写作 30 分钟', tagId: 'writing',
+              note: '今天重点收尾第三节结构', noteCustomized: true,
+              scheduledAt: '2026-12-02T10:00:00', reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-12-02T10:00:00'
+            },
+            {
+              id: 'e4', kind: 'scheduled', ruleId: 'r3', title: '晚间服药', tagId: 'health',
+              note: '睡前 1 小时', noteCustomized: false,
+              scheduledAt: '2026-12-02T21:00:00', reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-12-02T15:30:00'
+            },
+            {
+              id: 'e5', kind: 'adhoc', title: '提交季度体检报销单', tagId: 'daily',
+              note: '附电子发票 PDF',
+              dueAt: '2026-12-01T18:00:00', remindAt: null, reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-11-30T14:20:00'
+            },
+            {
+              id: 'e6', kind: 'adhoc', title: '整理周四论文终稿图注', tagId: 'writing',
+              note: '核对图 3 坐标单位',
+              dueAt: '2026-12-04T18:00:00', remindAt: '2026-12-04T09:30:00', reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-12-02T11:00:00'
+            },
+            {
+              id: 'e6b', kind: 'adhoc', title: '预约牙科复查', tagId: 'health',
+              note: '确认周六上午号源',
+              dueAt: null, remindAt: '2026-12-03T10:00:00', reminderLevel: 'standard', status: 'open',
+              createdAt: '2026-12-02T13:10:00'
+            },
+            {
+              id: 'e7', kind: 'adhoc', title: '更换咖啡机滤芯', tagId: 'default',
+              note: '',
+              dueAt: null, remindAt: null, reminderLevel: 'silent', status: 'open',
+              createdAt: '2026-12-02T12:15:00'
+            },
+            {
+              id: 'e7b', kind: 'adhoc', title: '整理书桌走线', tagId: 'daily',
+              note: '贴魔术贴扎带',
+              dueAt: null, remindAt: null, reminderLevel: 'silent', status: 'open',
+              createdAt: '2026-12-02T14:05:00'
+            },
+            {
+              id: 'e8', kind: 'adhoc', title: '晨间 5 公里慢跑', tagId: 'health',
+              note: '配速稳在 5:35 区间',
+              dueAt: null, remindAt: null, reminderLevel: 'silent', status: 'completed',
+              completedAt: '2026-12-02T07:15:00', createdAt: '2026-12-02T06:10:00'
+            },
+            {
+              id: 'e9', kind: 'adhoc', title: '回复导师邮件', tagId: 'writing',
+              note: '确认周三组会时间',
+              dueAt: '2026-12-02T12:00:00', remindAt: null, reminderLevel: 'standard', status: 'completed',
+              completedAt: '2026-12-02T11:20:00', createdAt: '2026-12-02T09:00:00'
+            },
+            {
+              id: 'e10', kind: 'adhoc', title: '旧键盘键帽清洗', tagId: 'daily',
+              note: '晾干后装回',
+              dueAt: null, remindAt: null, reminderLevel: 'silent', status: 'archived',
+              archivedAt: '2026-11-30T20:00:00', createdAt: '2026-11-29T16:00:00'
+            }
+          ],
+          prefs: {
+            hotkey: '⌥ Space',
+            displayAnchor: '主显示器',
+            archivePurgeDays: '30',
+            notifyStatus: '已授权'
+          }
+        };
+      }
+
+      let store = createSeedStore();
+
+      const ui = {
+        view: 'overview',
+        prevView: 'overview',
+        activeCol: 'rhythm',
+        theme: 'dark',
+        inspectorOpen: false,
+        focusedId: null,
+        pendingCascadeIds: [],
+        cascadingIds: new Set(),
+        editorDraft: null,
+        tagBarMode: null,
+        newTagColor: DEFAULT_TAG_COLORS[3],
+        newTagIcon: 'circle',
+        openTagPopover: null,
+        lastAction: 'init'
+      };
+
+      const railPress = mk(1, TOKENS.soft);
+      let columnEntering = false;
+
+      const markdown = window.markdownit({ html: false, breaks: true, linkify: false });
+      markdown.disable('image');
+      const renderEventNote = note => markdown.render(String(note || ''));
+
+      const getTag = id => store.tags.find(t => t.id === id) || store.tags[0];
+      const getTagIconSvg = key => TAG_ICONS[key === 'pill' ? 'activity' : key] || TAG_ICONS.circle;
+      const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const formatYMD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+      function escapeHtml(str = '') {
+        return String(str)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function renderTagBadgeHtml(tag, cls = 'tag-badge') {
+        const t = tag || store.tags[0];
+        return `<span class="${cls} orb-surface" style="background:${makeOrbBackground(t.color)};">${getTagIconSvg(t.icon)}</span>`;
+      }
+
+      function spawnConfetti(btnEl, tagColor) {
+        const rect = btnEl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const palette = ['#34C759', '#4cd964', '#ffffff', tagColor || '#3898FF', '#E5A910'];
+
+        for (let i = 0; i < 8; i++) {
+          const dot = document.createElement('span');
+          dot.className = 'confetti-dot';
+          const size = 5 + (i % 3);
+          const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.35;
+          const dist = 24 + Math.random() * 16;
+          dot.style.width = size + 'px';
+          dot.style.height = size + 'px';
+          dot.style.left = cx + 'px';
+          dot.style.top = cy + 'px';
+          dot.style.background = palette[i % palette.length];
+          dot.style.transform = 'translate(-50%, -50%) scale(0.4)';
+          dot.style.opacity = '1';
+          document.body.appendChild(dot);
+
+          const tx = Math.cos(angle) * dist;
+          const ty = Math.sin(angle) * dist;
+          const start = performance.now();
+          const dur = 520 / engine.timeScale;
+
+          function anim(now) {
+            const u = clamp((now - start) / dur, 0, 1);
+            const ease = 1 - Math.pow(1 - u, 3);
+            dot.style.transform = `translate(calc(-50% + ${(tx * ease).toFixed(1)}px), calc(-50% + ${(ty * ease).toFixed(1)}px)) scale(${(1 - u * 0.6).toFixed(2)})`;
+            dot.style.opacity = (1 - Math.pow(u, 1.8)).toFixed(3);
+            if (u < 1) requestAnimationFrame(anim);
+            else dot.remove();
+          }
+          requestAnimationFrame(anim);
+        }
+      }
+
+      function renderHoldConfirmBtnHtml({ variant = 'complete', size = 'lg', label = '完成打卡', attrs = '' } = {}) {
+        const r = size === 'sm' ? 13.5 : 16.5;
+        const vb = size === 'sm' ? 32 : 38;
+        const cxy = vb / 2;
+        const circ = (2 * Math.PI * r).toFixed(2);
+        const iconSvg = variant === 'danger' ? ICONS.trash : variant === 'archive' ? ICONS.archive : ICONS.check;
+        const modAttr = variant === 'complete' ? 'data-module="hold-to-complete"' : variant === 'archive' ? 'data-module="hold-to-archive"' : '';
+        return `
+          <button type="button" class="hold-done-btn ${size === 'sm' ? 'sm' : ''} ${variant === 'danger' ? 'danger' : variant === 'archive' ? 'archive' : ''}" ${modAttr} ${attrs} aria-label="${escapeHtml(label)}">
+            <svg class="hold-ring-svg" viewBox="0 0 ${vb} ${vb}">
+              <circle class="hold-ring-track" cx="${cxy}" cy="${cxy}" r="${r}"></circle>
+              <circle class="hold-ring-prog" cx="${cxy}" cy="${cxy}" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${circ}"></circle>
+            </svg>
+            <span class="hold-core">${iconSvg}</span>
+          </button>
+        `;
+      }
+
+      function bindHoldConfirmBtn(btnEl, { onConfirm, confettiColor = null, withConfetti = true } = {}) {
+        if (!btnEl) return;
+        const progCircle = btnEl.querySelector('.hold-ring-prog');
+        const r = parseFloat(progCircle.getAttribute('r')) || 16.5;
+        const circ = 2 * Math.PI * r;
+        progCircle.style.strokeDasharray = `${circ.toFixed(2)}`;
+        progCircle.style.strokeDashoffset = `${circ.toFixed(2)}`;
+        let holding = false;
+        let confirmed = false;
+        let holdStart = 0;
+        let holdRaf = null;
+        const HOLD_MS = 800;
+
+        function stopHold() {
+          if (!holding) return;
+          holding = false;
+          if (holdRaf) cancelAnimationFrame(holdRaf);
+          btnEl.classList.remove('holding');
+          progCircle.style.strokeDashoffset = `${circ.toFixed(2)}`;
+        }
+
+        function holdLoop(now) {
+          if (!holding) return;
+          if (!btnEl.isConnected) { stopHold(); return; }
+          const elapsed = (now - holdStart) * engine.timeScale;
+          const u = clamp(elapsed / HOLD_MS, 0, 1);
+          progCircle.style.strokeDashoffset = (circ * (1 - u)).toFixed(2);
+          if (u >= 1) {
+            holding = false;
+            confirmed = true;
+            btnEl.classList.remove('holding');
+            btnEl.classList.add('burst');
+            if (withConfetti) spawnConfetti(btnEl, confettiColor);
+            setTimeout(() => {
+              if (btnEl.isConnected && onConfirm) onConfirm();
+            }, (withConfetti ? 540 : 120) / engine.timeScale);
+            return;
+          }
+          holdRaf = requestAnimationFrame(holdLoop);
+        }
+
+        btnEl.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          if (e.button !== 0 || holding || confirmed) return;
+          holding = true;
+          holdStart = performance.now();
+          btnEl.classList.add('holding');
+          holdRaf = requestAnimationFrame(holdLoop);
+        });
+        btnEl.addEventListener('pointerup', e => { e.stopPropagation(); stopHold(); });
+        btnEl.addEventListener('pointerleave', stopHold);
+        btnEl.addEventListener('pointercancel', stopHold);
+        btnEl.addEventListener('keydown', e => {
+          if (e.key !== ' ' && e.key !== 'Enter') return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.repeat || holding || confirmed) return;
+          holding = true;
+          holdStart = performance.now();
+          btnEl.classList.add('holding');
+          holdRaf = requestAnimationFrame(holdLoop);
+        });
+        btnEl.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); stopHold(); } });
+        btnEl.addEventListener('blur', stopHold);
+      }
+
+      function renderHoldToArchiveBtnHtml({ id = '', attrs = '', label = '归档至 Archive Box' } = {}) {
+        return renderHoldConfirmBtnHtml({ variant: 'archive', label, attrs: `${id ? `id="${id}"` : ''} ${attrs}` });
+      }
+
+      function bindHoldToArchiveBtn(btnEl, { onCommit } = {}) {
+        bindHoldConfirmBtn(btnEl, { withConfetti: false, onConfirm: onCommit });
+      }
+
+      function isOverdue(ev, now = simNow()) {
+        if (ev.status !== 'open') return false;
+        if (ev.kind === 'scheduled') {
+          if (!ev.scheduledAt) return false;
+          const sched = new Date(ev.scheduledAt).getTime();
+          if (sched < startOfDay(now)) return true;
+          return false;
+        }
+        if (ev.kind === 'adhoc') {
+          return Boolean(ev.dueAt && new Date(ev.dueAt).getTime() < now.getTime());
+        }
+        return false;
+      }
+
+      function formatEventTime(ev, now = simNow()) {
+        const raw = ev.kind === 'scheduled' ? ev.scheduledAt : (ev.dueAt || ev.remindAt);
+        if (!raw) return '随时';
+        const d = new Date(raw);
+        const diffDays = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
+        const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        if (diffDays === 0) return hhmm;
+        if (diffDays === -1) return `昨天 ${hhmm}`;
+        if (diffDays === 1) return `明天 ${hhmm}`;
+        return `${d.getMonth() + 1}/${d.getDate()} ${hhmm}`;
+      }
+
+      function isTodayScheduled(ev, now = simNow()) {
+        return ev.kind === 'scheduled' && ev.scheduledAt && ev.scheduledAt.slice(0, 10) === formatYMD(now);
+      }
+
+      function getBuckets(now = simNow()) {
+        const todayYMD = formatYMD(now);
+        const overdue = store.events
+          .filter(ev => ev.status === 'open' && isOverdue(ev, now))
+          .sort((a, b) => new Date(a.scheduledAt || a.dueAt) - new Date(b.scheduledAt || b.dueAt));
+
+        const rhythmOpen = store.events
+          .filter(ev => ev.kind === 'scheduled' && ev.scheduledAt && ev.scheduledAt.slice(0, 10) === todayYMD && ev.status === 'open' && !isOverdue(ev, now))
+          .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+
+        const rhythmDone = store.events
+          .filter(ev => ev.kind === 'scheduled' && ev.scheduledAt && ev.scheduledAt.slice(0, 10) === todayYMD && ev.status === 'completed')
+          .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+
+        const adhocOpen = store.events.filter(ev => ev.kind === 'adhoc' && ev.status === 'open' && !isOverdue(ev, now));
+        const adhocDated = adhocOpen.filter(ev => Boolean(ev.dueAt || ev.remindAt))
+          .sort((a, b) => new Date(a.dueAt || a.remindAt) - new Date(b.dueAt || b.remindAt));
+        const adhocAnytime = adhocOpen.filter(ev => !ev.dueAt && !ev.remindAt)
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        return { overdue, rhythmOpen, rhythmDone, adhocDated, adhocAnytime };
+      }
+
+      const perspectiveDock = (() => {
+        const VIEWS = [
+          { key: 'overview', label: 'Overview', icon: ICONS.overview },
+          { key: 'completed', label: 'Completed View', icon: ICONS.checkCircle },
+          { key: 'archive', label: 'Archive Box', icon: ICONS.archive }
+        ];
+        const TAB = 40, GAP = 4, N = 3, TW = N * TAB + (N - 1) * GAP;
+        const COL_W = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--perspective-size')), EXP_W = TW + 8;
+        const cx = i => TAB / 2 + i * (TAB + GAP);
+
+        const dock = document.getElementById('viewDock');
+        const bg = document.getElementById('viewDockBg');
+        const mask = document.getElementById('viewDockMask');
+        const track = document.getElementById('viewDockTrack');
+        const baseIcons = document.getElementById('viewBaseIcons');
+        const topIcons = document.getElementById('viewTopIcons');
+        const ind = document.getElementById('viewInd');
+
+        VIEWS.forEach(v => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-label', v.label);
+          b.innerHTML = v.icon;
+          baseIcons.appendChild(b);
+
+          const d = document.createElement('div');
+          d.innerHTML = v.icon;
+          topIcons.appendChild(d);
+        });
+        const btns = [...baseIcons.children];
+        const tops = [...topIcons.children];
+
+        const L = mk(cx(0) - TAB / 2, TOKENS.dockLead);
+        const R = mk(cx(0) + TAB / 2, TOKENS.dockLead);
+        const W = mk(COL_W, TOKENS.dockOpenW);
+        const stripX = mk(0, TOKENS.dockOpenW);
+        const pops = btns.map(() => mk(1, TOKENS.dockPop));
+
+        let active = 0;
+        let expanded = false;
+        let idleTimer = null;
+        let layoutW = COL_W;
+
+        function resetIdleTimer() {
+          if (idleTimer) clearTimeout(idleTimer);
+          if (!expanded) return;
+          idleTimer = setTimeout(() => {
+            setExpanded(false);
+          }, 3000 / engine.timeScale);
+        }
+
+        function moveIndicator(i) {
+          const center = cx(i);
+          const dir = Math.sign(center - (L.x + R.x) / 2);
+          if (dir === 0) { tune(L, 600, 44); tune(R, 600, 44); }
+          else {
+            const [l, r] = dir > 0 ? [TOKENS.dockTrail, TOKENS.dockLead] : [TOKENS.dockLead, TOKENS.dockTrail];
+            tune(L, ...l); tune(R, ...r);
+          }
+          L.t = center - TAB / 2;
+          R.t = center + TAB / 2;
+        }
+
+        function setExpanded(v) {
+          if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+          if (v === expanded) return;
+          expanded = v;
+          if (v) {
+            tune(W, ...TOKENS.dockOpenW);
+            tune(stripX, ...TOKENS.dockOpenW);
+            W.t = EXP_W;
+            stripX.t = 0;
+            engine.activeToken = '--dock-open-w(340,21)';
+            resetIdleTimer();
+          } else {
+            tune(W, ...TOKENS.dockClose);
+            tune(stripX, ...TOKENS.dockStripClose);
+            W.t = COL_W;
+            stripX.t = -active * (TAB + GAP);
+            engine.activeToken = '--dock-close(340,21)';
+          }
+          pops[active].v -= 2.2;
+          renderInspectorOnly();
+        }
+
+        function selectIndex(i, keepOpen = true) {
+          i = clamp(i, 0, N - 1);
+          active = i;
+          moveIndicator(i);
+          pops[i].v -= 3.2;
+          btns.forEach((b, j) => b.setAttribute('aria-selected', j === i));
+          switchWindowView(VIEWS[i].key);
+          if (expanded && keepOpen) {
+            resetIdleTimer();
+          } else if (!expanded) {
+            stripX.t = -active * (TAB + GAP);
+          }
+        }
+
+        function updateBadges() {
+          const doneCount = store.events.filter(e => e.status === 'completed').length;
+          btns[1].classList.toggle('has-dot', doneCount > 0);
+        }
+
+        btns.forEach((b, i) => b.addEventListener('click', e => {
+          e.stopPropagation();
+          if (ui.view !== VIEWS[active].key) {
+            switchWindowView(VIEWS[active].key);
+            setExpanded(false);
+            return;
+          }
+          if (!expanded) {
+            setExpanded(true);
+            return;
+          }
+          if (i === active && ui.view === VIEWS[i].key) {
+            setExpanded(false);
+          } else {
+            selectIndex(i, true);
+          }
+        }));
+
+        function frameRender() {
+          const visW = Math.max(COL_W, W.x);
+          layoutW = expanded ? visW : Math.min(layoutW, visW);
+          dock.style.width = f2(layoutW) + 'px';
+          mask.style.width = f2(visW) + 'px';
+          bg.style.width = f2(visW) + 'px';
+          if (W.x < COL_W) {
+            const under = clamp((COL_W - W.x) / COL_W, 0, 0.30);
+            const sx = 1 - under * 0.42;
+            const sy = 1 + under * 0.28;
+            const tf = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+            bg.style.transform = tf;
+            mask.style.transform = tf;
+          } else {
+            bg.style.transform = 'scale(1, 1)';
+            mask.style.transform = 'scale(1, 1)';
+          }
+          const minStripX = -active * (TAB + GAP);
+          const renderStripX = !expanded ? Math.max(stripX.x, minStripX) : stripX.x;
+          track.style.transform = `translateX(${f2(renderStripX)}px)`;
+
+          let l = L.x, r = R.x;
+          if (r < l) [l, r] = [r, l];
+          const iw = Math.max(r - l, 20);
+          const ih = TAB * clamp(1 / Math.sqrt(iw / TAB), 0.68, 1.08);
+          const top = (TAB - ih) / 2;
+          ind.style.width = f2(iw) + 'px';
+          ind.style.height = f2(ih) + 'px';
+          ind.style.borderRadius = f2(ih / 2) + 'px';
+          ind.style.transform = `translate3d(${f2(l)}px,${f2(top)}px,0)`;
+          topIcons.style.clipPath = `inset(${f2(top)}px ${f2(TW - l - iw)}px ${f2(TAB - top - ih)}px ${f2(l)}px round ${f2(ih / 2)}px)`;
+
+          pops.forEach((p, i) => {
+            const t = `scale(${p.x.toFixed(4)})`;
+            btns[i].firstChild.style.transform = t;
+            tops[i].firstChild.style.transform = t;
+          });
+        }
+
+        updateBadges();
+        return {
+          isExpanded: () => expanded,
+          setExpanded,
+          selectKey(key, keepOpen = false) {
+            const idx = VIEWS.findIndex(v => v.key === key);
+            if (idx >= 0) selectIndex(idx, keepOpen);
+          },
+          updateBadges,
+          frameRender,
+          telemetry: () => ({ w: W.x, stripX: stripX.x, expanded })
+        };
+      })();
+
+      const focusDeck = (() => {
+        let rows = [];
+        let listContainers = [];
+        const pendingExits = new Set();
+        let departures = [];
+
+        function registerContainer(el, items, colType) {
+          const cards = [...el.querySelectorAll('.ex-card, .item-row')];
+          const gap = 8;
+          let accY = 0;
+
+          const cardMeta = cards.map((card, idx) => {
+            const head = card.querySelector('.ex-head') || card;
+            const more = card.querySelector('.ex-more');
+            const baseH = Math.max(36, Math.ceil(head.getBoundingClientRect().height));
+            const fullH = baseH;
+            const homeY = accY;
+            accY += baseH + gap;
+            return { card, head, more, baseH, fullH, homeY, idx, id: card.dataset.cardId || card.dataset.rowId };
+          });
+
+          const focusedMeta = ui.focusedId ? cardMeta.find(m => m.id === ui.focusedId) : null;
+          const sameColFocused = Boolean(focusedMeta);
+          const deltaH = focusedMeta ? (focusedMeta.fullH - focusedMeta.baseH) : 0;
+
+          cardMeta.forEach(m => {
+            const isFocused = ui.focusedId === m.id;
+            const initY = isFocused ? m.homeY : (sameColFocused && m.idx > focusedMeta.idx ? m.homeY + deltaH : m.homeY);
+
+            const r = {
+              id: m.id,
+              colType,
+              el: m.card,
+              head: m.head,
+              more: m.more,
+              baseH: m.baseH,
+              fullH: m.fullH,
+              homeY: m.homeY,
+              idx: m.idx,
+              bh: mk(m.baseH, [260, 24]),
+              p: mk(isFocused ? 1 : 0, [240, 21]),
+              a: mk(isFocused ? 1 : 0, [260, 28]),
+              y: mk(initY, TOKENS.cardPosition),
+              drop: mk(columnEntering && el.closest('.compressed') ? -1 : 0, TOKENS.columnFall),
+              arrivalTravel: m.homeY + m.baseH + 24,
+              o: mk(sameColFocused ? (isFocused ? 1 : 0.56) : 1, TOKENS.cardFade),
+              s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, [300, 26])
+            };
+            m.card.style.zIndex = isFocused ? 6 : 1;
+            m.card.classList.toggle('expanded', isFocused);
+            m.card.classList.toggle('recessed', sameColFocused && !isFocused);
+            rows.push(r);
+            if (columnEntering && el.closest('.compressed')) {
+              const groupDelay = el.closest('.compressed') ? 0 : 0.10;
+              const rowDelay = (cardMeta.length - 1 - m.idx) * 0.035;
+              after(groupDelay + rowDelay + 0.08, () => { r.drop.t = 0; });
+            }
+            if (!m.more) return;
+
+            m.head.addEventListener('click', e => {
+              if (ui.view === 'overview' && (colType === 'rhythm' || colType === 'adhoc') && ui.activeCol !== colType) {
+                e.stopPropagation();
+                if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+                setActiveCol(colType);
+                return;
+              }
+              e.stopPropagation();
+              if (ui.cascadingIds.has(r.id)) return;
+              if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+              setFocused(ui.focusedId === r.id ? null : r.id);
+            });
+
+            bindCardActions(m.card, r);
+          });
+
+          const totalH = Math.max(40, accY);
+          listContainers.push({ el, totalH, colType });
+          el.style.minHeight = Math.ceil(totalH + (sameColFocused ? deltaH + 8 : 0)) + 'px';
+        }
+
+        function remeasureTargets() {
+          if (!rows.length) return;
+          const gap = 8;
+          const focusedRow = ui.focusedId ? rows.find(x => x.id === ui.focusedId && !x.exiting) : null;
+          listContainers.forEach(c => {
+            const colRows = rows.filter(r => r.colType === c.colType && !r.exiting);
+            let accY = 0;
+            colRows.forEach(r => {
+              const nextBase = Math.max(36, Math.ceil(r.more ? r.head.getBoundingClientRect().height : r.el.scrollHeight));
+              r.baseH = nextBase;
+              r.bh.t = nextBase;
+              r.fullH = nextBase;
+              r.homeY = accY;
+              accY += nextBase + gap;
+            });
+            const focusedHere = focusedRow && focusedRow.colType === c.colType;
+            const deltaH = focusedHere ? (focusedRow.fullH - focusedRow.baseH) : 0;
+            colRows.forEach(r => {
+              if (focusedHere && r.idx > focusedRow.idx) {
+                r.y.t = r.homeY + deltaH;
+              } else {
+                r.y.t = r.homeY;
+              }
+            });
+            c.totalH = Math.max(40, accY);
+          });
+        }
+
+        function setFocused(id) {
+          ui.focusedId = id;
+          ui.lastAction = id ? `focus-card:${id}` : 'focus-collapse';
+          engine.activeToken = id ? 'expand-card(240,21)' : 'collapse-card(240,21)';
+          const activeRow = id ? rows.find(x => x.id === id && !x.exiting) : null;
+          const deltaH = activeRow ? (activeRow.fullH - activeRow.baseH) : 0;
+
+          rows.forEach(r => {
+            if (r.exiting) return;
+            if (!id) {
+              r.a.t = 0;
+              r.p.t = 0;
+              r.y.t = r.homeY;
+              r.o.t = 1;
+              r.s.t = 1;
+              r.el.classList.remove('expanded', 'recessed');
+              r.el.style.zIndex = 1;
+            } else if (r.id === id) {
+              r.el.classList.add('expanded');
+              r.el.classList.remove('recessed');
+              r.el.style.zIndex = 6;
+              r.p.t = 1;
+              r.y.t = r.homeY;
+              r.o.t = 1;
+              r.s.t = 1.018;
+              after(0.08, () => { if (ui.focusedId === id && !r.exiting) r.a.t = 1; });
+
+              const scroller = r.el.closest('.ex-list-scroll');
+              if (scroller) {
+                const needBottom = r.homeY + r.fullH + 12;
+                const visBottom = scroller.scrollTop + scroller.clientHeight;
+                if (needBottom > visBottom) {
+                  scroller.scrollTo({ top: Math.max(0, needBottom - scroller.clientHeight), behavior: engine.reduceMotion ? 'auto' : 'smooth' });
+                } else if (r.homeY < scroller.scrollTop) {
+                  scroller.scrollTo({ top: Math.max(0, r.homeY - 4), behavior: engine.reduceMotion ? 'auto' : 'smooth' });
+                }
+              }
+            } else if (activeRow && r.colType === activeRow.colType) {
+              r.el.classList.remove('expanded');
+              r.el.classList.add('recessed');
+              r.el.style.zIndex = 1;
+              r.a.t = 0;
+              r.p.t = 0;
+              r.o.t = 0.56;
+              r.s.t = 0.968;
+              r.y.t = r.idx > activeRow.idx ? r.homeY + deltaH : r.homeY;
+            } else {
+              r.el.classList.remove('expanded', 'recessed');
+              r.el.style.zIndex = 1;
+              r.a.t = 0;
+              r.p.t = 0;
+              r.y.t = r.homeY;
+              r.o.t = 1;
+              r.s.t = 1;
+            }
+          });
+          renderInspectorOnly();
+        }
+
+        function exitCard(cardId, onDone) {
+          const r = rows.find(x => x.id === cardId);
+          if (!r) { if (onDone) onDone(); return; }
+          if (r.exiting) return;
+          r.exiting = true;
+          pendingExits.add({ row: r, commit: onDone });
+          r.el.style.pointerEvents = 'none';
+          r.el.classList.remove('expanded', 'recessed');
+          r.el.style.zIndex = 2;
+          r.o.t = 0;
+          r.s.t = 0.96;
+          r.a.t = 0;
+          r.p.t = 0;
+          ui.focusedId = null;
+
+          const gap = 8;
+          let accY = 0;
+          rows.forEach(item => {
+            if (item.colType !== r.colType || item.exiting) return;
+            item.homeY = accY;
+            item.y.t = accY;
+            accY += item.baseH + gap;
+            item.a.t = 0;
+            item.p.t = 0;
+            item.o.t = 1;
+            item.s.t = 1;
+            item.el.classList.remove('expanded', 'recessed');
+            item.el.style.zIndex = 1;
+          });
+          const cRec = listContainers.find(c => c.colType === r.colType);
+          if (cRec) cRec.totalH = Math.max(cRec.totalH, accY);
+
+
+        }
+
+        function syncRowHeight(cardId) {
+          const r = rows.find(x => x.id === cardId);
+          if (!r) return;
+          r.fullH = r.baseH;
+          remeasureTargets();
+        }
+
+        function bindCardActions(card, r) {
+          const ev = store.events.find(e => e.id === r.id);
+          if (!ev) return;
+
+          const holdBtn = card.querySelector('[data-hold-complete]');
+          if (holdBtn) {
+            const tag = getTag(ev.tagId);
+            bindHoldConfirmBtn(holdBtn, {
+              confettiColor: tag ? tag.color : null,
+              withConfetti: true,
+              onConfirm: () => {
+                ui.lastAction = `hold-complete:${ev.id}`;
+                exitCard(ev.id, () => {
+                  ev.status = 'completed';
+                  ev.completedAt = simNow().toISOString().slice(0, 19);
+                  if (ui.view === 'overdue' && getBuckets().overdue.length === 0) {
+                    ui.focusedId = null;
+                    switchWindowView('overview');
+                  } else {
+                    renderCurrentView();
+                  }
+                });
+              }
+            });
+          }
+
+          const archiveBtn = card.querySelector('[data-hold-archive]');
+          if (archiveBtn) {
+            bindHoldToArchiveBtn(archiveBtn, {
+              onCommit: () => {
+                ui.lastAction = `archive-committed:${ev.id}`;
+                exitCard(ev.id, () => {
+                  ev.status = 'archived';
+                  ev.archivedAt = simNow().toISOString().slice(0, 19);
+                  ui.focusedId = null;
+                  if (ui.view === 'overdue' && getBuckets().overdue.length === 0) {
+                    switchWindowView('overview');
+                  } else {
+                    renderCurrentView();
+                  }
+                });
+              }
+            });
+          }
+
+          const editBtn = card.querySelector('[data-edit-event]');
+          if (editBtn) {
+            editBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              openUnifiedEditor({ mode: 'edit', eventId: ev.id });
+            });
+          }
+
+          const undoDoneBtn = card.querySelector('[data-undo-complete]');
+          if (undoDoneBtn) {
+            undoDoneBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              exitCard(ev.id, () => {
+                ev.status = 'open';
+                delete ev.completedAt;
+                ui.focusedId = null;
+                ui.lastAction = `undo-complete:${ev.id}`;
+                renderCurrentView();
+              });
+            });
+          }
+        }
+
+        function reset() {
+          rows.forEach(r => {
+            engine.springs.delete(r.bh);
+            engine.springs.delete(r.p);
+            engine.springs.delete(r.a);
+            engine.springs.delete(r.y);
+            engine.springs.delete(r.drop);
+            engine.springs.delete(r.o);
+            engine.springs.delete(r.s);
+          });
+          rows = [];
+          listContainers = [];
+        }
+
+        function frameRender() {
+          const settled = spring => Math.abs(spring.x - spring.t) < 0.01 && Math.abs(spring.v) < 0.04;
+          const finished = [...pendingExits].filter(entry => !entry.row.el.isConnected ||
+            (settled(entry.row.o) && rows.filter(r => !r.exiting).every(r => settled(r.y) && settled(r.s))));
+          finished.forEach(entry => pendingExits.delete(entry));
+          finished.forEach(entry => entry.commit?.());
+          departures = departures.filter(item => {
+            if (!item.layer.isConnected || (item.fall.t === 1 && settled(item.fall))) {
+              item.layer.remove();
+              engine.springs.delete(item.fall);
+              return false;
+            }
+            item.el.style.transform = `translateY(${f2(item.fall.x * item.travel)}px)`;
+            return true;
+          });
+          const rail = document.querySelector('.col-pane.compressed');
+          if (rail) rail.style.transform = `scale(${railPress.x.toFixed(4)})`;
+          if (!rows.length) return;
+          const focusedRow = ui.focusedId ? rows.find(x => x.id === ui.focusedId) : null;
+          const metrics = rows.map(r => {
+            const scroller = r.el.closest('.ex-list-scroll');
+            return { travel: r.arrivalTravel,
+              actionsWidth: r.more ? r.more.offsetWidth : 0, compressed: !!r.el.closest('.compressed') };
+          });
+          rows.forEach((r, index) => {
+            const p = r.p.x;
+            const h = r.bh.x + p * (r.fullH - r.bh.x);
+            r.el.style.height = f2(Math.max(36, h)) + 'px';
+            const { travel, actionsWidth, compressed } = metrics[index];
+            r.el.style.transform = `translateY(${f2(r.y.x + r.drop.x * travel)}px) scale(${r.s.x.toFixed(4)})`;
+            const op = clamp(r.o.x, 0, 1);
+            r.el.style.opacity = op.toFixed(3);
+            r.el.style.pointerEvents = r.exiting || Math.abs(r.drop.x) > 0.02 ? 'none' : 'auto';
+            if (!r.more) return;
+
+            const a = clamp(r.a.x, 0, 1);
+            r.more.style.opacity = a.toFixed(3);
+            r.more.style.transform = `translateX(${f2((1 - r.a.x) * 10)}px)`;
+            r.more.style.pointerEvents = a > 0.25 ? 'auto' : 'none';
+          });
+          listContainers.forEach(c => {
+            const extraH = focusedRow && focusedRow.colType === c.colType
+              ? focusedRow.p.x * (focusedRow.fullH - focusedRow.baseH) + 8
+              : 0;
+            c.el.style.minHeight = Math.ceil(c.totalH + extraH) + 'px';
+          });
+        }
+
+        function switchColumns(col) {
+          const detail = document.querySelector('.col-pane:not(.compressed)');
+          const detailFrame = detail.getBoundingClientRect();
+          const detailLayer = document.createElement('div');
+          detailLayer.className = 'column-fall-layer';
+          detailLayer.setAttribute('aria-hidden', 'true');
+          const previousDetailLayers = [...detail.children].filter(child => child.classList.contains('column-fall-layer'));
+          [...detail.children].filter(child => !child.classList.contains('column-fall-layer')).forEach(child => {
+            const rect = child.getBoundingClientRect();
+            const clone = child.cloneNode(true);
+            clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+            clone.removeAttribute('id');
+            clone.style.cssText += `;position:absolute;left:${rect.left - detailFrame.left}px;top:${rect.top - detailFrame.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
+            clone.style.opacity = getComputedStyle(child).opacity;
+            detailLayer.appendChild(clone);
+            clone.scrollTop = child.scrollTop;
+          });
+          const outgoing = rows.filter(r => r.el.closest('.compressed')).map(r => {
+            const pane = r.el.closest('.col-pane');
+            const bounds = r.el.getBoundingClientRect();
+            const frame = pane.getBoundingClientRect();
+            const rail = pane.classList.contains('compressed');
+            const count = rows.filter(x => x.colType === r.colType).length;
+            const layer = document.createElement('div');
+            layer.className = 'column-fall-layer';
+            layer.setAttribute('aria-hidden', 'true');
+            const clone = r.el.cloneNode(true);
+            clone.removeAttribute('data-card-id');
+            clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+            clone.style.cssText = `position:absolute;left:${bounds.left - frame.left}px;top:${bounds.top - frame.top}px;width:${bounds.width}px;height:${bounds.height}px;opacity:${r.o.x};pointer-events:none;`;
+            layer.appendChild(clone);
+            const fall = mk(0, TOKENS.columnFall);
+            const delay = (rail ? 0 : 0.10) + (count - 1 - r.idx) * 0.035;
+            after(delay, () => { fall.t = 1; });
+            return { el: clone, layer, rail, fall, travel: frame.bottom - bounds.top + bounds.height + 24 };
+          });
+          departures.push(...outgoing);
+          ui.activeCol = col;
+          columnEntering = true;
+          renderOverview(document.querySelector('#windowViewport .view-pane'));
+          columnEntering = false;
+          const nextDetail = document.querySelector('.col-pane:not(.compressed)');
+          previousDetailLayers.forEach(layer => nextDetail.appendChild(layer));
+          nextDetail.appendChild(detailLayer);
+          const duration = 420 / engine.timeScale;
+          detailLayer.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: 'ease-in-out' }).onfinish = () => detailLayer.remove();
+          [...nextDetail.children].filter(el => !el.classList.contains('column-fall-layer')).forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, delay: duration * .25, easing: 'ease-in-out', fill: 'backwards' }));
+          departures.forEach(item => {
+            const slot = document.querySelector(item.rail ? '.col-pane.compressed' : '.col-pane:not(.compressed)');
+            slot?.appendChild(item.layer);
+          });
+        }
+
+        return { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns };
+      })();
+
+      function setActiveCol(col) {
+        if (ui.activeCol === col) return;
+        if (ui.focusedId) focusDeck.setFocused(null);
+        railPress.t = 1;
+        railPress.v -= 0.7;
+        focusDeck.switchColumns(col);
+        engine.activeToken = 'column-fall(260,24)';
+        ui.lastAction = `focus-col:${col}`;
+        renderInspectorOnly();
+      }
+
+      function renderFocusActionsHtml(ev) {
+        return `
+                ${ev.status === 'open' ? `
+                  ${renderHoldConfirmBtnHtml({ variant: 'complete', size: 'lg', label: '完成打卡', attrs: 'data-hold-complete' })}
+                  ${renderHoldToArchiveBtnHtml({ attrs: 'data-hold-archive', label: '归档至 Archive Box' })}
+                  <button type="button" class="sym-btn lg" data-edit-event aria-label="编辑">${ICONS.edit}</button>
+                ` : `
+                  <button type="button" class="sym-btn lg" data-undo-complete aria-label="撤销完成">${ICONS.undo}</button>
+                  ${renderHoldToArchiveBtnHtml({ attrs: 'data-hold-archive', label: '归档至 Archive Box' })}
+                `}
+        `;
+      }
+
+      function renderExpandableCardHtml(ev, isCompletedRhythm = false) {
+        const tag = getTag(ev.tagId);
+        const over = isOverdue(ev);
+        const timeStr = formatEventTime(ev);
+
+        return `
+          <div class="ex-card ${isCompletedRhythm ? 'rhythm-done' : ''} ${over ? 'overdue' : ''}" data-card-id="${ev.id}" data-module="focus-card">
+            <div class="ex-head">
+              <div class="card-title-row">
+                ${isCompletedRhythm
+                  ? `<span class="done-check-dot card-lead-badge">${ICONS.check}</span>`
+                  : renderTagBadgeHtml(tag, 'tag-badge card-lead-badge')}
+                <span class="card-title">${escapeHtml(ev.title)}</span>
+              </div>
+              <div class="card-time tabular">
+                <span>${escapeHtml(timeStr)}</span>
+              </div>
+              ${ev.note && !isCompletedRhythm ? `<div class="card-note-preview markdown-note">${renderEventNote(ev.note)}</div>` : ''}
+            </div>
+            <div class="ex-more">
+              <div class="ex-actions">
+                ${renderFocusActionsHtml(ev)}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderOverview(container) {
+        const { rhythmOpen, rhythmDone, adhocDated, adhocAnytime } = getBuckets();
+        const rhythmAll = [
+          ...rhythmOpen.map(ev => ({ ev, done: false })),
+          ...rhythmDone.map(ev => ({ ev, done: true }))
+        ];
+        const adhocAll = [...adhocDated, ...adhocAnytime];
+        const rhythmComp = ui.activeCol !== 'rhythm';
+        const adhocComp = ui.activeCol !== 'adhoc';
+
+        container.innerHTML = `
+          <div class="board-two-cols">
+            <div class="col-pane ${rhythmComp ? 'compressed' : ''}" id="colRhythmPane" data-module="daily-rhythm">
+              <div class="col-head">
+                <div class="col-title"><span>今日节律</span></div>
+              </div>
+              <div class="ex-list-scroll">
+                <div class="ex-list" id="colRhythmList">
+                  ${rhythmAll.map(({ ev, done }) => renderExpandableCardHtml(ev, done)).join('')}
+                </div>
+                ${rhythmAll.length === 0 ? '<div class="empty-hint">无</div>' : ''}
+              </div>
+            </div>
+
+            <div class="col-pane ${adhocComp ? 'compressed' : ''}" id="colAdhocPane" data-module="ad-hoc-stream">
+              <div class="col-head">
+                <div class="col-title"><span>临时事件</span></div>
+              </div>
+              <div class="ex-list-scroll">
+                <div class="ex-list" id="colAdhocList">
+                  ${adhocAll.map(ev => renderExpandableCardHtml(ev, false)).join('')}
+                </div>
+                ${adhocAll.length === 0 ? '<div class="empty-hint">无</div>' : ''}
+              </div>
+            </div>
+          </div>
+        `;
+
+        const rhythmPane = document.getElementById('colRhythmPane');
+        const adhocPane = document.getElementById('colAdhocPane');
+        [rhythmPane, adhocPane].forEach(pane => {
+          pane.addEventListener('pointerdown', e => {
+            if (e.button === 0 && pane.classList.contains('compressed')) railPress.t = 0.97;
+          });
+          ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => pane.addEventListener(type, () => { railPress.t = 1; }));
+        });
+        rhythmPane.addEventListener('click', e => {
+          if (ui.activeCol !== 'rhythm') {
+            e.stopPropagation();
+            if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+            setActiveCol('rhythm');
+          }
+        });
+        adhocPane.addEventListener('click', e => {
+          if (ui.activeCol !== 'adhoc') {
+            e.stopPropagation();
+            if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+            setActiveCol('adhoc');
+          }
+        });
+
+        focusDeck.reset();
+        focusDeck.registerContainer(document.getElementById('colRhythmList'), rhythmAll, 'rhythm');
+        focusDeck.registerContainer(document.getElementById('colAdhocList'), adhocAll, 'adhoc');
+      }
+
+      function renderOverdueBoard(container) {
+        const { overdue } = getBuckets();
+        container.innerHTML = `
+          <div class="subview-card" data-module="overdue-board">
+            <div class="subview-head">
+              <span class="subview-title" style="color:var(--overdue);">逾期事件</span>
+              <span class="col-count tabular">${overdue.length}</span>
+            </div>
+            <div class="ex-list-scroll">
+              <div class="ex-list" id="colOverdueList">
+                ${overdue.map(ev => renderExpandableCardHtml(ev, false)).join('')}
+              </div>
+              ${overdue.length === 0 ? '<div class="empty-hint">无</div>' : ''}
+            </div>
+          </div>
+        `;
+        focusDeck.reset();
+        focusDeck.registerContainer(document.getElementById('colOverdueList'), overdue, 'overdue');
+      }
+
+      function mountBellButton(btn, isSubscribed, onToggle) {
+        const STEP = 1 / 240;
+        const BELL_STIFFNESS = 380, BELL_DAMPING = 5;
+        const CLAPPER_STIFFNESS = 150, CLAPPER_DAMPING = 4;
+        const LIP = 13, RESTITUTION = 0.45, RECOIL = 0.18;
+        const STRIKE_SPEED = 260, RING_KICK = 600, NUDGE_KICK = 160, MUTE_KICK = 300;
+        const PIVOT = { x: 12, y: 2.5 };
+
+        btn.innerHTML = `
+          <svg viewBox="0 0 24 24">
+            <path class="wave-r" d="M21.5 4.5c1.2 1.6 1.8 3.4 1.8 5.5" opacity="0"></path>
+            <path class="wave-l" d="M2.5 4.5C1.3 6.1.7 7.9.7 10" opacity="0"></path>
+            <path class="bell-clapper" d="M10.27 21a2 2 0 0 0 3.46 0"></path>
+            <g class="bell-body">
+              <path class="bell-fill" d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"></path>
+              <path class="bell-slash" d="M3 3l18 18" stroke-dasharray="26"></path>
+            </g>
+          </svg>
+        `;
+
+        const bellEl = btn.querySelector('.bell-body');
+        const fillEl = btn.querySelector('.bell-fill');
+        const slashEl = btn.querySelector('.bell-slash');
+        const clapEl = btn.querySelector('.bell-clapper');
+        const waveL = btn.querySelector('.wave-l');
+        const waveR = btn.querySelector('.wave-r');
+
+        const sim = {
+          on: isSubscribed,
+          bell: 0, bellSpeed: 0,
+          clapper: 0, clapperSpeed: 0,
+          muffled: !isSubscribed,
+          raf: 0, last: 0, carry: 0, lastNudge: 0
+        };
+
+        function syncVisualState() {
+          btn.classList.toggle('on', sim.on);
+          fillEl.setAttribute('fill', sim.on ? 'currentColor' : 'none');
+          slashEl.setAttribute('stroke-dashoffset', sim.on ? '26' : '0');
+        }
+        syncVisualState();
+
+        function flare(side, strength) {
+          if (engine.reduceMotion) return;
+          const wave = side > 0 ? waveR : waveL;
+          wave.animate(
+            [
+              { opacity: 0, transform: 'scale(0.86)' },
+              { opacity: Math.min(1, strength), transform: 'scale(1.06)', offset: 0.25 },
+              { opacity: 0, transform: 'scale(1.16)' }
+            ],
+            { duration: 420 / engine.timeScale, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+          );
+        }
+
+        function draw() {
+          bellEl.setAttribute('transform', `rotate(${sim.bell.toFixed(2)} ${PIVOT.x} ${PIVOT.y})`);
+          clapEl.setAttribute('transform', `rotate(${sim.clapper.toFixed(2)} ${PIVOT.x} ${PIVOT.y})`);
+        }
+
+        function integrate(dt) {
+          const steps = Math.min(Math.ceil((dt + sim.carry) / STEP), 16);
+          sim.carry = Math.max(0, dt + sim.carry - steps * STEP);
+          for (let i = 0; i < steps; i++) {
+            const ba = -BELL_STIFFNESS * sim.bell - BELL_DAMPING * sim.bellSpeed;
+            sim.bellSpeed += ba * STEP;
+            sim.bell += sim.bellSpeed * STEP;
+
+            if (sim.muffled) {
+              sim.clapper = sim.bell;
+              sim.clapperSpeed = sim.bellSpeed;
+              continue;
+            }
+            const ca = -CLAPPER_STIFFNESS * sim.clapper - CLAPPER_DAMPING * sim.clapperSpeed;
+            sim.clapperSpeed += ca * STEP;
+            sim.clapper += sim.clapperSpeed * STEP;
+
+            const diff = sim.clapper - sim.bell;
+            if (Math.abs(diff) > LIP) {
+              const sign = Math.sign(diff);
+              sim.clapper = sim.bell + sign * LIP;
+              const rel = sim.clapperSpeed - sim.bellSpeed;
+              if (rel * sign > 0) {
+                sim.clapperSpeed = sim.bellSpeed - rel * RESTITUTION;
+                sim.bellSpeed += rel * RECOIL;
+                if (Math.abs(rel) > STRIKE_SPEED) flare(sign, Math.abs(rel) / 600);
+              }
+            }
+          }
+        }
+
+        function loop(now) {
+          const dt = Math.min((now - sim.last) / 1000, 0.05) * engine.timeScale;
+          sim.last = now;
+          integrate(dt);
+          draw();
+          const quiet = Math.abs(sim.bell) < 0.05 && Math.abs(sim.bellSpeed) < 0.05 &&
+                        Math.abs(sim.clapper) < 0.05 && Math.abs(sim.clapperSpeed) < 0.05;
+          if (quiet) {
+            sim.bell = sim.bellSpeed = sim.clapper = sim.clapperSpeed = 0;
+            draw();
+            sim.raf = 0;
+            return;
+          }
+          sim.raf = requestAnimationFrame(loop);
+        }
+
+        function kick(speed) {
+          if (engine.reduceMotion) return;
+          sim.bellSpeed += speed;
+          if (!sim.raf) {
+            sim.last = performance.now();
+            sim.raf = requestAnimationFrame(loop);
+          }
+        }
+
+        btn.addEventListener('pointerenter', e => {
+          if (e.pointerType !== 'mouse' || sim.muffled) return;
+          if (e.timeStamp - sim.lastNudge < 700) return;
+          sim.lastNudge = e.timeStamp;
+          kick(sim.bellSpeed >= 0 ? NUDGE_KICK : -NUDGE_KICK);
+        });
+
+        btn.addEventListener('click', () => {
+          sim.on = !sim.on;
+          sim.muffled = !sim.on;
+          syncVisualState();
+          if (sim.on) {
+            kick(RING_KICK);
+            flare(1, 0.8);
+            flare(-1, 0.6);
+          } else {
+            kick(-MUTE_KICK);
+          }
+          onToggle(sim.on);
+        });
+      }
+
+      function openUnifiedEditor(opts) {
+        if (ui.view !== 'editor') ui.prevView = (ui.view === 'settings') ? 'overview' : ui.view;
+        ui.focusedId = null;
+        ui.tagBarMode = null;
+        ui.newTagIcon = 'circle';
+        ui.openTagPopover = null;
+        const defaultTagId = store.tags[0].id;
+
+        if (opts.mode === 'edit' && opts.ruleId) {
+          const r = store.rules.find(x => x.id === opts.ruleId);
+          if (!r) return;
+          ui.editorDraft = {
+            mode: 'edit',
+            eventId: null,
+            ruleId: r.id,
+            title: r.title,
+            note: r.defaultNote || '',
+            tagId: getTag(r.tagId).id,
+            alertOn: true,
+            alertMode: 'recurring',
+            notifyLevel: r.reminderLevel === 'silent' ? 'silent' : 'standard',
+            scheduleKind: r.schedule.kind || 'daily',
+            scheduleTime: r.schedule.time || '09:00',
+            scheduleWeekdays: r.schedule.weekdays ? [...r.schedule.weekdays] : [1, 3, 5],
+            dueAt: '',
+            remindAt: ''
+          };
+        } else if (opts.mode === 'edit' && opts.eventId) {
+          const ev = store.events.find(e => e.id === opts.eventId);
+          if (!ev) return;
+          const linkedRule = ev.ruleId ? store.rules.find(r => r.id === ev.ruleId) : null;
+          const isSched = ev.kind === 'scheduled';
+          const hasAlert = isSched || Boolean(ev.dueAt || ev.remindAt || (ev.reminderLevel && ev.reminderLevel !== 'silent'));
+          ui.editorDraft = {
+            mode: 'edit',
+            eventId: ev.id,
+            ruleId: linkedRule ? linkedRule.id : null,
+            title: ev.title,
+            note: ev.note || '',
+            tagId: getTag(ev.tagId).id,
+            alertOn: hasAlert,
+            alertMode: isSched ? 'recurring' : 'once',
+            notifyLevel: ev.reminderLevel === 'silent' ? 'silent' : 'standard',
+            scheduleKind: linkedRule ? linkedRule.schedule.kind : 'daily',
+            scheduleTime: linkedRule ? linkedRule.schedule.time : (ev.scheduledAt ? ev.scheduledAt.slice(11, 16) : '09:00'),
+            scheduleWeekdays: linkedRule && linkedRule.schedule.weekdays ? [...linkedRule.schedule.weekdays] : [1, 3, 5],
+            dueAt: ev.dueAt ? ev.dueAt.slice(0, 16) : '',
+            remindAt: ev.remindAt ? ev.remindAt.slice(0, 16) : ''
+          };
+        } else {
+          const preDue = opts.dueAt || '';
+          ui.editorDraft = {
+            mode: 'new',
+            eventId: null,
+            ruleId: null,
+            title: '',
+            note: '',
+            tagId: defaultTagId,
+            alertOn: Boolean(preDue),
+            alertMode: 'once',
+            notifyLevel: 'standard',
+            scheduleKind: 'daily',
+            scheduleTime: '09:00',
+            scheduleWeekdays: [1, 3, 5],
+            dueAt: preDue,
+            remindAt: ''
+          };
+        }
+        switchWindowView('editor');
+      }
+
+      function doesScheduleMatchDate(sched, d) {
+        if (sched.kind === 'daily') return true;
+        return (sched.weekdays || []).includes(d.getDay());
+      }
+
+      function renderEditorView(container) {
+        const d = ui.editorDraft;
+        if (!d) return;
+        const isEdit = d.mode === 'edit';
+        const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+
+        container.innerHTML = `
+          <div class="subview-card" data-module="event-editor">
+            <div class="subview-head">
+              <span class="subview-title">${isEdit ? '编辑事件' : '新建事件'}</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" class="sym-btn md calendar-btn ${d.alertOn ? 'on' : ''}" id="btnAlertSettings" data-module="alert-switch" aria-label="时间设置" aria-expanded="${d.alertOn}" aria-pressed="${d.alertOn}">${ICONS.calendar}</button>
+                <button type="button" class="sym-btn md primary" id="btnEditorSave" aria-label="保存">${ICONS.check}</button>
+              </div>
+            </div>
+
+            <div class="editor-stack">
+              <div class="editor-block">
+                <div>
+                  <label class="field-label" for="edTitle">标题</label>
+                  <input class="field-input" id="edTitle" value="${escapeHtml(d.title)}" required />
+                </div>
+                <div>
+                  <label class="field-label" for="edNote">备注</label>
+                  <textarea class="field-textarea" id="edNote" ${d.note ? 'hidden' : ''}>${escapeHtml(d.note)}</textarea>
+                  <div class="field-textarea markdown-note" id="edNotePreview" style="height:76px;overflow:auto;" role="button" tabindex="0" aria-label="编辑备注" ${d.note ? '' : 'hidden'}>${renderEventNote(d.note)}</div>
+                </div>
+
+                <div data-module="tag-picker" id="tagPickerRoot"></div>
+
+                <div class="editor-collapse ${d.alertOn ? 'open' : ''}" id="edAlertCollapse">
+                  <div class="editor-collapse-inner">
+                    <div class="alert-surface">
+                      <div class="alert-row">
+                        <div class="alert-mode-controls">
+                        <div class="seg-pills icon-segments" data-elastic-seg role="group" aria-label="触发模式">
+                          <button type="button" class="seg-pill ${d.alertMode === 'once' ? 'on' : ''}" data-alert-mode="once" aria-label="单次">${ICONS.alarm}</button>
+                          <button type="button" class="seg-pill ${d.alertMode === 'recurring' ? 'on' : ''}" data-alert-mode="recurring" aria-label="循环">${ICONS.repeat}</button>
+                        </div>
+                        <button type="button" class="bell-btn" id="btnNotifyBell" aria-label="通知状态"></button>
+                        </div>
+                        <div class="alert-row-right">
+                          <div class="alert-inline-stack">
+                            <div class="alert-inline-slot ${d.alertMode === 'once' ? '' : 'off'}" id="edOnceInline">
+                              <span class="alert-inline-label">截止</span>
+                              <input type="datetime-local" class="field-input compact-input tabular" id="edDue" value="${d.dueAt}" style="width:186px;" />
+                            </div>
+                            <div class="alert-inline-slot ${d.alertMode === 'recurring' ? '' : 'off'}" id="edRecurringInline">
+                              <div class="seg-pills" data-elastic-seg>
+                                <button type="button" class="seg-pill ${d.scheduleKind === 'daily' ? 'on' : ''}" data-sched-kind="daily">每日</button>
+                                <button type="button" class="seg-pill ${d.scheduleKind === 'weekly' ? 'on' : ''}" data-sched-kind="weekly">每周</button>
+                              </div>
+                              <input type="time" class="field-input compact-input tabular" id="edSchedTime" value="${d.scheduleTime}" style="width:94px;" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="editor-collapse ${d.alertMode === 'recurring' && d.scheduleKind === 'weekly' ? 'open' : ''}" id="edWeekdayCollapse">
+                        <div class="editor-collapse-inner">
+                          <div class="weekday-pills">
+                            ${[1, 2, 3, 4, 5, 6, 0].map(wd => `
+                              <button type="button" class="weekday-pill ${(d.scheduleWeekdays || []).includes(wd) ? 'on' : ''}" data-sched-wd="${wd}">${weekdays[wd]}</button>
+                            `).join('')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="alert-row">
+                        <div class="alert-remind-slot ${d.alertMode === 'once' && d.notifyLevel !== 'silent' ? 'show' : ''}" id="edOnceRemindWrap">
+                          <span class="alert-inline-label">提醒</span>
+                          <input type="datetime-local" class="field-input compact-input tabular" id="edRemind" value="${d.remindAt}" style="width:186px;" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                ${isEdit ? `<div>${renderHoldToArchiveBtnHtml({ id: 'btnEditorArchive', label: '归档至 Archive Box' })}</div>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+
+        const titleEl = document.getElementById('edTitle');
+        const noteEl = document.getElementById('edNote');
+        titleEl.addEventListener('input', () => { d.title = titleEl.value; });
+        noteEl.addEventListener('input', () => { d.note = noteEl.value; });
+        const notePreview = document.getElementById('edNotePreview');
+        function editNote() {
+          notePreview.hidden = true;
+          noteEl.hidden = false;
+          noteEl.focus();
+        }
+        notePreview.addEventListener('click', e => { if (!e.target.closest('a')) editNote(); });
+        notePreview.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); editNote(); } });
+        noteEl.addEventListener('blur', () => {
+          if (!noteEl.value.trim()) return;
+          notePreview.style.height = noteEl.getBoundingClientRect().height + 'px';
+          notePreview.innerHTML = renderEventNote(noteEl.value);
+          notePreview.hidden = false;
+          noteEl.hidden = true;
+        });
+
+        const dueEl = document.getElementById('edDue');
+        const remEl = document.getElementById('edRemind');
+        const schedTimeEl = document.getElementById('edSchedTime');
+        dueEl.addEventListener('input', () => { d.dueAt = dueEl.value; });
+        remEl.addEventListener('input', () => { d.remindAt = remEl.value; });
+        schedTimeEl.addEventListener('input', () => { d.scheduleTime = schedTimeEl.value || '09:00'; });
+
+        function syncAlertSubcontrols() {
+          const isOnce = d.alertMode === 'once';
+          document.getElementById('edOnceInline')?.classList.toggle('off', !isOnce);
+          document.getElementById('edRecurringInline')?.classList.toggle('off', isOnce);
+          document.getElementById('edWeekdayCollapse')?.classList.toggle('open', !isOnce && d.scheduleKind === 'weekly');
+          document.getElementById('edOnceRemindWrap')?.classList.toggle('show', isOnce && d.notifyLevel !== 'silent');
+        }
+
+        function syncAlertSelection() {
+          container.querySelectorAll('[data-alert-mode]').forEach(btn => {
+            const selected = btn.dataset.alertMode === d.alertMode;
+            btn.classList.toggle('on', selected);
+            btn.setAttribute('aria-pressed', String(selected));
+          });
+
+        }
+        syncAlertSelection();
+        container.querySelectorAll('[data-alert-mode]').forEach(btn => btn.addEventListener('click', () => {
+          d.alertMode = btn.dataset.alertMode;
+          syncAlertSelection();
+          syncAlertSubcontrols();
+          renderInspectorOnly();
+        }));
+        container.querySelectorAll('[data-sched-kind]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            d.scheduleKind = btn.dataset.schedKind;
+            container.querySelectorAll('[data-sched-kind]').forEach(b => b.classList.toggle('on', b.dataset.schedKind === d.scheduleKind));
+            syncAlertSubcontrols();
+            ui.lastAction = `schedule-kind:${d.scheduleKind}`;
+            renderInspectorOnly();
+          });
+        });
+
+        container.querySelectorAll('[data-elastic-seg]').forEach(g => mountElasticSegmented(g));
+
+        container.querySelectorAll('[data-sched-wd]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const wd = Number(btn.dataset.schedWd);
+            const cur = d.scheduleWeekdays || [];
+            if (cur.includes(wd)) {
+              if (cur.length > 1) d.scheduleWeekdays = cur.filter(x => x !== wd);
+            } else {
+              d.scheduleWeekdays = [...cur, wd];
+            }
+            btn.classList.toggle('on', d.scheduleWeekdays.includes(wd));
+          });
+        });
+
+        const alertSettings = document.getElementById('btnAlertSettings');
+        function syncAlertPanel() {
+          document.getElementById('edAlertCollapse').classList.toggle('open', d.alertOn);
+          alertSettings.classList.toggle('on', d.alertOn);
+          alertSettings.setAttribute('aria-expanded', String(d.alertOn));
+          alertSettings.setAttribute('aria-pressed', String(d.alertOn));
+        }
+        syncAlertPanel();
+        alertSettings.addEventListener('click', () => {
+          d.alertOn = !d.alertOn;
+          syncAlertPanel();
+          ui.lastAction = `alert-switch:${d.alertOn}`;
+          renderInspectorOnly();
+        });
+        const notifyBell = document.getElementById('btnNotifyBell');
+        notifyBell.setAttribute('aria-pressed', String(d.notifyLevel !== 'silent'));
+        mountBellButton(notifyBell, d.notifyLevel !== 'silent', nextOn => {
+          d.notifyLevel = nextOn ? 'standard' : 'silent';
+          notifyBell.setAttribute('aria-pressed', String(nextOn));
+          syncAlertSubcontrols();
+          ui.lastAction = `notify-level:${d.notifyLevel}`;
+          renderInspectorOnly();
+        });
+
+        if (isEdit) {
+          bindHoldToArchiveBtn(document.getElementById('btnEditorArchive'), {
+            onCommit: () => {
+              if (d.ruleId) {
+                archiveRule(d.ruleId);
+              } else if (d.eventId) {
+                const ev = store.events.find(x => x.id === d.eventId);
+                if (ev) {
+                  ev.status = 'archived';
+                  ev.archivedAt = simNow().toISOString().slice(0, 19);
+                }
+              }
+              ui.editorDraft = null;
+              switchWindowView('overview');
+            }
+          });
+        }
+
+        document.getElementById('btnEditorSave').addEventListener('click', () => {
+          const cleanTitle = d.title.trim();
+          if (!cleanTitle) { titleEl.focus(); return; }
+          const now = simNow();
+          const todayYMD = formatYMD(now);
+          const effectiveLevel = d.alertOn ? d.notifyLevel : 'silent';
+          const isRecurring = d.alertOn && d.alertMode === 'recurring';
+
+          if (isRecurring) {
+            const schedObj = d.scheduleKind === 'weekly'
+              ? { kind: 'weekly', weekdays: d.scheduleWeekdays.length ? [...d.scheduleWeekdays] : [now.getDay()], time: d.scheduleTime || '09:00' }
+              : { kind: 'daily', time: d.scheduleTime || '09:00' };
+
+            let rule = d.ruleId ? store.rules.find(r => r.id === d.ruleId) : null;
+            const safeTagId = getTag(d.tagId).id;
+            if (rule) {
+              rule.title = cleanTitle;
+              rule.defaultNote = d.note.trim();
+              rule.tagId = safeTagId;
+              rule.schedule = schedObj;
+              rule.reminderLevel = effectiveLevel;
+            } else {
+              rule = {
+                id: 'r' + Date.now(),
+                title: cleanTitle,
+                tagId: safeTagId,
+                defaultNote: d.note.trim(),
+                schedule: schedObj,
+                reminderLevel: effectiveLevel,
+                status: 'active',
+                createdAt: now.toISOString().slice(0, 19)
+              };
+              store.rules.push(rule);
+            }
+
+            if (d.eventId) {
+              const ev = store.events.find(e => e.id === d.eventId);
+              if (ev) {
+                const nextNote = d.note.trim();
+                if (nextNote !== (ev.note || '')) ev.noteCustomized = true;
+                ev.kind = 'scheduled';
+                ev.ruleId = rule.id;
+                ev.title = cleanTitle;
+                ev.note = nextNote;
+                ev.tagId = safeTagId;
+                ev.reminderLevel = effectiveLevel;
+                ev.scheduledAt = `${todayYMD}T${schedObj.time}:00`;
+                delete ev.dueAt;
+                delete ev.remindAt;
+              }
+            } else {
+              store.events.forEach(ev => {
+                if (ev.kind === 'scheduled' && ev.ruleId === rule.id && ev.status === 'open') {
+                  ev.title = rule.title;
+                  ev.tagId = rule.tagId;
+                  ev.reminderLevel = rule.reminderLevel;
+                  if (ev.scheduledAt) ev.scheduledAt = ev.scheduledAt.slice(0, 11) + schedObj.time + ':00';
+                  if (!ev.noteCustomized) ev.note = rule.defaultNote;
+                }
+              });
+              const hasTodayInstance = store.events.some(
+                ev => ev.kind === 'scheduled' && ev.ruleId === rule.id && ev.scheduledAt && ev.scheduledAt.slice(0, 10) === todayYMD
+              );
+              if (!hasTodayInstance && doesScheduleMatchDate(schedObj, now)) {
+                store.events.unshift({
+                  id: 'e' + Date.now(),
+                  kind: 'scheduled',
+                  ruleId: rule.id,
+                  title: rule.title,
+                  tagId: rule.tagId,
+                  note: rule.defaultNote,
+                  noteCustomized: false,
+                  scheduledAt: `${todayYMD}T${schedObj.time}:00`,
+                  reminderLevel: effectiveLevel,
+                  status: 'open',
+                  createdAt: now.toISOString().slice(0, 19)
+                });
+              }
+            }
+
+            ui.activeCol = 'rhythm';
+
+            ui.lastAction = `editor-save-rule:${rule.id}`;
+          } else {
+            if (d.ruleId && !d.eventId) {
+              archiveRule(d.ruleId);
+            }
+            const safeTagId = getTag(d.tagId).id;
+            const nextDue = d.alertOn && d.dueAt ? d.dueAt + ':00' : null;
+            const nextRem = d.alertOn && d.notifyLevel !== 'silent' && d.remindAt ? d.remindAt + ':00' : null;
+
+            if (d.eventId) {
+              const ev = store.events.find(x => x.id === d.eventId);
+              if (ev) {
+                if (ev.kind === 'scheduled' && ev.ruleId) {
+                  const r = store.rules.find(x => x.id === ev.ruleId);
+                  if (r && r.status === 'active') {
+                    r.status = 'archived';
+                    r.archivedAt = now.toISOString().slice(0, 19);
+                  }
+                }
+                ev.kind = 'adhoc';
+                delete ev.ruleId;
+                delete ev.scheduledAt;
+                ev.title = cleanTitle;
+                ev.note = d.note.trim();
+                ev.tagId = safeTagId;
+                ev.dueAt = nextDue;
+                ev.remindAt = nextRem;
+                ev.reminderLevel = effectiveLevel;
+                ui.lastAction = `editor-save:${ev.id}`;
+              }
+            } else {
+              store.events.unshift({
+                id: 'e' + Date.now(),
+                kind: 'adhoc',
+                title: cleanTitle,
+                note: d.note.trim(),
+                tagId: safeTagId,
+                dueAt: nextDue,
+                remindAt: nextRem,
+                reminderLevel: effectiveLevel,
+                status: 'open',
+                createdAt: now.toISOString().slice(0, 19)
+              });
+              ui.lastAction = `editor-create:${cleanTitle}`;
+            }
+
+            ui.activeCol = 'adhoc';
+
+          }
+
+          ui.editorDraft = null;
+          switchWindowView('overview');
+        });
+
+        function renderTagPickerSection() {
+          const tpRoot = document.getElementById('tagPickerRoot');
+          if (!tpRoot) return;
+          const activeColor = ui.tagBarMode === 'recolor-default' ? getTag(store.tags[0].id).color : ui.newTagColor;
+          const isOpen = Boolean(ui.tagBarMode);
+
+          tpRoot.innerHTML = `
+            <span class="field-label">Tag</span>
+            <div class="tag-zone" id="edTagZone">
+              ${store.tags.map(t => `
+                <button type="button" class="tag-icon-pill orb-surface ${ui.tagBarMode !== 'create' && d.tagId === t.id ? 'selected' : ''}" data-tag-id="${t.id}" style="background:${makeOrbBackground(t.color)};">
+                  ${getTagIconSvg(t.icon)}
+                </button>
+              `).join('')}
+              <button type="button" class="sym-btn sm ${ui.tagBarMode === 'create' ? 'rotate-open' : ''}" id="btnToggleTagCreate" aria-label="新建 Tag">${ICONS.plus}</button>
+            </div>
+
+            <div class="editor-collapse ${isOpen ? 'open open-overflow' : ''}" id="tagCreatorCollapse">
+              <div class="editor-collapse-inner">
+                <div class="tag-creator-bar ${ui.tagBarMode === 'recolor-default' ? 'recolor-only' : ''}" id="tagCreatorBar">
+                  <div class="compartment" id="compColors">
+                    <div class="compartment-items" id="quickColorsRow">
+                      ${store.tagColors.slice(0, 4).map(c => `<button type="button" class="swatch-dot orb-surface ${activeColor === c ? 'selected' : ''}" data-pick-color="${c}" style="background:${makeOrbBackground(c)};"></button>`).join('')}
+                    </div>
+                    <button type="button" class="expand-up-btn ${ui.openTagPopover === 'colors' ? 'open' : ''}" id="btnExpandColors" aria-label="展开颜色">${ICONS.chevronU}</button>
+                    <div class="picker-popover colors ${ui.openTagPopover === 'colors' ? 'open' : ''}" id="popColors">
+                      ${store.tagColors.map(c => `<button type="button" class="swatch-dot orb-surface ${activeColor === c ? 'selected' : ''}" data-pop-color="${c}" style="background:${makeOrbBackground(c)};width:24px;height:24px;"></button>`).join('')}
+                      <button type="button" class="swatch-add-btn" id="btnAddColor" aria-label="新建颜色">${ICONS.plus}</button>
+                      <input type="color" id="nativeColorInput" value="${activeColor}" style="position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;" />
+                    </div>
+                  </div>
+
+                  <div class="compartment" id="compIcons">
+                    <div class="compartment-items">
+                      ${TAG_ICON_KEYS.slice(0, 4).map(k => `<button type="button" class="icon-choice-btn ${ui.newTagIcon === k ? 'selected' : ''}" data-pick-icon="${k}">${getTagIconSvg(k)}</button>`).join('')}
+                    </div>
+                    <button type="button" class="expand-up-btn ${ui.openTagPopover === 'icons' ? 'open' : ''}" id="btnExpandIcons" aria-label="展开图标">${ICONS.chevronU}</button>
+                    <div class="picker-popover icons ${ui.openTagPopover === 'icons' ? 'open' : ''}" id="popIcons">
+                      ${TAG_ICON_KEYS.map(k => `<button type="button" class="icon-choice-btn ${ui.newTagIcon === k ? 'selected' : ''}" data-pick-icon="${k}" style="width:30px;height:30px;">${getTagIconSvg(k)}</button>`).join('')}
+                    </div>
+                  </div>
+
+                  <button type="button" class="sym-btn sm primary" id="btnConfirmTagCreate" aria-label="确认">${ICONS.check}</button>
+                </div>
+              </div>
+            </div>
+          `;
+
+          const zone = document.getElementById('edTagZone');
+          const colEl = document.getElementById('tagCreatorCollapse');
+          const barEl = document.getElementById('tagCreatorBar');
+          const toggleBtn = document.getElementById('btnToggleTagCreate');
+          const popColorsEl = document.getElementById('popColors');
+          const popIconsEl = document.getElementById('popIcons');
+          const btnExpandColors = document.getElementById('btnExpandColors');
+          const btnExpandIcons = document.getElementById('btnExpandIcons');
+          const quickColorsRow = document.getElementById('quickColorsRow');
+          const nativeColorInput = document.getElementById('nativeColorInput');
+          let overflowTimer = null;
+
+          function getTargetColor() {
+            return ui.tagBarMode === 'recolor-default' ? getTag(store.tags[0].id).color : ui.newTagColor;
+          }
+
+          function syncColorSelection() {
+            const cur = getTargetColor();
+            tpRoot.querySelectorAll('[data-pick-color]').forEach(b => b.classList.toggle('selected', b.dataset.pickColor === cur));
+            tpRoot.querySelectorAll('[data-pop-color]').forEach(b => b.classList.toggle('selected', b.dataset.popColor === cur));
+            if (nativeColorInput && /^#[0-9A-Fa-f]{6}$/.test(cur)) nativeColorInput.value = cur;
+          }
+
+          function rebuildQuickColors() {
+            const cur = getTargetColor();
+            quickColorsRow.innerHTML = store.tagColors.slice(0, 4).map(c =>
+              `<button type="button" class="swatch-dot orb-surface ${cur === c ? 'selected' : ''}" data-pick-color="${c}" style="background:${makeOrbBackground(c)};"></button>`
+            ).join('');
+            quickColorsRow.querySelectorAll('[data-pick-color]').forEach(btn => {
+              btn.addEventListener('click', e => {
+                e.stopPropagation();
+                applyPickedColor(btn.dataset.pickColor);
+              });
+            });
+          }
+
+          function applyPickedColor(hex) {
+            if (ui.tagBarMode === 'recolor-default') {
+              const defTag = store.tags[0];
+              defTag.color = hex;
+              const defPill = zone.querySelector(`[data-tag-id="${defTag.id}"]`);
+              if (defPill) defPill.style.background = makeOrbBackground(hex);
+              ui.lastAction = `recolor-default-tag:${hex}`;
+            } else {
+              ui.newTagColor = hex;
+              const pv = document.getElementById('previewTagPill');
+              if (pv) pv.style.background = makeOrbBackground(hex);
+              ui.lastAction = `pick-tag-color:${hex}`;
+            }
+            syncColorSelection();
+            renderInspectorOnly();
+          }
+
+          function setOpenPopover(which) {
+            ui.openTagPopover = which;
+            popColorsEl.classList.toggle('open', which === 'colors');
+            popIconsEl.classList.toggle('open', which === 'icons');
+            btnExpandColors.classList.toggle('open', which === 'colors');
+            btnExpandIcons.classList.toggle('open', which === 'icons');
+          }
+
+          function setBarMode(nextMode) {
+            if (overflowTimer) { clearTimeout(overflowTimer); overflowTimer = null; }
+            const prevMode = ui.tagBarMode;
+            ui.tagBarMode = nextMode;
+            toggleBtn.classList.toggle('rotate-open', nextMode === 'create');
+            barEl.classList.toggle('recolor-only', nextMode === 'recolor-default');
+
+            if (nextMode === 'create' && prevMode !== 'create') {
+              ui.newTagIcon = 'circle';
+              tpRoot.querySelectorAll('[data-pick-icon]').forEach(b => b.classList.toggle('selected', b.dataset.pickIcon === ui.newTagIcon));
+              zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.remove('selected'));
+              runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => {
+                if (!document.getElementById('previewTagPill')) {
+                  const pv = document.createElement('button');
+                  pv.type = 'button';
+                  pv.id = 'previewTagPill';
+                  pv.className = 'tag-icon-pill orb-surface preview-tag selected orb-enter';
+                  pv.style.background = makeOrbBackground(ui.newTagColor);
+                  pv.innerHTML = getTagIconSvg(ui.newTagIcon);
+                  zone.insertBefore(pv, toggleBtn);
+                }
+              });
+            } else if (nextMode !== 'create') {
+              const existingPv = document.getElementById('previewTagPill');
+              if (existingPv) {
+                runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => existingPv.remove());
+              }
+              zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.toggle('selected', p.dataset.tagId === d.tagId));
+            }
+
+            if (nextMode) {
+              syncColorSelection();
+              colEl.classList.add('open');
+              overflowTimer = setTimeout(() => {
+                if (ui.tagBarMode) colEl.classList.add('open-overflow');
+              }, 280 / engine.timeScale);
+            } else {
+              setOpenPopover(null);
+              colEl.classList.remove('open-overflow');
+              colEl.classList.remove('open');
+            }
+            renderInspectorOnly();
+          }
+
+          function bindTagPill(pill) {
+            bindOrbDragDeleteItem(pill, {
+              zoneEl: zone,
+              outThreshold: 38,
+              getBg: el => makeOrbBackground(getTag(el.dataset.tagId).color),
+              getGlyphSvg: el => getTagIconSvg(getTag(el.dataset.tagId).icon),
+              canDelete: el => !getTag(el.dataset.tagId).isDefault,
+              onClick: el => {
+                const tagId = el.dataset.tagId;
+                const isDef = Boolean(getTag(tagId).isDefault);
+                if (isDef && d.tagId === tagId) {
+                  setBarMode(ui.tagBarMode === 'recolor-default' ? null : 'recolor-default');
+                  return;
+                }
+                d.tagId = tagId;
+                ui.lastAction = `select-tag:${d.tagId}`;
+                if (ui.tagBarMode) setBarMode(null);
+                else {
+                  zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.toggle('selected', p.dataset.tagId === d.tagId));
+                  renderInspectorOnly();
+                }
+              },
+              onDelete: el => {
+                const delId = el.dataset.tagId;
+                const fallbackId = store.tags[0].id;
+                store.tags = store.tags.filter(t => t.id !== delId);
+                store.rules.forEach(r => { if (r.tagId === delId) r.tagId = fallbackId; });
+                store.events.forEach(ev => { if (ev.tagId === delId) ev.tagId = fallbackId; });
+                if (d.tagId === delId) d.tagId = fallbackId;
+                runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => el.remove());
+                zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.toggle('selected', p.dataset.tagId === d.tagId));
+                ui.lastAction = `drag-delete-tag:${delId}`;
+                renderInspectorOnly();
+              }
+            });
+          }
+
+          function bindColorSwatch(btn) {
+            bindOrbDragDeleteItem(btn, {
+              zoneEl: popColorsEl,
+              outThreshold: 26,
+              getBg: el => makeOrbBackground(el.dataset.popColor),
+              getGlyphSvg: () => '',
+              canDelete: () => store.tagColors.length > 1,
+              onClick: el => applyPickedColor(el.dataset.popColor),
+              onDelete: el => {
+                const delColor = el.dataset.popColor;
+                store.tagColors = store.tagColors.filter(c => c !== delColor);
+                runFlip(popColorsEl, '.swatch-dot, #btnAddColor', () => el.remove());
+                if (getTargetColor() === delColor) applyPickedColor(store.tagColors[0]);
+                else syncColorSelection();
+                rebuildQuickColors();
+                ui.lastAction = `drag-delete-color:${delColor}`;
+                renderInspectorOnly();
+              }
+            });
+          }
+
+          zone.querySelectorAll('.tag-icon-pill').forEach(bindTagPill);
+          popColorsEl.querySelectorAll('[data-pop-color]').forEach(bindColorSwatch);
+
+          toggleBtn.addEventListener('click', () => {
+            setBarMode(ui.tagBarMode === 'create' ? null : 'create');
+          });
+
+          btnExpandColors.addEventListener('click', e => {
+            e.stopPropagation();
+            setOpenPopover(ui.openTagPopover === 'colors' ? null : 'colors');
+          });
+          btnExpandIcons.addEventListener('click', e => {
+            e.stopPropagation();
+            setOpenPopover(ui.openTagPopover === 'icons' ? null : 'icons');
+          });
+
+          quickColorsRow.querySelectorAll('[data-pick-color]').forEach(btn => {
+            btn.addEventListener('click', e => {
+              e.stopPropagation();
+              applyPickedColor(btn.dataset.pickColor);
+            });
+          });
+
+          tpRoot.querySelectorAll('[data-pick-icon]').forEach(btn => {
+            btn.addEventListener('click', e => {
+              e.stopPropagation();
+              ui.newTagIcon = btn.dataset.pickIcon;
+              tpRoot.querySelectorAll('[data-pick-icon]').forEach(b => b.classList.toggle('selected', b.dataset.pickIcon === ui.newTagIcon));
+              const pv = document.getElementById('previewTagPill');
+              if (pv) pv.innerHTML = getTagIconSvg(ui.newTagIcon);
+            });
+          });
+
+          document.getElementById('btnAddColor').addEventListener('click', e => {
+            e.stopPropagation();
+            nativeColorInput.click();
+          });
+          nativeColorInput.addEventListener('change', e => {
+            const hex = String(e.target.value || '').toUpperCase();
+            if (!hex) return;
+            if (!store.tagColors.includes(hex)) {
+              store.tagColors.push(hex);
+              const addBtn = document.getElementById('btnAddColor');
+              runFlip(popColorsEl, '.swatch-dot, #btnAddColor', () => {
+                const sw = document.createElement('button');
+                sw.type = 'button';
+                sw.className = 'swatch-dot orb-surface orb-enter';
+                sw.dataset.popColor = hex;
+                sw.style.background = makeOrbBackground(hex);
+                sw.style.width = '24px';
+                sw.style.height = '24px';
+                popColorsEl.insertBefore(sw, addBtn);
+                bindColorSwatch(sw);
+              });
+              rebuildQuickColors();
+            }
+            applyPickedColor(hex);
+          });
+
+          document.getElementById('btnConfirmTagCreate').addEventListener('click', () => {
+            const id = 'tag_' + Date.now();
+            const created = { id, color: ui.newTagColor, icon: ui.newTagIcon };
+            store.tags.push(created);
+            d.tagId = id;
+            ui.lastAction = `create-tag:${ui.newTagIcon}`;
+            const pv = document.getElementById('previewTagPill');
+            if (pv) {
+              pv.removeAttribute('id');
+              pv.classList.remove('preview-tag', 'orb-enter');
+
+              pv.dataset.tagId = id;
+              bindTagPill(pv);
+            } else {
+              const newPill = document.createElement('button');
+              newPill.type = 'button';
+              newPill.className = 'tag-icon-pill orb-surface selected orb-enter';
+              newPill.dataset.tagId = id;
+              newPill.style.background = makeOrbBackground(created.color);
+              newPill.innerHTML = getTagIconSvg(created.icon);
+              runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => zone.insertBefore(newPill, toggleBtn));
+              bindTagPill(newPill);
+            }
+            setBarMode(null);
+          });
+        }
+
+        renderTagPickerSection();
+      }
+
+      function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphSvg, canDelete, onClick, onDelete }) {
+        el.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          const startX = e.clientX, startY = e.clientY;
+          const originRect = el.getBoundingClientRect();
+          let dragging = false;
+          let ghost = null;
+          let armStart = null;
+          let armed = false;
+          let rafId = null;
+          const ARM_MS = 450;
+
+          function distOutsideRect(x, y, r) {
+            const dx = x < r.left ? r.left - x : (x > r.right ? x - r.right : 0);
+            const dy = y < r.top ? r.top - y : (y > r.bottom ? y - r.bottom : 0);
+            return Math.hypot(dx, dy);
+          }
+
+          function updateArmLoop() {
+            if (!dragging || !ghost) return;
+            if (armStart !== null && canDelete(el)) {
+              const elapsed = (performance.now() - armStart) * engine.timeScale;
+              const progress = clamp(elapsed / ARM_MS, 0, 1);
+              const circ = 2 * Math.PI * 21.5;
+              const ring = ghost.querySelector('.arm-ring');
+              if (ring) ring.style.strokeDashoffset = (circ * (1 - progress)).toFixed(2);
+              if (progress >= 1 && !armed) {
+                armed = true;
+                ghost.classList.add('armed');
+                const orbEl = ghost.querySelector('.tag-drag-orb');
+                if (orbEl) orbEl.innerHTML = ICONS.trash.replace('<svg ', '<svg class="glyph" ');
+              }
+            }
+            rafId = requestAnimationFrame(updateArmLoop);
+          }
+
+          function onMove(ev) {
+            const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+            if (!dragging && moved >= 6) {
+              dragging = true;
+              el.classList.add('dragging-origin');
+              if (zoneEl) zoneEl.classList.add('drag-active');
+              ghost = document.createElement('div');
+              ghost.className = 'tag-drag-ghost';
+              const circ = (2 * Math.PI * 21.5).toFixed(2);
+              const rawGlyph = getGlyphSvg(el);
+              const glyphHtml = rawGlyph ? rawGlyph.replace('<svg ', '<svg class="glyph" ') : '';
+              ghost.innerHTML = `
+                <div class="tag-drag-orb orb-surface" style="background:${getBg(el)};">${glyphHtml}</div>
+                <svg class="tag-drag-ring" viewBox="0 0 50 50" style="opacity:0;">
+                  <circle cx="25" cy="25" r="21.5" fill="none" stroke="rgba(255,77,66,0.28)" stroke-width="2.6"></circle>
+                  <circle class="arm-ring" cx="25" cy="25" r="21.5" fill="none" stroke="#FF4D42" stroke-width="2.6" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" stroke-linecap="round"></circle>
+                </svg>
+              `;
+              document.body.appendChild(ghost);
+              rafId = requestAnimationFrame(updateArmLoop);
+            }
+            if (!dragging || !ghost) return;
+            ghost.style.left = ev.clientX + 'px';
+            ghost.style.top = ev.clientY + 'px';
+
+            if (!canDelete(el)) return;
+            const zr = (zoneEl || el).getBoundingClientRect();
+            const outDist = distOutsideRect(ev.clientX, ev.clientY, zr);
+            const ringSvg = ghost.querySelector('.tag-drag-ring');
+
+            if (outDist >= outThreshold) {
+              if (armStart === null) armStart = performance.now();
+              if (ringSvg) ringSvg.style.opacity = '1';
+            } else {
+              armStart = null;
+              if (armed) {
+                armed = false;
+                ghost.classList.remove('armed');
+                const rawGlyph = getGlyphSvg(el);
+                const orbEl = ghost.querySelector('.tag-drag-orb');
+                if (orbEl) orbEl.innerHTML = rawGlyph ? rawGlyph.replace('<svg ', '<svg class="glyph" ') : '';
+              }
+              if (ringSvg) ringSvg.style.opacity = '0';
+            }
+          }
+
+          function cleanup() {
+            if (rafId) cancelAnimationFrame(rafId);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+          }
+
+          function onUp() {
+            cleanup();
+            if (zoneEl) zoneEl.classList.remove('drag-active');
+            if (!dragging) {
+              if (onClick) onClick(el);
+              return;
+            }
+            if (armed && ghost && canDelete(el)) {
+              ghost.classList.add('poof-out');
+              setTimeout(() => ghost && ghost.remove(), 240);
+              if (onDelete) onDelete(el);
+            } else if (ghost) {
+              ghost.style.transition = 'left 0.24s cubic-bezier(0.22,1,0.36,1), top 0.24s cubic-bezier(0.22,1,0.36,1), transform 0.24s cubic-bezier(0.22,1,0.36,1), opacity 0.2s ease';
+              ghost.style.left = (originRect.left + originRect.width / 2) + 'px';
+              ghost.style.top = (originRect.top + originRect.height / 2) + 'px';
+              ghost.style.transform = 'translate(-50%, -50%) scale(1)';
+              setTimeout(() => {
+                if (ghost) ghost.remove();
+                el.classList.remove('dragging-origin');
+              }, 230);
+            }
+          }
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+        });
+      }
+
+      function registerRecordList(container, items, type) {
+        const scroller = container.querySelector('.list-stack');
+        const list = document.createElement('div');
+        list.className = 'ex-list record-list';
+        while (scroller.firstChild) list.appendChild(scroller.firstChild);
+        scroller.appendChild(list);
+        focusDeck.reset();
+        focusDeck.registerContainer(list, items, type);
+      }
+
+      function renderCompletedView(container) {
+        const done = store.events.filter(e => e.status === 'completed');
+        container.innerHTML = `
+          <div class="subview-card" data-module="completed-view">
+            <div class="subview-head">
+              <span class="subview-title">已完成</span>
+              <span class="col-count tabular">${done.length}</span>
+            </div>
+            <div class="list-stack">
+              ${done.length ? done.map(ev => `
+                <div class="ex-card rhythm-done" data-card-id="${ev.id}" data-module="focus-card">
+                  <div class="ex-head">
+                    <div class="card-title-row">${renderTagBadgeHtml(getTag(ev.tagId))}<span class="card-title">${escapeHtml(ev.title)}</span></div>
+                    <div class="card-time tabular">${(ev.completedAt || '').replace('T', ' ').slice(5, 16)}</div>
+                    ${ev.note ? `<div class="markdown-note">${renderEventNote(ev.note)}</div>` : ''}
+                  </div>
+                  <div class="ex-more"><div class="ex-actions">${renderFocusActionsHtml(ev)}</div></div>
+                </div>
+              `).join('') : '<div class="empty-hint">无</div>'}
+            </div>
+          </div>
+        `;
+        registerRecordList(container, done, 'completed');
+      }
+
+      function renderArchiveView(container) {
+        const arcRules = store.rules.filter(r => r.status === 'archived');
+        const arcEvents = store.events.filter(e => e.status === 'archived');
+        container.innerHTML = `
+          <div class="subview-card" data-module="archive-box">
+            <div class="subview-head">
+              <span class="subview-title">Archive Box</span>
+              <span class="col-count tabular">${arcRules.length + arcEvents.length}</span>
+            </div>
+            <div class="list-stack">
+              ${arcRules.map(r => `
+                <div class="ex-card" data-card-id="rule:${r.id}" data-module="focus-card">
+                  <div class="ex-head"><div class="card-title">Rule · ${escapeHtml(r.title)}</div><div class="card-time">${r.schedule.time}</div></div>
+                  <div class="ex-more"><div class="ex-actions">
+                    <button type="button" class="sym-btn lg" data-restore-rule="${r.id}" aria-label="恢复 Rule">${ICONS.undo}</button>
+                    ${renderHoldConfirmBtnHtml({ variant: 'danger', size: 'lg', label: '长按彻底删除', attrs: `data-purge-rule="${r.id}"` })}
+                  </div></div>
+                </div>
+              `).join('')}
+              ${arcEvents.map(ev => `
+                <div class="ex-card" data-card-id="${ev.id}" data-module="focus-card">
+                  <div class="ex-head"><div class="card-title-row">${renderTagBadgeHtml(getTag(ev.tagId))}<span class="card-title">${escapeHtml(ev.title)}</span></div>
+                    ${ev.note ? `<div class="markdown-note">${renderEventNote(ev.note)}</div>` : ''}</div>
+                  <div class="ex-more"><div class="ex-actions">
+                    <button type="button" class="sym-btn lg" data-restore-event="${ev.id}" aria-label="恢复 Event">${ICONS.undo}</button>
+                    ${renderHoldConfirmBtnHtml({ variant: 'danger', size: 'lg', label: '长按彻底删除', attrs: `data-purge-event="${ev.id}"` })}
+                  </div></div>
+                </div>
+              `).join('')}
+              ${!arcRules.length && !arcEvents.length ? '<div class="empty-hint">无</div>' : ''}
+            </div>
+          </div>
+        `;
+
+        registerRecordList(container, [...arcRules, ...arcEvents], 'archive');
+
+        container.querySelectorAll('[data-purge-rule]').forEach(btn => {
+          const rid = btn.dataset.purgeRule;
+          bindHoldConfirmBtn(btn, {
+            withConfetti: false,
+            onConfirm: () => {
+              focusDeck.exitCard(`rule:${rid}`, () => {
+                store.rules = store.rules.filter(x => x.id !== rid);
+                ui.lastAction = `purge-rule:${rid}`;
+                renderCurrentView();
+              });
+            }
+          });
+        });
+        container.querySelectorAll('[data-purge-event]').forEach(btn => {
+          const eid = btn.dataset.purgeEvent;
+          bindHoldConfirmBtn(btn, {
+            withConfetti: false,
+            onConfirm: () => {
+              focusDeck.exitCard(eid, () => {
+                store.events = store.events.filter(x => x.id !== eid);
+                ui.lastAction = `purge-event:${eid}`;
+                renderCurrentView();
+              });
+            }
+          });
+        });
+      }
+
+      function renderSettingsView(container) {
+        container.innerHTML = `
+          <div class="subview-card" data-module="app-settings">
+            <div class="subview-head">
+              <span class="subview-title">设置</span>
+            </div>
+            <div class="settings-stack">
+              <div class="settings-panel">
+                <span class="settings-sec-title">桌面层与呼出</span>
+                <div class="setting-kv">
+                  <span>全局快捷键</span>
+                  <div class="seg-pills">
+                    ${['⌥ Space', '⌃⇧ G', '⌘⇧ B'].map(k => `<button type="button" class="seg-pill ${store.prefs.hotkey === k ? 'on' : ''}" data-pref-hotkey="${k}">${k}</button>`).join('')}
+                  </div>
+                </div>
+                <div class="setting-kv">
+                  <span>显示位置</span>
+                  <div class="seg-pills">
+                    ${['主显示器', '当前光标屏'].map(k => `<button type="button" class="seg-pill ${store.prefs.displayAnchor === k ? 'on' : ''}" data-pref-anchor="${k}">${k}</button>`).join('')}
+                  </div>
+                </div>
+                <div class="setting-kv">
+                  <span>外观</span>
+                  <div class="seg-pills">
+                    ${[['dark','深色'], ['light','浅色'], ['stage','纯黑']].map(([id, lbl]) => `<button type="button" class="seg-pill ${ui.theme === id ? 'on' : ''}" data-pref-theme="${id}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-panel">
+                <span class="settings-sec-title">系统与数据</span>
+                <div class="setting-kv">
+                  <span>通知权限</span>
+                  <span style="font-size:12px;color:var(--green-text);">${store.prefs.notifyStatus}</span>
+                </div>
+                <div class="setting-kv">
+                  <span>Dynamic Island</span>
+                  <button type="button" class="seg-pill on" id="btnPreviewIsland">预览</button>
+                </div>
+                <div class="setting-kv">
+                  <span>Archive Box 清理</span>
+                  <div class="seg-pills">
+                    ${[['manual','手动'], ['14','14 天'], ['30','30 天']].map(([val, lbl]) => `<button type="button" class="seg-pill ${store.prefs.archivePurgeDays === val ? 'on' : ''}" data-pref-purge="${val}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+                <div class="setting-kv">
+                  <span>配置文件</span>
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">~/.config/gboard/config.toml</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btnPreviewIsland').addEventListener('click', () => {
+          document.getElementById('dynamicIslandPill').classList.add('show');
+          ui.lastAction = 'preview-dynamic-island';
+          renderInspectorOnly();
+        });
+        container.querySelectorAll('.seg-pills').forEach(g => mountElasticSegmented(g));
+      }
+
+      function archiveRule(ruleId) {
+        const rule = store.rules.find(r => r.id === ruleId);
+        if (!rule) return;
+        rule.status = 'archived';
+        rule.archivedAt = simNow().toISOString().slice(0, 19);
+        const linkedOpen = store.events.filter(
+          e => e.kind === 'scheduled' && e.ruleId === ruleId && e.status === 'open'
+        );
+        linkedOpen.forEach(e => {
+          if (!ui.pendingCascadeIds.includes(e.id)) ui.pendingCascadeIds.push(e.id);
+        });
+        ui.lastAction = `archive-rule:${ruleId}:queued(${linkedOpen.length})`;
+        updateTopBarUI();
+        renderCurrentView();
+      }
+
+      function runPendingCascadeIfAny() {
+        if (!ui.pendingCascadeIds.length || ui.view !== 'overview') return;
+        const ids = [...ui.pendingCascadeIds];
+        ui.pendingCascadeIds = [];
+        updateTopBarUI();
+
+        after(0.18, () => {
+          ids.forEach((id, idx) => {
+            after(idx * 0.045, () => {
+              ui.cascadingIds.add(id);
+              const cardEl = document.querySelector(`[data-card-id="${id}"]`);
+              if (cardEl) cardEl.classList.add('cascading');
+              engine.activeToken = 'cascade-archive(--stagger:45ms)';
+            });
+          });
+          after(0.56 + ids.length * 0.045, () => {
+            const nowIso = simNow().toISOString().slice(0, 19);
+            ids.forEach(id => {
+              const ev = store.events.find(e => e.id === id);
+              if (ev && ev.status === 'open') {
+                ev.status = 'archived';
+                ev.archivedAt = nowIso;
+              }
+              ui.cascadingIds.delete(id);
+            });
+            ui.lastAction = `cascade-archived:${ids.join(',')}`;
+            renderCurrentView();
+          });
+        });
+      }
+
+      function updateTopBarUI() {
+        const { overdue } = getBuckets();
+        const wrap = document.getElementById('overdueTriggerWrap');
+        const ovBtn = document.getElementById('btnOverdueToggle');
+        wrap.classList.toggle('hidden', overdue.length === 0);
+        ovBtn.classList.toggle('active', ui.view === 'overdue');
+        ovBtn.innerHTML = `${ICONS.overdue}<span class="overdue-badge-num tabular">${overdue.length}</span>`;
+
+        document.getElementById('btnToolNew').classList.toggle('active-tool', ui.view === 'editor');
+        document.getElementById('btnToolSettings').classList.toggle('active-tool', ui.view === 'settings');
+      }
+
+      function renderCurrentView() {
+        disposeViewEffects();
+        const vp = document.getElementById('windowViewport');
+        if (ui.view !== 'overview' && ui.view !== 'overdue') focusDeck.reset();
+
+        let pane = vp.querySelector('.view-pane');
+        if (!pane) {
+          pane = document.createElement('div');
+          pane.className = 'view-pane';
+          vp.appendChild(pane);
+        }
+
+        if (ui.view === 'overview') renderOverview(pane);
+        else if (ui.view === 'overdue') renderOverdueBoard(pane);
+        else if (ui.view === 'completed') renderCompletedView(pane);
+        else if (ui.view === 'archive') renderArchiveView(pane);
+        else if (ui.view === 'editor') renderEditorView(pane);
+        else if (ui.view === 'settings') renderSettingsView(pane);
+
+        perspectiveDock.updateBadges();
+        updateTopBarUI();
+        renderInspectorOnly();
+      }
+
+      function switchWindowView(nextView) {
+        railPress.t = 1;
+        if (nextView === ui.view && nextView !== 'editor') return;
+        const prevView = ui.view;
+        ui.focusedId = null;
+        ui.view = nextView;
+        ui.lastAction = `view:${prevView}->${nextView}`;
+        disposeViewEffects();
+
+        const vp = document.getElementById('windowViewport');
+        const oldPane = vp.querySelector('.view-pane');
+        if (oldPane && !engine.reduceMotion) {
+          oldPane.classList.add('leaving');
+          setTimeout(() => {
+            vp.innerHTML = '';
+            const fresh = document.createElement('div');
+            fresh.className = 'view-pane entering';
+            vp.appendChild(fresh);
+            renderCurrentView();
+            requestAnimationFrame(() => {
+              fresh.classList.remove('entering');
+              if (nextView === 'overview' && ui.pendingCascadeIds.length) runPendingCascadeIfAny();
+            });
+          }, 150 / engine.timeScale);
+        } else {
+          vp.innerHTML = '';
+          renderCurrentView();
+          if (nextView === 'overview' && ui.pendingCascadeIds.length) runPendingCascadeIfAny();
+        }
+      }
+
+      engine.frameHooks.add(() => {
+        perspectiveDock.frameRender();
+        focusDeck.frameRender();
+        updateTelemetryLive();
+      });
+
+      const windowViewport = document.getElementById('windowViewport');
+      windowViewport.addEventListener('click', e => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+
+        if (btn.dataset.undoCompleted) {
+          const ev = store.events.find(x => x.id === btn.dataset.undoCompleted);
+          if (ev) focusDeck.exitCard(ev.id, () => { ev.status = 'open'; delete ev.completedAt; ui.lastAction = `undo-complete:${ev.id}`; renderCurrentView(); });
+        } else if (btn.dataset.restoreRule) {
+          const r = store.rules.find(x => x.id === btn.dataset.restoreRule);
+          if (r) focusDeck.exitCard(`rule:${r.id}`, () => { r.status = 'active'; delete r.archivedAt; renderCurrentView(); });
+        } else if (btn.dataset.restoreEvent) {
+          const ev = store.events.find(x => x.id === btn.dataset.restoreEvent);
+          if (ev) focusDeck.exitCard(ev.id, () => { ev.status = 'open'; delete ev.archivedAt; renderCurrentView(); });
+        } else if (btn.dataset.prefHotkey) {
+          store.prefs.hotkey = btn.dataset.prefHotkey;
+          const g = btn.closest('.seg-pills');
+          g?.querySelectorAll('.seg-pill').forEach(p => p.classList.toggle('on', p === btn));
+          g?._syncElastic?.(false);
+          renderInspectorOnly();
+        } else if (btn.dataset.prefAnchor) {
+          store.prefs.displayAnchor = btn.dataset.prefAnchor;
+          const g = btn.closest('.seg-pills');
+          g?.querySelectorAll('.seg-pill').forEach(p => p.classList.toggle('on', p === btn));
+          g?._syncElastic?.(false);
+          renderInspectorOnly();
+        } else if (btn.dataset.prefPurge) {
+          store.prefs.archivePurgeDays = btn.dataset.prefPurge;
+          const g = btn.closest('.seg-pills');
+          g?.querySelectorAll('.seg-pill').forEach(p => p.classList.toggle('on', p === btn));
+          g?._syncElastic?.(false);
+          renderInspectorOnly();
+        } else if (btn.dataset.prefTheme) {
+          setTheme(btn.dataset.prefTheme);
+          const g = btn.closest('.seg-pills');
+          g?.querySelectorAll('.seg-pill').forEach(p => p.classList.toggle('on', p === btn));
+          g?._syncElastic?.(false);
+          renderInspectorOnly();
+        }
+      });
+
+      function closeOpenTagPopoverInPlace() {
+        ui.openTagPopover = null;
+        document.getElementById('popColors')?.classList.remove('open');
+        document.getElementById('popIcons')?.classList.remove('open');
+        document.getElementById('btnExpandColors')?.classList.remove('open');
+        document.getElementById('btnExpandIcons')?.classList.remove('open');
+      }
+
+      document.addEventListener('click', e => {
+        if (perspectiveDock.isExpanded() && !e.target.closest('#viewDock')) {
+          perspectiveDock.setExpanded(false);
+        }
+        if (ui.openTagPopover && !e.target.closest('#tagCreatorBar') && e.target.id !== 'nativeColorInput') {
+          closeOpenTagPopoverInPlace();
+        }
+        if (ui.focusedId && !e.target.closest('.ex-card.expanded')) {
+          focusDeck.setFocused(null);
+        }
+      });
+
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          if (ui.openTagPopover) closeOpenTagPopoverInPlace();
+          else if (ui.view === 'editor' && ui.editorDraft?.alertOn) document.getElementById('btnAlertSettings').click();
+          else if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+          else if (ui.focusedId) focusDeck.setFocused(null);
+          else if (ui.view === 'editor' || ui.view === 'settings') {
+            ui.editorDraft = null;
+            switchWindowView(ui.prevView || 'overview');
+          } else if (ui.view !== 'overview') perspectiveDock.selectKey('overview', false);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        focusDeck.remeasureTargets();
+      });
+
+      const toolNew = document.getElementById('btnToolNew');
+      const toolSet = document.getElementById('btnToolSettings');
+      const overdueBtn = document.getElementById('btnOverdueToggle');
+      toolNew.innerHTML = ICONS.plus;
+      toolSet.innerHTML = ICONS.settings;
+
+      overdueBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+        if (ui.view === 'overdue') switchWindowView(ui.prevView && ui.prevView !== 'overdue' ? ui.prevView : 'overview');
+        else {
+          if (ui.view !== 'settings' && ui.view !== 'editor') ui.prevView = ui.view;
+          switchWindowView('overdue');
+        }
+      });
+
+      toolNew.addEventListener('click', e => {
+        e.stopPropagation();
+        if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+        if (ui.view === 'editor') {
+          ui.editorDraft = null;
+          switchWindowView(ui.prevView || 'overview');
+        } else {
+          openUnifiedEditor({ mode: 'new' });
+        }
+      });
+
+      toolSet.addEventListener('click', e => {
+        e.stopPropagation();
+        if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+        if (ui.view === 'settings') {
+          switchWindowView(ui.prevView || 'overview');
+        } else {
+          if (ui.view !== 'editor') ui.prevView = ui.view;
+          switchWindowView('settings');
+        }
+      });
+
+      const islandSlot = document.getElementById('islandDoneSlot');
+      islandSlot.innerHTML = renderHoldConfirmBtnHtml({ variant: 'complete', size: 'sm', label: '长按完成打卡', attrs: 'id="btnIslandDone"' });
+      bindHoldConfirmBtn(document.getElementById('btnIslandDone'), {
+        withConfetti: true,
+        onConfirm: () => {
+          document.getElementById('dynamicIslandPill').classList.remove('show');
+          const e1 = store.events.find(e => e.id === 'e1' && e.status === 'open');
+          if (e1) { e1.status = 'completed'; e1.completedAt = simNow().toISOString().slice(0, 19); }
+          ui.lastAction = 'island-hold-complete:e1';
+          renderCurrentView();
+        }
+      });
+      document.getElementById('btnIslandDismiss').innerHTML = ICONS.close;
+      document.getElementById('btnIslandDismiss').addEventListener('click', () => {
+        document.getElementById('dynamicIslandPill').classList.remove('show');
+      });
+
+      const THEMES = [{ id: 'dark', label: '深色壁纸' }, { id: 'light', label: '浅色壁纸' }, { id: 'stage', label: '纯黑舞台' }];
+      function setTheme(id) {
+        ui.theme = id;
+        document.body.dataset.theme = id;
+        const found = THEMES.find(t => t.id === id);
+        if (found) document.getElementById('btnTheme').textContent = found.label;
+      }
+
+      document.getElementById('btnSlowMo').addEventListener('click', e => {
+        engine.timeScale = engine.timeScale === 1 ? 0.25 : 1;
+        syncFadeVar();
+        e.currentTarget.classList.toggle('on', engine.timeScale < 1);
+        renderInspectorOnly();
+      });
+      document.getElementById('btnReduceMotion').addEventListener('click', e => {
+        engine.reduceMotion = !engine.reduceMotion;
+        document.body.classList.toggle('reduce-motion', engine.reduceMotion);
+        syncFadeVar();
+        e.currentTarget.classList.toggle('on', engine.reduceMotion);
+        renderInspectorOnly();
+      });
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        const idx = THEMES.findIndex(t => t.id === ui.theme);
+        setTheme(THEMES[(idx + 1) % THEMES.length].id);
+        renderInspectorOnly();
+      });
+      document.getElementById('btnToggleOverdueDemo').addEventListener('click', () => {
+        const { overdue } = getBuckets();
+        if (overdue.length > 0) {
+          overdue.forEach(ev => { ev.status = 'completed'; ev.completedAt = simNow().toISOString().slice(0, 19); });
+          ui.lastAction = 'demo-clear-overdue';
+          if (ui.view === 'overdue') switchWindowView('overview');
+          else renderCurrentView();
+        } else {
+          ['e1', 'e2', 'e5'].forEach(id => {
+            const ev = store.events.find(e => e.id === id);
+            if (ev) { ev.status = 'open'; delete ev.completedAt; }
+          });
+          ui.lastAction = 'demo-restore-overdue';
+          renderCurrentView();
+        }
+      });
+      document.getElementById('btnInspector').addEventListener('click', e => {
+        ui.inspectorOpen = !ui.inspectorOpen;
+        e.currentTarget.classList.toggle('on', ui.inspectorOpen);
+        renderInspectorOnly();
+      });
+      document.getElementById('btnReset').addEventListener('click', () => {
+        store = createSeedStore();
+        ui.focusedId = null;
+        ui.activeCol = 'rhythm';
+        railPress.x = railPress.t = 1; railPress.v = 0;
+
+        ui.pendingCascadeIds = []; ui.cascadingIds.clear();
+        ui.editorDraft = null;
+        ui.tagBarMode = null; ui.newTagIcon = 'circle'; ui.newTagColor = DEFAULT_TAG_COLORS[3]; ui.openTagPopover = null;
+        ui.lastAction = 'reset-seed';
+        if (ui.view === 'overview') renderCurrentView();
+        else perspectiveDock.selectKey('overview', false);
+      });
+
+      function updateTelemetryLive() {
+        if (!ui.inspectorOpen) return;
+        document.getElementById('telemetryToken').textContent = engine.activeToken;
+        const st = perspectiveDock.telemetry();
+        document.getElementById('telSwitcher').textContent = `${st.w.toFixed(0)} / ${st.stripX.toFixed(0)} (${st.expanded ? 'open' : '1-icon'})`;
+      }
+
+      function renderInspectorOnly() {
+        const panel = document.getElementById('stateInspector');
+        panel.classList.toggle('open', ui.inspectorOpen);
+        if (!ui.inspectorOpen) return;
+        const b = getBuckets();
+        document.getElementById('telView').textContent = ui.view;
+        document.getElementById('telFocus').textContent = ui.focusedId || 'none';
+        document.getElementById('telCounts').textContent = `${b.overdue.length} / ${b.rhythmOpen.length}+${b.rhythmDone.length}done / ${b.adhocDated.length}+${b.adhocAnytime.length}`;
+        updateTelemetryLive();
+        document.getElementById('stateJson').textContent = JSON.stringify({
+          view: ui.view,
+          focusedId: ui.focusedId,
+          pendingCascadeIds: ui.pendingCascadeIds,
+          lastAction: ui.lastAction,
+          tags: store.tags,
+          rules: store.rules,
+          events: store.events
+        }, null, 2);
+      }
+
+      setInterval(() => {
+        const now = simNow();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const mc = document.getElementById('menubarClock');
+        if (mc) mc.textContent = `12月${now.getDate()}日 周${'日一二三四五六'[now.getDay()]} ${hhmm}`;
+      }, 10000);
+
+      if (engine.reduceMotion) {
+        document.body.classList.add('reduce-motion');
+        document.getElementById('btnReduceMotion').classList.add('on');
+      }
+      renderCurrentView();
+    })();
+  </script>
+</body>
+</html>

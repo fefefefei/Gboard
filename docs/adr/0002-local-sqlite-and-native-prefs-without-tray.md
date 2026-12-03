@@ -1,0 +1,20 @@
+---
+status: accepted
+---
+
+# 采用本地 SQLite、原生 UserDefaults 与零菜单栏托盘单窗口架构
+
+Gboard 面向 macOS 个人纯本地日常使用，需要显式 ACID 事务保障 **Rule**、**Event** 与 **Tag** 级联一致性，同时保持系统目录洁净与菜单栏零图标常驻。因此决定采用 `SQLite`（`GRDB.swift` WAL 模式）存于 `~/Library/Application Support/Gboard/gboard.sqlite` 承载纯领域数据、原生 `UserDefaults` 承载 **App Settings** 轻量偏好、Swift 源码常量管理深度视觉与动效令牌，并取消外部 `config.toml` 与 `NSStatusItem` 菜单栏托盘，将所有应用级控制收口至单窗口 **App Settings**。
+
+## Considered Options
+
+- **`SwiftData`**：底层绑定 CoreData 黑盒表结构与主线程上下文，不利于显式编写 **Rule** 变更/归档级联事务、后台 `DispatchWallTime` 调度读写以及直接查看/备份本地历史数据。
+- **外部 `~/.config/gboard/config.toml` + 目录监听热重载**：`~/.config/` 属 Linux/CLI 习惯而非 macOS GUI 标准路径；在单窗口 **App Settings** 已收纳应用偏好且几乎无外部手改需求的条件下，会引入双数据源同步、TOML 解析依赖、防回环写回与报错展示等额外复杂度。
+- **将运行数据写入 `Gboard.app` Bundle 或把应用偏好塞入 `gboard.sqlite`**：运行时写入 `.app` 内部会破坏代码签名密封并导致重编译覆盖清空历史数据；把偏好塞入 SQLite 仍无法消除 AppKit 自动生成的 `~/Library/Preferences/<bundle-id>.plist`，反而增加启动前数据库初始化耦合，并让业务数据备份夹带本机窗口与快捷键偏好。
+- **常驻 `NSStatusItem` 菜单栏托盘**：违背极简系统菜单栏偏好，且与单窗口 **App Settings** 内的应用控制项重复。
+
+## Consequences
+
+- 运行期持久化文件严格收敛在 macOS 标准双路径（`~/Library/Application Support/Gboard/gboard.sqlite` 与 `~/Library/Preferences/<bundle-id>.plist`），领域数据备份纯净，删除 `.app` 后可按 Bundle ID 一键彻底清理且不污染 `~/.config/`。
+- 字体、圆角、弹簧动效倍率与 **Tag Picker** 候选色板等深度视觉令牌通过 Swift 源码常量演进并重编译生效，不提供外部文本热重载。
+- 无菜单栏图标时需实现单实例重开浮出兜底（通过 Spotlight / Raycast 启动 `Gboard.app` 唤醒并浮出已有 **Desktop Board**）；工程采用 `xcodegen`（`project.yml`）配合本机自签代码签名证书 `"Gboard"` 构建并安装至 `/Applications/Gboard.app`，保障 `SMAppService.mainApp` 开机自启与 `UNUserNotificationCenter` 通知权限在重编译后保持稳定。
