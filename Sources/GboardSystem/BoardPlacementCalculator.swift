@@ -1,0 +1,61 @@
+import Foundation
+import CoreGraphics
+
+public enum BoardDisplayAnchor: String, Codable, Sendable {
+    case resident = "常驻显示器"
+    case mouse = "当前光标屏"
+}
+
+public struct BoardScreen: Equatable, Sendable {
+    public let id: String
+    public let visibleFrame: CGRect
+    public let isMain: Bool
+
+    public init(id: String, visibleFrame: CGRect, isMain: Bool = false) {
+        self.id = id
+        self.visibleFrame = visibleFrame
+        self.isMain = isMain
+    }
+}
+
+public struct BoardPlacementMemory: Codable, Equatable, Sendable {
+    public let screenID: String
+    public let relativeOrigin: CGPoint
+    public let size: CGSize
+
+    public init(screenID: String, relativeOrigin: CGPoint, size: CGSize) {
+        self.screenID = screenID
+        self.relativeOrigin = relativeOrigin
+        self.size = size
+    }
+}
+
+public struct BoardPlacement: Equatable, Sendable {
+    public let frame: CGRect
+    public let screenID: String
+    public let isFallback: Bool
+}
+
+public enum BoardPlacementCalculator {
+    public static let defaultSize = CGSize(width: 760, height: 518)
+    public static let minimumSize = CGSize(width: 520, height: 440)
+
+    public static func place(memory: BoardPlacementMemory?, screens: [BoardScreen], anchor: BoardDisplayAnchor, mouseLocation: CGPoint) -> BoardPlacement? {
+        let available = screens.filter { $0.visibleFrame.width > 0 && $0.visibleFrame.height > 0 }
+        guard let main = available.first(where: \.isMain) ?? available.first else { return nil }
+        let resident = available.first { $0.id == memory?.screenID }
+        let mouse = available.first { $0.visibleFrame.contains(mouseLocation) }
+        let target = anchor == .mouse ? mouse ?? main : resident ?? main
+        let area = target.visibleFrame
+        let requested = memory?.size ?? defaultSize
+        let size = CGSize(width: min(area.width, max(minimumSize.width, requested.width)), height: min(area.height, max(minimumSize.height, requested.height)))
+        let offset = memory?.relativeOrigin ?? CGPoint(x: (area.width - size.width) / 2, y: (area.height - size.height) / 2)
+        let x = max(area.minX, min(area.maxX - size.width, area.minX + offset.x))
+        let y = max(area.minY, min(area.maxY - size.height, area.minY + offset.y))
+        return BoardPlacement(frame: CGRect(origin: CGPoint(x: x, y: y), size: size), screenID: target.id, isFallback: anchor == .resident && memory != nil && resident == nil)
+    }
+
+    public static func remember(frame: CGRect, screen: BoardScreen) -> BoardPlacementMemory {
+        BoardPlacementMemory(screenID: screen.id, relativeOrigin: CGPoint(x: frame.minX - screen.visibleFrame.minX, y: frame.minY - screen.visibleFrame.minY), size: frame.size)
+    }
+}

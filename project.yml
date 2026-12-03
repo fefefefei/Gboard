@@ -1,0 +1,72 @@
+name: Gboard
+options:
+  bundleIdPrefix: com.fefefefei
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    majorVersion: 7.0.0
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: Gboard
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  Gboard:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fefefefei.Gboard
+        PRODUCT_NAME: Gboard
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Gboard
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_NSHighResolutionCapable: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_APP_SANDBOX: NO
+    dependencies:
+      - package: GRDB
+    postBuildScripts:
+      - name: Package Offline WebUI
+        script: |
+          set -eu
+          resource_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/WebUI"
+          mkdir -p "$resource_dir"
+          cp "${SRCROOT}/.scratch/gboard-mvp/prototype/board-layouts-prototype.html" "$resource_dir/index.html"
+          cp "${SRCROOT}/.scratch/gboard-mvp/prototype/GboardBridge.js" "$resource_dir/GboardBridge.js"
+          ditto "${SRCROOT}/.scratch/gboard-mvp/prototype/vendor" "$resource_dir/vendor"
+        inputFiles:
+          - $(SRCROOT)/.scratch/gboard-mvp/prototype/board-layouts-prototype.html
+          - $(SRCROOT)/.scratch/gboard-mvp/prototype/GboardBridge.js
+          - $(SRCROOT)/.scratch/gboard-mvp/prototype/vendor/markdown-it-14.1.0.min.js
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/WebUI/index.html
+  GboardTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+        optional: true
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.fefefefei.GboardTests
+    dependencies:
+      - target: Gboard
+schemes:
+  Gboard:
+    build:
+      targets:
+        Gboard: all
+    test:
+      targets:
+        - GboardTests

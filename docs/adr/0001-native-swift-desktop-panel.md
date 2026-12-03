@@ -15,3 +15,4 @@ Gboard 需要在 macOS 桌面层实现实时关注、零开关直接操作、物
 
 - 必须处理 macOS 桌面层级窗口的平台特性（多 Space 粘滞、“点击壁纸显示桌面”时的可见性保持、Mission Control 与 Stage Manager 行为以及鼠标事件穿透/接收控制）。
 - 启用 `UNUserNotificationCenter` 定时通知与交互按钮要求产物以标准 `.app` Bundle 形态运行并具备有效的本地 Bundle Identifier 与自签名配置。
+- 后续修订说明：桌面层 `NSPanel` 常驻架构与本机 `.app` 形态保持不变；菜单栏零托盘收口见 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md)，视图渲染层已于 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 修订为由原生 `AppKit` 宿主嵌入 macOS 内置 `WKWebView` 承载，不再使用 `SwiftUI` 重写界面。

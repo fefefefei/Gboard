@@ -1,0 +1,46 @@
+import XCTest
+@testable import Gboard
+
+final class BoardPlacementCalculatorTests: XCTestCase {
+    func testResidentScreenFollowsUUIDWhenDesktopOriginChanges() {
+        let memory = BoardPlacementMemory(screenID: "external", relativeOrigin: CGPoint(x: 120, y: 80), size: CGSize(width: 760, height: 518))
+        let screens = [BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true), BoardScreen(id: "external", visibleFrame: CGRect(x: -1920, y: 100, width: 1920, height: 1080))]
+        let result = BoardPlacementCalculator.place(memory: memory, screens: screens, anchor: .resident, mouseLocation: .zero)
+        XCTAssertEqual(result?.frame, CGRect(x: -1800, y: 180, width: 760, height: 518))
+        XCTAssertEqual(result?.screenID, "external")
+        XCTAssertEqual(result?.isFallback, false)
+    }
+    func testDisconnectClampsFallbackWithoutDestroyingResidentFrameThenReconnectRestoresIt() {
+        let memory = BoardPlacementMemory(screenID: "external", relativeOrigin: CGPoint(x: 1100, y: 400), size: CGSize(width: 1000, height: 700))
+        let main = BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 25, width: 800, height: 600), isMain: true)
+        let fallback = BoardPlacementCalculator.place(memory: memory, screens: [main], anchor: .resident, mouseLocation: .zero)
+        XCTAssertEqual(fallback?.frame, CGRect(x: 0, y: 25, width: 800, height: 600))
+        XCTAssertEqual(fallback?.isFallback, true)
+        let external = BoardScreen(id: "external", visibleFrame: CGRect(x: 800, y: 0, width: 2560, height: 1440))
+        let restored = BoardPlacementCalculator.place(memory: memory, screens: [main, external], anchor: .resident, mouseLocation: .zero)
+        XCTAssertEqual(restored?.frame, CGRect(x: 1900, y: 400, width: 1000, height: 700))
+        XCTAssertEqual(memory.size, CGSize(width: 1000, height: 700))
+    }
+
+    func testMouseAnchorUsesCursorScreenWithoutChangingResidentMemory() {
+        let memory = BoardPlacementMemory(screenID: "main", relativeOrigin: CGPoint(x: 50, y: 70), size: CGSize(width: 760, height: 518))
+        let screens = [BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true), BoardScreen(id: "upper", visibleFrame: CGRect(x: 0, y: 900, width: 1920, height: 1080))]
+        let result = BoardPlacementCalculator.place(memory: memory, screens: screens, anchor: .mouse, mouseLocation: CGPoint(x: 200, y: 1200))
+        XCTAssertEqual(result?.screenID, "upper")
+        XCTAssertEqual(result?.frame, CGRect(x: 50, y: 970, width: 760, height: 518))
+        XCTAssertEqual(memory.screenID, "main")
+    }
+
+    func testRememberStoresScreenRelativeOriginAfterManualDragAndResize() {
+        let screen = BoardScreen(id: "left", visibleFrame: CGRect(x: -1920, y: 30, width: 1920, height: 1050))
+        let memory = BoardPlacementCalculator.remember(frame: CGRect(x: -1820, y: 130, width: 900, height: 600), screen: screen)
+        XCTAssertEqual(memory, BoardPlacementMemory(screenID: "left", relativeOrigin: CGPoint(x: 100, y: 100), size: CGSize(width: 900, height: 600)))
+    }
+
+    func testTinyScreenKeepsEntireBoardVisibleAndEmptyScreensProduceNoPlacement() {
+        let screen = BoardScreen(id: "tiny", visibleFrame: CGRect(x: 100, y: 80, width: 400, height: 300), isMain: true)
+        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, screen.visibleFrame)
+        XCTAssertNil(BoardPlacementCalculator.place(memory: nil, screens: [], anchor: .resident, mouseLocation: .zero))
+    }
+
+}

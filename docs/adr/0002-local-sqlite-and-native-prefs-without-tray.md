@@ -16,5 +16,7 @@ Gboard 面向 macOS 个人纯本地日常使用，需要显式 ACID 事务保障
 ## Consequences
 
 - 运行期持久化文件严格收敛在 macOS 标准双路径（`~/Library/Application Support/Gboard/gboard.sqlite` 与 `~/Library/Preferences/<bundle-id>.plist`），领域数据备份纯净，删除 `.app` 后可按 Bundle ID 一键彻底清理且不污染 `~/.config/`。
-- 字体、圆角、弹簧动效倍率与 **Tag Picker** 候选色板等深度视觉令牌通过 Swift 源码常量演进并重编译生效，不提供外部文本热重载。
+- `gboard.sqlite` 落盘最终边界：内置受保护默认 **Tag**（ID `"default"`），`rules.tag_id` 与 `events.tag_id` 为 `NOT NULL` 外键（删除自定义 **Tag** 时事务回迁至 `"default"`）；`rules` 在 **Plans（计划视角）** 显式展示与管理（支持 `schedule.time` 可选、默认全天、按需通过 `remindTime` 开启提醒），编辑 **Rule** 时事务同步更新未单独修改的 `open` 实例（`instance_edited = 0`），而在 **Overview** 编辑循环实例时仅更新该实例并标记 `instance_edited = 1`；在 **Plans** 归档 **Rule** 会停用规则并归档关联未完实例，在 **Overview** 归档当日循环实例仅归档该实例并跳过当日，彻底删除循环实例则将对应日期记入规则的 `skipped_days` 防止再生。
+- **Archive Box** 拆分为「已停用 / 已归档」与「历史已完成」（`completed_at IS NOT NULL`）两区：前者受自动清理周期（`archivePurgeDays`，默认 `0` 表示仅手动）约束，后者永久保留且豁免自动清理；恢复已逾期未完成事件时写入 `reopened_on`（当天日期）使其当日回到 **Overview** 今日待办并在跨日后重新判逾期。
+- 字体、圆角、弹簧动效参数及全部视觉令牌随 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 确定的内置 WebUI 资源统一演进，不提供外部文本热重载；用户在 **Tag Picker** 新增与删除的自定义调色板色值（`tagPaletteColors: [String]`）以及窗口位置/尺寸、快捷键、显示器选择、外观与归档清理周期持久化于原生 `UserDefaults`。
 - 无菜单栏图标时需实现单实例重开浮出兜底（通过 Spotlight / Raycast 启动 `Gboard.app` 唤醒并浮出已有 **Desktop Board**）；工程采用 `xcodegen`（`project.yml`）配合本机自签代码签名证书 `"Gboard"` 构建并安装至 `/Applications/Gboard.app`，保障 `SMAppService.mainApp` 开机自启与 `UNUserNotificationCenter` 通知权限在重编译后保持稳定。

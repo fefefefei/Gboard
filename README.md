@@ -1,24 +1,45 @@
 # Gboard
 
-面向 macOS 个人使用的本地事件驱动桌面看板。原生应用采用 SwiftUI + AppKit；当前交付为 HTML 交互原型，Swift 工程尚未初始化。
+面向 macOS 的个人事件桌面看板。AppKit `NSPanel` 承载离线 `WKWebView`，领域数据存入 SQLite WAL，应用偏好存入 `UserDefaults`。
 
-- [Wayfinder 地图与当前进度](https://github.com/fefefefei/Gboard/issues/13)
-- [GitHub Issues](https://github.com/fefefefei/Gboard/issues)
-- [领域术语](./GLOSSARY.md)
-- [编码与交互规范](./CODING_STANDARDS.md)
-- [架构决策](./docs/adr/)
-- [交接文档索引](./.scratch/gboard-mvp/handoff/README.md)
+## 构建与验证
 
-## 运行原型
+需要 macOS 15+、Xcode、xcodegen，以及可访问 GitHub 的 Swift Package Manager。依赖为 GRDB.swift 7.x。
 
-在仓库根目录运行：
+```sh
+xcodegen generate
+xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test
+python3 scripts/verify-source.py
+node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs
+```
+
+## 本地签名安装
+
+钥匙串中须有名为 `Gboard` 的有效代码签名身份及对应私钥。
+
+```sh
+bash scripts/build-install.sh
+```
+
+脚本在构建前备份已有应用，构建后使用 `Gboard` 签名，校验 Bundle ID 与签名，再安装至 `/Applications/Gboard.app`。安装阶段失败会恢复备份。可通过 `GBOARD_INSTALL_DIR` 指定其他安装目录，通过 `GBOARD_SIGNING_IDENTITY` 指定签名身份。
+
+运行数据位于 `~/Library/Application Support/Gboard/gboard.sqlite`，偏好由 `com.fefefefei.Gboard` 对应的 `UserDefaults` 管理。覆盖构建不会将运行数据写入应用包。
+
+## 浏览器预览
 
 ```sh
 python3 -m http.server 4173 --bind 127.0.0.1 -d .scratch/gboard-mvp/prototype
 ```
 
-打开 <http://127.0.0.1:4173/board-layouts-prototype.html>。这只启动本地交互原型，原生系统窗口、持久化与系统通知须在后续原生实现中验收。
+打开 <http://127.0.0.1:4173/board-layouts-prototype.html>。浏览器使用内存模拟数据与模拟时钟；应用包通过 `gboard://app/index.html` 离线加载同一套界面，使用 Swift 权威状态与真实时间。
 
-## 参与工作
+## 项目资料
 
-先读 [AGENTS.md](./AGENTS.md)。票据、认领、依赖和地图状态统一维护在 GitHub；`.scratch/gboard-mvp/issues/` 中的 Markdown 是 2026-12-03 迁移快照。具体操作见 [issue tracker](./docs/agents/issue-tracker.md)。
+- [规格 #14](https://github.com/fefefefei/Gboard/issues/14)
+- [GitHub Issues](https://github.com/fefefefei/Gboard/issues)
+- [领域术语](GLOSSARY.md)
+- [编码与交互规范](CODING_STANDARDS.md)
+- [架构决策](docs/adr/)
+- [验证记录与实机清单](docs/mvp-verification.md)
+
+先读 [AGENTS.md](AGENTS.md)。票据状态以 GitHub 为准；`.scratch/gboard-mvp/issues/` 仅保留迁移快照。
