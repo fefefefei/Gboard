@@ -47,7 +47,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     public func refreshPermission(requestIfNeeded: Bool = false, completion: @escaping @Sendable (String) -> Void) {
         center.getNotificationSettings { settings in
             if requestIfNeeded && settings.authorizationStatus == .notDetermined {
-                self.center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in
+                self.center.requestAuthorization(options: [.alert]) { _, error in
                     if let error { self.onError?(error) }
                     self.refreshPermission(completion: completion)
                 }
@@ -88,7 +88,6 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
                         let content = UNMutableNotificationContent()
                         content.title = reminder.title
                         content.body = reminder.note
-                        content.sound = .default
                         content.categoryIdentifier = self.categoryID
                         content.userInfo = ["eventID": reminder.eventID]
                         let request = UNNotificationRequest(identifier: reminder.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
@@ -108,7 +107,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        completionHandler([.banner, .list])
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
