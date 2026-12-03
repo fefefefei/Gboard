@@ -369,25 +369,6 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(recorder.latest, [])
     }
 
-    func testSnoozedReminderComingDueAcrossSleepIsCaughtUpAfterWake() throws {
-        let recorder = NotificationRecorder()
-        var now = try testDate("2026-12-03T23:50:00")
-        let engine = try makeEngine(clock: { now }, notifications: recorder)
-        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Late meal", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T23:55:00"])
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T23:55:00")])
-        now = try testDate("2026-12-03T23:58:00")
-        _ = try engine.execute(command: "snoozeEvent", payload: ["id": "one"])
-        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-04T00:13:00"])
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-04T00:13:00")])
-        now = try testDate("2026-12-04T09:00:00")
-        try engine.syncCalendar()
-        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-04T00:13:00"])
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-04T09:00:01")])
-        try engine.syncCalendar()
-        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-04T00:13:00"])
-        XCTAssertEqual(recorder.latest.count, 1)
-    }
-
     func testSilentEventsAndPastReminderDaysStayOutOfQueue() throws {
         let recorder = NotificationRecorder()
         let engine = try makeEngine(notifications: recorder)
@@ -396,29 +377,6 @@ final class BoardEngineTests: XCTestCase {
         let past = try makeEngine(clock: { Self.fixedDate("2026-12-04T09:00:00") }, notifications: recorder)
         _ = try past.execute(command: "saveEvent", payload: ["id": "stale", "title": "Stale", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T11:00:00"])
         XCTAssertEqual(recorder.latest, [])
-    }
-
-    func testSnoozeActionWritesClickTimePlusFifteenMinutesAndReschedules() throws {
-        let recorder = NotificationRecorder()
-        let engine = try makeEngine(clock: { Self.fixedDate("2026-12-03T12:00:00") }, notifications: recorder)
-        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Standup", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T11:00:00"])
-        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one.2026-12-03T11:00:00"])
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:00:01")])
-        let snoozed = try engine.execute(command: "snoozeEvent", payload: ["id": "one"])
-        let event = try XCTUnwrap((snoozed["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
-        XCTAssertEqual(event["remindAt"] as? String, "2026-12-03T12:15:00")
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:15:00")])
-        _ = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "remindTime": "08:00"], "reminderLevel": "alert"])
-        let instance = try engine.execute(command: "snoozeEvent", payload: ["id": "event-daily:2026-12-03"])
-        let scheduled = try XCTUnwrap((instance["events"] as? [[String: Any]])?.first { $0["id"] as? String == "event-daily:2026-12-03" })
-        XCTAssertEqual(scheduled["remindAt"] as? String, "2026-12-03T12:15:00")
-        XCTAssertEqual(scheduled["instanceEdited"] as? Bool, true)
-        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.event-daily:2026-12-03.2026-12-03T12:15:00", "gboard.event.one.2026-12-03T12:15:00"])
-        let rewritten = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read two", "schedule": ["kind": "daily", "remindTime": "09:00"], "reminderLevel": "alert"])
-        let isolated = try XCTUnwrap((rewritten["events"] as? [[String: Any]])?.first { $0["id"] as? String == "event-daily:2026-12-03" })
-        XCTAssertEqual(isolated["title"] as? String, "Read")
-        XCTAssertEqual(isolated["remindAt"] as? String, "2026-12-03T12:15:00")
-        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:15:00"), try testDate("2026-12-03T12:15:00")])
     }
 
     func testNewRuleDefaultsToSilentReminderWithoutNotification() throws {

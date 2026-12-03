@@ -32,8 +32,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         super.init()
         center.delegate = self
         let complete = UNNotificationAction(identifier: "complete", title: "完成", options: [])
-        let snooze = UNNotificationAction(identifier: "snooze15", title: "延后 15 分钟", options: [])
-        center.setNotificationCategories([UNNotificationCategory(identifier: categoryID, actions: [complete, snooze], intentIdentifiers: [], options: [])])
+        center.setNotificationCategories([UNNotificationCategory(identifier: categoryID, actions: [complete], intentIdentifiers: [], options: [])])
     }
 
     public func replacePending(_ reminders: [SystemReminder]) {
@@ -113,7 +112,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         if let eventID = response.notification.request.content.userInfo["eventID"] as? String {
             let action = response.actionIdentifier
-            if action == "complete" || action == "snooze15" {
+            if action == "complete" {
                 DispatchQueue.main.async { self.onAction?(eventID, action) }
             }
         }

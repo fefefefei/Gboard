@@ -35,7 +35,7 @@
 - [ ] Mission Control、全屏 Space、Stage Manager、点击壁纸显示桌面下的可见性。
 - [ ] 默认与录制快捷键呼出/退回，Spotlight 重开仅浮出已有实例。
 - [ ] 多屏拔插、主屏变化、常驻屏恢复、当前光标屏呼出与尺寸位置重置。
-- [ ] 通知授权、实际横幅、完成/延后动作回写、休眠跨日唤醒补检。
+- [ ] 通知授权、实际横幅、「完成」动作回写、休眠跨日唤醒补检。
 - [ ] 系统/深色/浅色、减弱动态效果、开机自启实际运行。
 - [ ] 在应用内逐项验证新建、编辑、长按完成、撤销完成、归档、恢复、永久删除及重启后的数据。
 - [ ] Tag 及调色板增删、默认 Tag 保护、引用回迁与重启保留。
@@ -76,8 +76,7 @@
 - `xcodegen generate --spec project.yml`：重新生成工程，纳入新增的 `GboardSystemServicesTests` 与 `BoardLaunchService.swift`。
 - `xcodebuild ... CODE_SIGNING_ALLOWED=NO test`：45 项 XCTest 全部通过（日志 `Executed 45 tests, with 0 failures`）。相对 #23 基线（30 项）新增 15 项：
   - 通知队列幂等（模拟 `NotificationClient` 与受控时钟）：多次改动、完成、恢复、归档后 `replacePending` 始终携带全量最新队列且不累积；通知请求 ID 为 `gboard.event.<eventID>.<remindAt>`，随提醒时刻变化生成新 ID（`testNotificationQueueRecomputesIdempotentlyAcrossEditsAndLifecycle`）。silent 事件与已跨日的过期 `remindAt` 不进队列（`testSilentEventsAndPastReminderDaysStayOutOfQueue`）。
-  - 唤醒补提醒（独立提交 `79a110a`，可单独回退）：当日已到期的 `alert` 事件在唤醒/同步后立即补发（同步时刻 +1 秒触发），重复同步同 ID 不重复；跨休眠已到期的延后提醒同样补发且不重复；次日轮转后不再补发（`testWakeCatchUpDeliversTodaysDueAlertOnceWithoutDuplicates`、`testSnoozedReminderComingDueAcrossSleepIsCaughtUpAfterWake`）。配套 `NativeNotificationClient` 不再按 `fireAt > Date()` 丢件，并跳过已投递的同 ID 通知防止重复弹横幅。
-  - 延后 15 分钟（沿用 #14 schema，不加列）：`snoozeEvent` 以点击时刻 +15 分钟覆写 `remindAt`、对循环实例置 `instanceEdited = true` 并重排通知；其后 Rule 更新不覆盖该实例（`testSnoozeActionWritesClickTimePlusFifteenMinutesAndReschedules`）。
+  - 唤醒补提醒（独立提交 `79a110a`，可单独回退）：当日已到期的 `alert` 事件在唤醒/同步后立即补发（同步时刻 +1 秒触发），重复同步同 ID 不重复；次日轮转后不再补发（`testWakeCatchUpDeliversTodaysDueAlertOnceWithoutDuplicates`）。配套 `NativeNotificationClient` 不再按 `fireAt > Date()` 丢件，并跳过已投递的同 ID 通知防止重复弹横幅。2026-12-04 审查修复后该行为已按新约束重写，见下文复验记录。
   - 新建 Rule 默认 `silent` 且不产生通知（`testNewRuleDefaultsToSilentReminderWithoutNotification`；前端初值本就为 `silent`，未改）。
   - `updatePref` 拒绝 `hotkey` 键，原生录制流程写入的 `hotkey` 字典不被引擎覆盖（`testUpdatePrefNeverOverwritesNativeHotkeyCaptureValue`）。
   - 全局快捷键呼出切换：桌面层级呼出浮出、浮出层级呼出退回桌面；重开路径恒为仅浮出（`testHotkeyToggleBringsToFrontFromDesktopAndReturnsToDesktopWhenFront`、`testReopenSummonAlwaysBringsToFrontRegardlessOfLevel`）。
@@ -88,4 +87,4 @@
 - `python3 scripts/verify-source.py`：含前端权限按钮分支改动在内的零注释、JavaScript 语法与离线资源检查通过。
 - `node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs`：2 项桥接测试通过。
 - 分支已合并 `codex/gboard-mvp`（其顶端未移动），合并后复跑上述四项命令全部通过，`git status` 干净。
-- 未由自动化覆盖、仍需已安装应用实机验收的项目：真实 `UNUserNotificationCenter` 的授权弹窗、横幅展示与「完成 / 延后 15 分钟」动作回写看板；已投递通知跳过去重与横幅被手动清除后的补发行为；补提醒 +1 秒触发的实际投递时延与休眠唤醒路径；`RegisterEventHotKey` 默认 `⌃⌥ Space` 呼出/退回与设置页录制（`BoardHotkeyController` 无单测）；录制态 `NSEvent` 本地监听与 Esc 取消；`SMAppService.mainApp` 真实注册与登录项状态；`NSApplication.didChangeScreenParameters` 热插拔到 `BoardPlacementCalculator` 的端到端接线（计算器为纯函数已测）；重置位置尺寸、Finder 打开数据目录、退出应用、外观与减弱动态效果实时同步（相关原生实现未改动，属 #24 验收第 3 条实机清单）。
+- 未由自动化覆盖、仍需已安装应用实机验收的项目：真实 `UNUserNotificationCenter` 的授权弹窗、横幅展示与「完成」动作回写看板；已投递通知跳过去重与横幅被手动清除后的补发行为；补提醒 +1 秒触发的实际投递时延与休眠唤醒路径；`RegisterEventHotKey` 默认 `⌃⌥ Space` 呼出/退回与设置页录制（`BoardHotkeyController` 无单测）；录制态 `NSEvent` 本地监听与 Esc 取消；`SMAppService.mainApp` 真实注册与登录项状态；`NSApplication.didChangeScreenParameters` 热插拔到 `BoardPlacementCalculator` 的端到端接线（计算器为纯函数已测）；重置位置尺寸、Finder 打开数据目录、退出应用、外观与减弱动态效果实时同步（相关原生实现未改动，属 #24 验收第 3 条实机清单）。

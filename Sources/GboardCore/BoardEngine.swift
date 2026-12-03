@@ -246,7 +246,6 @@ public final class BoardEngine {
                 if !colors.contains(color) { colors.append(color) }
             } else { colors.removeAll { $0 == color } }
             defaults.set(colors, forKey: "tagPaletteColors")
-        case "snoozeEvent": try snoozeEvent(id: identifier(payload), minutes: payload["minutes"] as? Int ?? 15)
         case "syncCalendar": try syncCalendar()
         default: throw failure("Unknown command: \(command)")
         }
@@ -308,20 +307,6 @@ public final class BoardEngine {
             }
             try db.execute(sql: "DELETE FROM rules WHERE status='archived' AND archived_at<=?", arguments: [expires])
         }
-    }
-
-    public func snoozeEvent(id: String, minutes: Int = 15) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        guard (1...1440).contains(minutes) else { throw failure("Invalid snooze duration") }
-        try database.write { db in
-            guard var event = try record(db, table: "events", id: id) else { throw failure("Event not found") }
-            guard event["status"] as? String == "open", event["reminderLevel"] as? String == "alert" else { throw failure("Only an open alert Event can be snoozed") }
-            event["remindAt"] = timestamp(clock().addingTimeInterval(Double(minutes) * 60))
-            if event["kind"] as? String == "scheduled" { event["instanceEdited"] = true }
-            try persist(db, table: "events", record: event)
-        }
-        try reconcileNotifications()
     }
 
     private func purgeEvent(_ db: Database, event: [String: Any]) throws {

@@ -33,7 +33,7 @@ macOS 个人用户在处理日常固定周期事项与临时待办时，往往�
 21. 作为 Gboard 个人用户，我希望在单次事件编辑态使用底栏日历锚点、物理铃铛锚点及粘液分裂上拉按钮配合自制 42 格月历与 24 小时双列时刻选择器设置截止日期（可选全天或精确时刻）与独立提醒时刻，以便像「19 号交作业不开提醒」或「17 号 08:00 考试在 07:30 提醒」都能精确表达。
 22. 作为 Gboard 个人用户，我希望在循环计划编辑态通过 `每日 / 每周` 分段切换与顺次粘液分裂设置重复周期（周模式至少选 1 天），循环计划默认全天呈现，仅在需要定时提醒时打开右侧物理铃铛设置统一每日 `remindTime`，以便减少必填负担。
 23. 作为 Gboard 个人用户，我希望编辑 **Rule** 时事务同步更新关联未单独改动（`instanceEdited = false`）的 `open` 实例，而在 **Overview** 单独编辑当日循环实例时只改动该实例并标记 `instanceEdited = true`，以便当日临时微调不会被后续规则修改意外覆盖。
-24. 作为 Gboard 个人用户，我希望开启 `alert` 级提醒的事项在本地到点触发系统 `UNUserNotificationCenter` 通知并附带「完成」与「延后 15 分钟」快捷动作，且电脑休眠唤醒后能按最新日期补检午夜轮转与到期状态，以便离线纯本地运行也能可靠触发与跨入口保持一致。
+24. 作为 Gboard 个人用户，我希望开启 `alert` 级提醒的事项在本地到点触发系统 `UNUserNotificationCenter` 通知并附带「完成」快捷动作，且电脑休眠唤醒后能按最新日期补检午夜轮转与到期状态，以便离线纯本地运行也能可靠触发与跨入口保持一致。
 25. 作为 Gboard 个人用户，我希望在 **App Settings** 中配置外观（跟随系统 / 深色 / 浅色）、全局快捷键原生录制、呼出显示位置、归档自动清理（手动 / 14 天 / 30 天）、开机自启、查看通知权限、打开应用数据目录、重置窗口尺寸位置及退出应用，以便全部应用级控制收口在一处。
 26. 作为 Gboard 开发者，我希望 WebUI 资源保留一套干净的 `GboardBridge` 适配层（在 `.app` 内走 `WKScriptMessageHandler`，在浏览器直接打开时回退到内存模拟存储与模拟时间），以便交付原生应用后仍可直接用浏览器继续打磨前端视觉与动效。
 
@@ -98,7 +98,7 @@ function isOverdue(ev, now) {
   - `updatePref`（外观、显示锚点、归档自动清理天数、开机自启）；
   - `startHotkeyCapture` / `cancelHotkeyCapture` / `resetBoardFrame` / `revealDataDirectory` / `openNotificationSettings` / `quitApp`。
 - **Swift → WebUI 事件**：`stateDidSync`（全量权威状态包，取代单页面内部 `store` 权威地位）、`appearanceDidChange`、`reduceMotionDidChange`、`hotkeyDidCapture`、`notificationPermissionDidChange`、`boardVisibilityDidChange`。
-- **通知调度幂等约束**：每条开启 `alert` 的待触发事件按唯一确定性通知请求 ID 登记至 `UNUserNotificationCenter`，每次事件保存/完成/归档/恢复/午夜轮转后重算未来通知队列并撤销失效通知；通知栏点击「完成」与「延后 15 分钟」经同一 `BoardEngine` 事务执行并同步向 WebUI 推送刷新。
+- **通知调度幂等约束**：每条开启 `alert` 的待触发事件按唯一确定性通知请求 ID 登记至 `UNUserNotificationCenter`，每次事件保存/完成/归档/恢复/午夜轮转后重算未来通知队列并撤销失效通知；通知栏点击「完成」经同一 `BoardEngine` 事务执行并同步向 WebUI 推送刷新。已发出的提醒以持久标记记录，普通同步（保存、编辑、午夜、时区变化）绝不重复补发；唤醒补发仅在调度器显式唤醒信号后补检当日已到期且尚未发出的提醒。
 
 ## Testing Decisions
 
@@ -110,7 +110,7 @@ function isOverdue(ev, now) {
   3. **`GboardBridge` 消息编解码契约测试**：验证 Swift 侧与 WebUI 之间命令/事件 JSON 载荷的字段完整性、可选字段边界及日期时间戳格式往返一致。
 - **验收双轨分工**：
   - **WebKit / 浏览器原型验收**（已在 Safari 实机确认与 Chromium 走查通过）：覆盖视觉层级、零注释源码、弹簧可打断性、`0.25×` 慢放、`prefers-reduced-motion`、编辑器 `518px` 默认无滚动条与粘液分裂交互。
-  - **macOS 原生实机验收**（后续集成测试清单）：覆盖桌面层 `NSPanel` 位置、Mission Control / 全屏 Space / Stage Manager / 「点壁纸显示桌面」表现、顶栏 `performDrag` 拖拽与边缘缩放、`.nonactivatingPanel` 首次点击穿透交互、`⌃⌥ Space` 与 Spotlight 重开浮出、原生快捷键录制、系统通知权限与「完成/延后」快捷动作、休眠跨日唤醒补检、开机自启、`UserDefaults` + `SQLite` 重启持久性与 `/Applications/Gboard.app` 构建/升级/回退验证。
+  - **macOS 原生实机验收**（后续集成测试清单）：覆盖桌面层 `NSPanel` 位置、Mission Control / 全屏 Space / Stage Manager / 「点壁纸显示桌面」表现、顶栏 `performDrag` 拖拽与边缘缩放、`.nonactivatingPanel` 首次点击穿透交互、`⌃⌥ Space` 与 Spotlight 重开浮出、原生快捷键录制、系统通知权限与「完成」快捷动作、休眠跨日唤醒补检、开机自启、`UserDefaults` + `SQLite` 重启持久性与 `/Applications/Gboard.app` 构建/升级/回退验证。
 
 ## Out of Scope
 

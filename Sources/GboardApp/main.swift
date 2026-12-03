@@ -45,9 +45,9 @@ final class GboardApp: NSObject, NSApplicationDelegate {
                     board?.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
                 }
             }
-            services.onNotificationAction = { [weak self] eventID, action in
+            services.onNotificationAction = { [weak self] eventID, _ in
                 self?.perform {
-                    _ = try engine.execute(command: action == "complete" ? "completeEvent" : "snoozeEvent", payload: ["id": eventID])
+                    _ = try engine.execute(command: "completeEvent", payload: ["id": eventID])
                     board.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
                 }
             }
