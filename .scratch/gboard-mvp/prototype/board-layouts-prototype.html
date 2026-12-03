@@ -1640,7 +1640,6 @@
       font-family: var(--mono); font-size: 11px; line-height: 1.45; color: var(--muted);
       max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
     }
-    .empty-hint { font-size: 12px; color: var(--muted-2); text-align: center; padding: 18px 8px; }
     html[data-native] body { min-height: 0; height: 100vh; background: transparent; overflow: hidden; }
     html[data-native] .stage { padding: 0; height: 100vh; min-height: 0; gap: 0; }
     html[data-native] .board-window { width: 100%; height: 100%; max-width: none; max-height: none; }
@@ -2401,16 +2400,17 @@
 
       function getBuckets(now = simNow()) {
         const today = formatYMD(now);
-        const byTime = (a, b) => eventTime(a).localeCompare(eventTime(b));
+        const byID = (a, b) => (a.id < b.id ? -1 : 1);
+        const byTime = (a, b) => eventTime(a).localeCompare(eventTime(b)) || byID(a, b);
         const open = store.events.filter(ev => ev.status === 'open');
         const overdue = open.filter(ev => isOverdue(ev, now)).sort(byTime);
         const onTime = open.filter(ev => !isOverdue(ev, now));
         const dated = onTime.filter(ev => (ev.reopenedOn || eventTime(ev).slice(0, 10)) === today).sort(byTime);
-        const anytime = onTime.filter(ev => !eventTime(ev)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const anytime = onTime.filter(ev => !eventTime(ev)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || byID(a, b));
         const future = onTime.filter(ev => ev.kind === 'adhoc' && eventTime(ev).slice(0, 10) > today && ev.reopenedOn !== today).sort(byTime);
         const completed = store.events
           .filter(ev => ev.status === 'completed' && ev.completedAt?.slice(0, 10) === today)
-          .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+          .sort((a, b) => b.completedAt.localeCompare(a.completedAt) || byID(b, a));
         return { overdue, pending: [...dated, ...anytime], completed, future };
       }
 
@@ -3217,7 +3217,7 @@
             </div>
             <div class="subview-card overview-detail">
               ${renderRecordContent(OVERVIEW_COLUMNS[ui.activeCol].label, 'overview-detail',
-                renderRecordList('overview-detail', detail, 'overview', showingPending ? '暂无待办' : '暂无完成事项'))}
+                renderRecordList('overview-detail', detail, 'overview'))}
             </div>
           </div>
         `;
@@ -3254,17 +3254,15 @@
         `;
       }
 
-      function renderRecordList(key, records, context, empty) {
-        return records.length
-          ? `<div class="ex-list" data-list="${key}">${records.map(record => renderExpandableCardHtml(record, context)).join('')}</div>`
-          : `<div class="empty-hint">${empty}</div>`;
+      function renderRecordList(key, records, context) {
+        return `<div class="ex-list" data-list="${key}">${records.map(record => renderExpandableCardHtml(record, context)).join('')}</div>`;
       }
 
-      function renderRecordSection(key, label, records, context, empty) {
+      function renderRecordSection(key, label, records, context) {
         return `
           <section class="record-section">
             <h3>${label}</h3>
-            ${renderRecordList(key, records, context, empty)}
+            ${renderRecordList(key, records, context)}
           </section>
         `;
       }
@@ -3275,8 +3273,8 @@
         container.innerHTML = `
           <div class="subview-card" data-module="plans">
             ${renderRecordContent('计划', 'plans',
-              renderRecordSection('rules', '循环计划', rules, 'plans', '暂无循环计划') +
-              renderRecordSection('future', '未来事项', future, 'plans', '暂无未来事项'))}
+              renderRecordSection('rules', '循环计划', rules, 'plans') +
+              renderRecordSection('future', '未来事项', future, 'plans'))}
           </div>
         `;
         registerFocusLists(container);
@@ -3289,7 +3287,6 @@
             <div class="subview-head"><span class="subview-title overdue-title">逾期事件</span></div>
             <div class="ex-list-scroll" data-scroll="overdue">
               <div class="ex-list" data-list="overdue">${overdue.map(ev => renderExpandableCardHtml(ev, 'overdue')).join('')}</div>
-              ${overdue.length ? '' : '<div class="empty-hint">暂无逾期事件</div>'}
             </div>
           </div>
         `;
@@ -4929,8 +4926,8 @@
         container.innerHTML = `
           <div class="subview-card" data-module="archive-box">
             ${renderRecordContent('归档', 'archive',
-              renderRecordSection('inactive', '已停用 / 已归档', inactive, 'archive', '暂无归档事项') +
-              renderRecordSection('history', '历史已完成', history, 'archive', '暂无完成记录'))}
+              renderRecordSection('inactive', '已停用 / 已归档', inactive, 'archive') +
+              renderRecordSection('history', '历史已完成', history, 'archive'))}
           </div>
         `;
         registerFocusLists(container);

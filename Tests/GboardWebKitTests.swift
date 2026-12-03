@@ -169,7 +169,11 @@ final class GboardWebKitTests: XCTestCase {
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "overdue-day", "title": "Overdue day", "dueAt": day(-1)])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "overdue-time", "title": "Overdue time", "dueAt": day(-1) + "T08:00:00"])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "today", "title": "Today", "dueAt": day(0)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-day-a", "title": "Tie Day A", "dueAt": day(0)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-day-b", "title": "Tie Day B", "dueAt": day(0)])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "anytime", "title": "Anytime"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-a", "title": "Tie A"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tie-b", "title": "Tie B"])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "future", "title": "Future", "dueAt": day(3)])
         _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "done", "title": "Done"])
         _ = try XCTUnwrap(engine).execute(command: "completeEvent", payload: ["id": "done"])
@@ -203,7 +207,7 @@ final class GboardWebKitTests: XCTestCase {
                 badge: document.querySelector('.overdue-badge-num')?.textContent ?? ''
             };
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
-        XCTAssertEqual(Set(overview?["pending"] as? [String] ?? []), Set(ids(expected["overviewPending"])))
+        XCTAssertEqual(overview?["pending"] as? [String] ?? [], ids(expected["overviewPending"]))
         XCTAssertEqual(overview?["completed"] as? [String], ids(expected["overviewCompleted"]))
         XCTAssertEqual(overview?["triggerHidden"] as? Bool, false)
         XCTAssertEqual(overview?["badge"] as? String, String((expected["overdue"] as? [[String: Any]])?.count ?? 0))
@@ -247,7 +251,7 @@ final class GboardWebKitTests: XCTestCase {
             await waitUntil(() => document.querySelector('[data-list="overdue"] [data-card-id]'));
             return [...document.querySelectorAll('[data-list="overdue"] [data-card-id]')].map(el => el.dataset.cardId);
             """, arguments: [:], in: nil, contentWorld: .page) as? [String]
-        XCTAssertEqual(Set(overdue ?? []), Set(ids(expected["overdue"])))
+        XCTAssertEqual(overdue ?? [], ids(expected["overdue"]))
         let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
         XCTAssertEqual(errors, [])
     }
