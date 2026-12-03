@@ -32,7 +32,7 @@ verify_bundle() {
     actual_identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$candidate/Contents/Info.plist")
     [[ "$actual_identifier" == com.fefefefei.Gboard ]]
     /usr/bin/codesign --verify --deep --strict --verbose=2 "$candidate"
-    /usr/bin/codesign --display --verbose=4 "$candidate" 2>&1 | /usr/bin/grep -Fqx "Authority=$signing_identity"
+    /usr/bin/codesign --display --verbose=4 "$candidate" 2>&1 | /usr/bin/grep -Fx "Authority=$signing_identity" >/dev/null
     [[ -s "$candidate/Contents/Resources/WebUI/index.html" ]]
     [[ -s "$candidate/Contents/Resources/WebUI/vendor/markdown-it-14.1.0.min.js" ]]
 }
