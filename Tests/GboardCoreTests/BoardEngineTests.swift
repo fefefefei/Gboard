@@ -328,6 +328,80 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(ids(try XCTUnwrap(cleared["buckets"] as? [String: Any])["overviewPending"]), ["old"])
     }
 
+    func testNotificationQueueRecomputesIdempotentlyAcrossEditsAndLifecycle() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(notifications: recorder)
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Standup", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T11:00:00"])
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one"])
+        XCTAssertEqual(recorder.latest.map(\.eventID), ["one"])
+        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T11:00:00")])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Standup", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T12:00:00"])
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one"])
+        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:00:00")])
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "one"])
+        XCTAssertEqual(recorder.latest, [])
+        _ = try engine.execute(command: "restoreRecord", payload: ["id": "one", "kind": "event"])
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one"])
+        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:00:00")])
+        _ = try engine.execute(command: "archiveRecord", payload: ["id": "one", "kind": "event"])
+        XCTAssertEqual(recorder.latest, [])
+        _ = try engine.execute(command: "restoreRecord", payload: ["id": "one", "kind": "event"])
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.one"])
+    }
+
+    func testSilentEventsAndPastReminderDaysStayOutOfQueue() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(notifications: recorder)
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "quiet", "title": "Quiet", "dueAt": "2026-12-03"])
+        XCTAssertEqual(recorder.latest, [])
+        let past = try makeEngine(clock: { Self.fixedDate("2026-12-04T09:00:00") }, notifications: recorder)
+        _ = try past.execute(command: "saveEvent", payload: ["id": "stale", "title": "Stale", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T11:00:00"])
+        XCTAssertEqual(recorder.latest, [])
+    }
+
+    func testSnoozeActionWritesClickTimePlusFifteenMinutesAndReschedules() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(clock: { Self.fixedDate("2026-12-03T12:00:00") }, notifications: recorder)
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Standup", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T11:00:00"])
+        XCTAssertEqual(recorder.latest, [])
+        let snoozed = try engine.execute(command: "snoozeEvent", payload: ["id": "one"])
+        let event = try XCTUnwrap((snoozed["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
+        XCTAssertEqual(event["remindAt"] as? String, "2026-12-03T12:15:00")
+        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:15:00")])
+        _ = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "remindTime": "08:00"], "reminderLevel": "alert"])
+        let instance = try engine.execute(command: "snoozeEvent", payload: ["id": "event-daily:2026-12-03"])
+        let scheduled = try XCTUnwrap((instance["events"] as? [[String: Any]])?.first { $0["id"] as? String == "event-daily:2026-12-03" })
+        XCTAssertEqual(scheduled["remindAt"] as? String, "2026-12-03T12:15:00")
+        XCTAssertEqual(scheduled["instanceEdited"] as? Bool, true)
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.event-daily:2026-12-03", "gboard.event.one"])
+        let rewritten = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read two", "schedule": ["kind": "daily", "remindTime": "09:00"], "reminderLevel": "alert"])
+        let isolated = try XCTUnwrap((rewritten["events"] as? [[String: Any]])?.first { $0["id"] as? String == "event-daily:2026-12-03" })
+        XCTAssertEqual(isolated["title"] as? String, "Read")
+        XCTAssertEqual(isolated["remindAt"] as? String, "2026-12-03T12:15:00")
+        XCTAssertEqual(recorder.latest.map(\.fireAt), [try testDate("2026-12-03T12:15:00"), try testDate("2026-12-03T12:15:00")])
+    }
+
+    func testNewRuleDefaultsToSilentReminderWithoutNotification() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(notifications: recorder)
+        let state = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read", "schedule": ["kind": "daily"]])
+        XCTAssertEqual((state["rules"] as? [[String: Any]])?.first?["reminderLevel"] as? String, "silent")
+        XCTAssertEqual((state["events"] as? [[String: Any]])?.first?["reminderLevel"] as? String, "silent")
+        XCTAssertEqual(recorder.latest, [])
+    }
+
+    func testUpdatePrefNeverOverwritesNativeHotkeyCaptureValue() throws {
+        let suite = "GboardCoreTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["keyCode": 49, "modifiers": 6144, "label": "⌃⌥ Space"], forKey: "hotkey")
+        let engine = try makeEngine(defaults: defaults)
+        XCTAssertThrowsError(try engine.execute(command: "updatePref", payload: ["key": "hotkey", "value": "⌘X"]))
+        XCTAssertEqual(defaults.dictionary(forKey: "hotkey")?["label"] as? String, "⌃⌥ Space")
+        let prefs = try XCTUnwrap(try engine.snapshot()["prefs"] as? [String: Any])
+        XCTAssertEqual(prefs["hotkey"] as? String, "⌃⌥ Space")
+    }
+
     private func ids(_ value: Any?) -> [String] {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
@@ -336,18 +410,21 @@ final class BoardEngineTests: XCTestCase {
         try XCTUnwrap(ISO8601DateFormatter().date(from: value + "Z"))
     }
 
-    private func makeEngine(clock: @escaping () -> Date) throws -> BoardEngine {
+    private static func fixedDate(_ value: String) -> Date {
+        ISO8601DateFormatter().date(from: value + "Z")!
+    }
+
+    private func makeEngine(clock: @escaping () -> Date = { BoardEngineTests.fixedDate("2026-12-03T10:00:00") }, defaults: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!, notifications: NotificationClient? = nil) throws -> BoardEngine {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return try BoardEngine(databaseURL: url, clock: clock, defaults: UserDefaults(suiteName: UUID().uuidString)!, calendar: calendar)
+        return try BoardEngine(databaseURL: url, clock: clock, defaults: defaults, calendar: calendar, notificationClient: notifications)
     }
 
-    private func makeEngine() throws -> BoardEngine {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return try BoardEngine(databaseURL: url, clock: { ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")! }, defaults: UserDefaults(suiteName: UUID().uuidString)!, calendar: calendar)
-    }
+}
 
+private final class NotificationRecorder: NotificationClient {
+    private(set) var batches: [[EventNotification]] = []
+    var latest: [EventNotification] { batches.last ?? [] }
+    func replacePending(_ notifications: [EventNotification]) { batches.append(notifications) }
 }

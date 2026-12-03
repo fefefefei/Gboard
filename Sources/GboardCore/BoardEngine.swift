@@ -464,8 +464,6 @@ public final class BoardEngine {
             guard let days = value as? Int, [0, 14, 30].contains(days) else { throw failure("Invalid archive purge interval") }
         case "launchAtLogin":
             guard value is Bool else { throw failure("Invalid launch at login value") }
-        case "hotkey":
-            guard let label = value as? String, !label.isEmpty else { throw failure("Invalid hotkey") }
         default: throw failure("Unknown preference")
         }
         defaults.set(value, forKey: key)
