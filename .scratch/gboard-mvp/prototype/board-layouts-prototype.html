@@ -5035,7 +5035,9 @@
           folder.setAttribute('aria-expanded', String(!path.hidden));
         });
         container.querySelector('#openNotificationSettings').addEventListener('click', () => {
-          if (isNative) nativeCommand('openNotificationSettings').catch(reportNativeError);
+          if (!isNative) return;
+          if (notificationPermission === 'notDetermined') nativeCommand('requestNotificationPermission').catch(reportNativeError);
+          else nativeCommand('openNotificationSettings').catch(reportNativeError);
         });
         container.querySelector('#exitPreview').addEventListener('click', () => {
           if (isNative) { nativeCommand('quitApp').catch(reportNativeError); return; }

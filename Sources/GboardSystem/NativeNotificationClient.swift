@@ -17,7 +17,7 @@ public struct SystemReminder: Equatable, Sendable {
     }
 }
 
-public final class NativeNotificationClient: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+public final class NativeNotificationClient: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable, BoardNotificationServicing {
     public var onAction: (@Sendable (String, String) -> Void)?
     public var onError: (@Sendable (Error) -> Void)?
     private let center: UNUserNotificationCenter
@@ -47,7 +47,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     public func refreshPermission(requestIfNeeded: Bool = false, completion: @escaping @Sendable (String) -> Void) {
         center.getNotificationSettings { settings in
             if requestIfNeeded && settings.authorizationStatus == .notDetermined {
-                self.center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in
+                self.center.requestAuthorization(options: [.alert]) { _, error in
                     if let error { self.onError?(error) }
                     self.refreshPermission(completion: completion)
                 }
@@ -70,7 +70,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
         guard !synchronizing else { return }
         synchronizing = true
         let currentRevision = revision
-        let reminders = Array(desired.filter { $0.fireAt > Date() }.prefix(64))
+        let reminders = Array(desired.prefix(64))
         let validIDs = Set(desired.map(\.id))
         center.getPendingNotificationRequests { requests in
             let pendingIDs = requests.map(\.identifier)
@@ -83,12 +83,11 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
                     self.center.removePendingNotificationRequests(withIdentifiers: stalePending)
                     self.center.removeDeliveredNotifications(withIdentifiers: staleDelivered)
                     let group = DispatchGroup()
-                    for reminder in reminders {
+                    for reminder in reminders where !deliveredIDs.contains(reminder.id) {
                         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: reminder.fireAt)
                         let content = UNMutableNotificationContent()
                         content.title = reminder.title
                         content.body = reminder.note
-                        content.sound = .default
                         content.categoryIdentifier = self.categoryID
                         content.userInfo = ["eventID": reminder.eventID]
                         let request = UNNotificationRequest(identifier: reminder.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
@@ -108,7 +107,7 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        completionHandler([.banner, .list])
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
@@ -119,5 +118,11 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
             }
         }
         completionHandler()
+    }
+}
+
+extension NativeNotificationClient {
+    public func replacePending(_ values: [EventNotification]) {
+        replacePending(values.map { SystemReminder(id: $0.id, eventID: $0.eventID, title: $0.title, note: $0.note, fireAt: $0.fireAt) })
     }
 }
