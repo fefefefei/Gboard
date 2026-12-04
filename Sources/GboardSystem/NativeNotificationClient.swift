@@ -134,13 +134,15 @@ public final class NativeNotificationClient: NSObject, UNUserNotificationCenterD
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        if let eventID = response.notification.request.content.userInfo["eventID"] as? String {
-            let action = response.actionIdentifier
-            if action == "complete" {
-                DispatchQueue.main.async { self.onAction?(eventID, action) }
-            }
+        if let eventID = Self.route(userInfo: response.notification.request.content.userInfo, actionIdentifier: response.actionIdentifier) {
+            DispatchQueue.main.async { self.onAction?(eventID, "complete") }
         }
         completionHandler()
+    }
+
+    static func route(userInfo: [AnyHashable: Any], actionIdentifier: String) -> String? {
+        guard actionIdentifier == "complete", let eventID = userInfo["eventID"] as? String else { return nil }
+        return eventID
     }
 }
 

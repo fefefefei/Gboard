@@ -149,3 +149,13 @@
 - 证据文件（`build/walkthrough2/evidence/`，实例清理后不入库，数据已录本节）：B0 基线/B1 浮出/B5 popover 展开/B6 面板上屏/B7 选色后/B8 收起后窗口列表与截图、AX 转储。
 
 未覆盖：面板内彩虹矩阵连续选色与「Other…」系统对话框路径未走（本轮用色板网格单击验证提交链路）；浏览器（非原生）模式的取色行为未复测（该模式不走 WebKit 原生面板）。
+## 2026-12-04 #24 通知完成动作测试补齐
+
+针对 #24 验收第 2 条后半「通知『完成』动作写库结果正确」此前无测试触达的缺口（2026-12-03 评论已点名），在分支 `codex/gboard-notification-action-test` 补齐。
+
+- 新增 `testNotificationCompleteActionWritesCompletionAndSurvivesReopen`（`GboardSystemServicesTests.swift:118`）：临时 SQLite、独立 `UserDefaults` suite、受控时钟（`2026-12-03T10:00:00` GMT）与真实 `BoardEngine`、`GboardSystemServices`（注入 `NotificationDouble`）。测试内复刻生产接线——按 `GboardSystemServices.start`（`GboardSystemServices.swift:59-61`）的方式桥接 `notifications.onAction` → `services.onNotificationAction`，再按 `main.swift:54-59` 接到 `engine.execute("completeEvent")`；不调用 `start()` 本身，因其注册全局快捷键（默认 `⌃⌥ Space`）会与运行中的已安装实例冲突并产生系统级副作用。`NotificationDouble` 新增 `fireAction` 触发方法与 `replacePending` 批次记录（`:229`、`:237`）。
+- 该测试固定：保存 alert Event 后提醒队列含 `gboard.event.one.2026-12-03T11:00:00`；触发「完成」动作后队列立即清空（完成连带撤销通知），库内 `status = completed`、`completedAt = 2026-12-03T10:00:00`；重开新 `BoardEngine`（同库文件、新队列记录器）后 `status` 与 `completedAt` 保留，初始同步队列为空；对已完成事件再次派发 `completeEvent` 抛错，重复「完成」动作不重写库。
+- TDD 顺序：主测试先写并首跑通过（生产写库路径已存在，属补缺口的回归测试）；随后变异验证——临时令 `completeEvent` 不写 `completedAt`，该测试失败（2 处断言），确认测试对写库回归敏感后回滚变异。
+- 动作识别抽取（行为不变的小重构）：`NativeNotificationClient.didReceive` 中 `userInfo["eventID"]` 与 `"complete"` 的判断抽成纯函数 `route(userInfo:actionIdentifier:)`（`NativeNotificationClient.swift:143`）。`UNNotificationResponse` 无法在单测构造，delegate 入口不可直接测试，抽取使识别规则可测。3 项 `NativeNotificationActionRouteTests`（`GboardSystemServicesTests.swift:335`）先写后抽：complete 动作带字符串 `eventID` 时路由；系统默认动作与清除动作标识不路由（点横幅主体仍不触发完成）；缺 `eventID` 或非字符串不路由。抽取前编译失败（红），抽取后通过（绿），`didReceive` 派发的 action 字符串与重构前一致恒为 `"complete"`。
+- 命令复验（本工作树实跑）：`xcodegen generate --spec project.yml` 重新生成工程；`xcodebuild ... -clonedSourcePackagesDirPath ... CODE_SIGNING_ALLOWED=NO test` 通过，日志 `Executed 59 tests, with 0 failures (0 unexpected)`（55 项基线 + 主测试 1 项 + route 测试 3 项）；`python3 scripts/verify-source.py` 通过；`node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs` 2 项通过。
+- 仍未由自动化覆盖、维持 #24 实机清单：真实 `UNUserNotificationCenter` 的 `didReceive` delegate 入口与主队列异步派发时序（测试以 `route` 纯函数加双子触发替代，未覆盖 `DispatchQueue.main.async` 跳板）；真实横幅上点按「完成」按钮的端到端回写。
