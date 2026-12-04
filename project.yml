@@ -21,6 +21,8 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+        excludes:
+          - GboardApp/Prototype
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fefefefei.Gboard
