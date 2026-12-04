@@ -9,3 +9,5 @@ DerivedData/
 *.p12
 *.pfx
 *.mobileprovision
+.video_agent/
+out/

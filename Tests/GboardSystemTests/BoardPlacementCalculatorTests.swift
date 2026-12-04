@@ -61,4 +61,15 @@ final class BoardPlacementCalculatorTests: XCTestCase {
         XCTAssertNil(BoardPlacementCalculator.place(memory: nil, screens: [], anchor: .resident, mouseLocation: .zero))
     }
 
+    func testRevealKeepsBoardUnlessStrandedOrCursorIsOnAnotherScreen() {
+        let main = BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true)
+        let upper = BoardScreen(id: "upper", visibleFrame: CGRect(x: 0, y: 900, width: 1920, height: 1080))
+        let onMain = CGRect(x: 300, y: 200, width: 760, height: 518)
+        XCTAssertNil(BoardPlacementCalculator.revealAnchor(frame: onMain, screens: [main, upper], anchor: .resident, mouseLocation: CGPoint(x: 900, y: 1400)))
+        XCTAssertNil(BoardPlacementCalculator.revealAnchor(frame: onMain, screens: [main, upper], anchor: .mouse, mouseLocation: CGPoint(x: 400, y: 300)))
+        XCTAssertEqual(BoardPlacementCalculator.revealAnchor(frame: onMain, screens: [main, upper], anchor: .mouse, mouseLocation: CGPoint(x: 900, y: 1400)), .mouse)
+        XCTAssertNil(BoardPlacementCalculator.revealAnchor(frame: CGRect(x: 300, y: 650, width: 760, height: 518), screens: [main, upper], anchor: .resident, mouseLocation: .zero))
+        XCTAssertEqual(BoardPlacementCalculator.revealAnchor(frame: CGRect(x: 5000, y: 5000, width: 760, height: 518), screens: [main, upper], anchor: .resident, mouseLocation: .zero), .resident)
+    }
+
 }

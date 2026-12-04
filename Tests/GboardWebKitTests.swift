@@ -5,6 +5,26 @@ import XCTest
 
 @MainActor
 final class GboardWebKitTests: XCTestCase {
+    func testNativeBoardUsesTransparencyWithoutBackdropFiltering() async throws {
+        let board = DesktopBoard()
+        defer { board.bridge.bootstrapProvider = nil; board.close() }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return [:] }
+        board.load()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let result = try await board.webView.evaluateJavaScript("""
+            (() => {
+                const board = getComputedStyle(document.querySelector('.board-window'));
+                return { filter: board.backdropFilter, prefixedFilter: board.webkitBackdropFilter,
+                    background: board.backgroundColor, body: getComputedStyle(document.body).backgroundColor };
+            })()
+            """) as? [String: String]
+        XCTAssertEqual(result?["filter"], "none")
+        XCTAssertEqual(result?["prefixedFilter"], "none")
+        XCTAssertEqual(result?["background"], "rgba(23, 23, 25, 0.86)")
+        XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
+    }
+
     func testPackagedWebUIBootstrapsEmptyStateAndKeepsFrameAcrossViews() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
@@ -505,6 +525,39 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(result["verticalOverflowers"] as? [String] ?? ["unavailable"], [])
         let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
         XCTAssertEqual(errors ?? ["unavailable"], [])
+    }
+
+    func testPageStaysVisibleWhileTheBoardWindowIsOccluded() async throws {
+        let board = DesktopBoard()
+        let cover = NSWindow(contentRect: board.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        defer {
+            board.bridge.bootstrapProvider = nil
+            cover.close()
+            board.close()
+        }
+        cover.isReleasedWhenClosed = false
+        cover.backgroundColor = .black
+        cover.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+        cover.orderFrontRegardless()
+        board.load()
+        for _ in 0..<40 where board.occlusionState.contains(.visible) { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<200 where board.webView.url?.scheme != "gboard" || board.webView.isLoading { try await Task.sleep(nanoseconds: 50_000_000) }
+        let samples = try await board.webView.callAsyncJavaScript("""
+            const samples = [];
+            const until = Date.now() + 3000;
+            while (Date.now() < until) { samples.push(document.visibilityState); await new Promise(r => setTimeout(r, 50)); }
+            return samples;
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String]
+        XCTAssertFalse(samples?.isEmpty ?? true)
+        XCTAssertEqual(Set(samples ?? []), ["visible"], "the board must keep rendering as visible while another window covers it")
+    }
+
+    func testPackagedWebUIContainsEveryScriptReferencedByIndex() throws {
+        let root = try XCTUnwrap(Bundle.main.resourceURL).appendingPathComponent("WebUI", isDirectory: true)
+        let html = try String(contentsOf: root.appendingPathComponent("index.html"), encoding: .utf8)
+        let scripts = try XCTUnwrap(html.matches(of: /<script[^>]*src="([^"]+)"/).map { String($0.1) })
+        XCTAssertFalse(scripts.isEmpty)
+        for script in scripts { XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(script).path), "Packaged WebUI is missing \(script)") }
     }
 
     private func ids(_ value: Any?) -> [String] {

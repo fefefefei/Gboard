@@ -23,11 +23,11 @@
 
 ## Wayfinding 操作
 
-- **Map**：单个 `wayfinder:map` issue。当前地图为 [Gboard MVP #13](https://github.com/fefefefei/Gboard/issues/13)，包含 Notes / Decisions-so-far / Fog。
+- **Map**：单个 `wayfinder:map` issue，包含 Notes / Decisions-so-far / Fog。编号不写死在文档里，按标签与开放状态动态查询：`gh issue list --state open --label wayfinder:map --limit 5 --json number,title`。
 - **子票**：作为地图的原生 GitHub sub-issue。类型使用 `wayfinder:research`、`wayfinder:prototype`、`wayfinder:grilling` 或 `wayfinder:task` 标签；创建时用 `--parent <map>`，已有票用 `gh issue edit <child> --parent <map>`。
 - **状态**：GitHub `open` 表示未解决；关闭且原因为 `completed` 表示已解决；负责人表示认领。不另维护 `Status: claimed/resolved` 正文镜像。
 - **阻塞**：使用原生 issue dependencies。创建时用 `--blocked-by <n>,<n>`；已有票用 `gh issue edit <child> --add-blocked-by <blocker>`。所有阻塞票关闭后才能执行。
-- **Frontier**：按地图中原生子票顺序，选择开放、无负责人且无开放阻塞票的第一张。可执行 `gh api --paginate repos/fefefefei/Gboard/issues/13/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`。
+- **Frontier**：按地图中原生子票顺序，选择开放、无负责人且无开放阻塞票的第一张。可执行 `gh api --paginate repos/fefefefei/Gboard/issues/<map>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`，其中 `<map>` 取自上一条的查询结果。
 - **Claim**：执行票据工作的第一次写入为 `gh issue edit <n> --add-assignee @me`。
 - **Resolve**：记录 Answer、关闭子票，在地图 Decisions-so-far 中追加摘要与链接，并同步地图的状态摘要及 Fog。
 - **依赖核对**：`gh api repos/fefefefei/Gboard/issues/<n> --jq .issue_dependencies_summary.blocked_by` 返回开放阻塞票数量。
@@ -35,6 +35,4 @@
 
 ## 本地资料边界
 
-2026-12-03 已将原本地票 01–12 迁移为 GitHub #1–#12，地图为 #13。`.scratch/gboard-mvp/issues/*.md` 是迁移快照，不再接收状态、认领或评论更新；`.scratch/gboard-mvp/map.md` 只保留 GitHub 入口。
-
-原型、研究报告、handoff、GLOSSARY 和 ADR 继续作为版本化仓库文件维护。最终规格仍可落盘到 `.scratch/gboard-mvp/spec.md`，由相应 GitHub issue 追踪与引用。新增实现任务和后续地图均发布到 GitHub Issues。
+规格、票据、地图与 handoff 只存在于 GitHub Issues，不作为仓库文件落盘。`WebUI/`、`docs/research/`、GLOSSARY 和 ADR 作为版本化仓库文件维护，由相应 GitHub issue 追踪与引用；Issue 引用它们时使用 `blob/main/<path>` 链接。新增实现任务和后续地图均发布到 GitHub Issues。

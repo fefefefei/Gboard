@@ -30,8 +30,8 @@ targets:
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_NSHighResolutionCapable: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.1"
+        CURRENT_PROJECT_VERSION: "2"
         ENABLE_APP_SANDBOX: NO
     dependencies:
       - package: GRDB
@@ -41,13 +41,13 @@ targets:
           set -eu
           resource_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/WebUI"
           mkdir -p "$resource_dir"
-          cp "${SRCROOT}/.scratch/gboard-mvp/prototype/board-layouts-prototype.html" "$resource_dir/index.html"
-          cp "${SRCROOT}/.scratch/gboard-mvp/prototype/GboardBridge.js" "$resource_dir/GboardBridge.js"
-          ditto "${SRCROOT}/.scratch/gboard-mvp/prototype/vendor" "$resource_dir/vendor"
+          cp "${SRCROOT}/WebUI/index.html" "$resource_dir/index.html"
+          cp "${SRCROOT}/WebUI/GboardBridge.js" "$resource_dir/GboardBridge.js"
+          ditto "${SRCROOT}/WebUI/vendor" "$resource_dir/vendor"
         inputFiles:
-          - $(SRCROOT)/.scratch/gboard-mvp/prototype/board-layouts-prototype.html
-          - $(SRCROOT)/.scratch/gboard-mvp/prototype/GboardBridge.js
-          - $(SRCROOT)/.scratch/gboard-mvp/prototype/vendor/markdown-it-14.1.0.min.js
+          - $(SRCROOT)/WebUI/index.html
+          - $(SRCROOT)/WebUI/GboardBridge.js
+          - $(SRCROOT)/WebUI/vendor/markdown-it-14.1.0.min.js
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/WebUI/index.html
   GboardTests:

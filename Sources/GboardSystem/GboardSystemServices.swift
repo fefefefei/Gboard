@@ -13,6 +13,10 @@ public protocol BoardLaunchServicing: AnyObject {
     func setEnabled(_ enabled: Bool) throws
 }
 
+public protocol BoardUserFrameAdjusting: AnyObject {
+    var isUserAdjustingFrame: Bool { get }
+}
+
 @MainActor
 public final class GboardSystemServices: NSObject {
     public var onSummon: (() -> Void)?
@@ -43,6 +47,9 @@ public final class GboardSystemServices: NSObject {
         self.notifications = notifications
         self.launch = launch
         super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didMoveNotification, object: panel)
+        center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didResizeNotification, object: panel)
     }
 
     public func start() throws {
@@ -66,8 +73,6 @@ public final class GboardSystemServices: NSObject {
         calendarScheduler.onWake = { [weak self] in self?.onWake?() }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didMoveNotification, object: panel)
-        center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didResizeNotification, object: panel)
         center.addObserver(self, selector: #selector(applicationBecameActive), name: NSApplication.didBecomeActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
@@ -80,13 +85,12 @@ public final class GboardSystemServices: NSObject {
     }
 
     public func summon() {
-        applyPlacement(anchor: preferences.displayAnchor)
+        reveal()
         onSummon?()
     }
 
     public func toggleSummon() {
-        applyPlacement(anchor: preferences.displayAnchor)
-        if panel.level == .floating { onReturnToDesktop?() } else { onSummon?() }
+        if panel.level == .floating { onReturnToDesktop?() } else { reveal(); onSummon?() }
     }
 
     public func snapshot() -> [String: Any] {
@@ -144,7 +148,9 @@ public final class GboardSystemServices: NSObject {
         hotkey.stop()
         calendarScheduler.stop()
         appearanceObservation = nil
-        NotificationCenter.default.removeObserver(self)
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.removeObserver(self, name: NSApplication.didBecomeActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         started = false
     }
@@ -182,6 +188,12 @@ public final class GboardSystemServices: NSObject {
 
     @objc private func screensChanged() { applyPlacement(anchor: .resident) }
 
+    private func reveal() {
+        if let anchor = BoardPlacementCalculator.revealAnchor(frame: panel.frame, screens: screens, anchor: preferences.displayAnchor, mouseLocation: NSEvent.mouseLocation) {
+            applyPlacement(anchor: anchor)
+        }
+    }
+
     private func applyPlacement(anchor: BoardDisplayAnchor) {
         guard let placement = BoardPlacementCalculator.place(memory: preferences.placement, screens: screens, anchor: anchor, mouseLocation: NSEvent.mouseLocation) else { return }
         applyingFrame = true
@@ -195,7 +207,7 @@ public final class GboardSystemServices: NSObject {
     @objc private func windowFrameChanged() {
         guard !applyingFrame else { return }
         let eventType = NSApp.currentEvent?.type
-        guard panel.inLiveResize || eventType == .leftMouseDragged || eventType == .leftMouseUp else { return }
+        guard (panel as? BoardUserFrameAdjusting)?.isUserAdjustingFrame == true || eventType == .leftMouseDragged || eventType == .leftMouseUp else { return }
         fallbackFrame = false
         temporaryMouseFrame = false
         rememberFrame()
@@ -203,12 +215,7 @@ public final class GboardSystemServices: NSObject {
 
     private func rememberFrame() {
         guard !fallbackFrame && !temporaryMouseFrame else { return }
-        let target = screens.max { first, second in
-            let a = panel.frame.intersection(first.visibleFrame)
-            let b = panel.frame.intersection(second.visibleFrame)
-            return a.width * a.height < b.width * b.height
-        }
-        guard let target else { return }
+        guard let target = BoardPlacementCalculator.dominantScreen(for: panel.frame, in: screens) else { return }
         preferences.placement = BoardPlacementCalculator.remember(frame: panel.frame, screen: target)
     }
 

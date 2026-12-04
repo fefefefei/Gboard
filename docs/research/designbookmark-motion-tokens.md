@@ -1,5 +1,7 @@
 # Design Bookmark 弹簧动效参数与 SwiftUI 映射调研
 
+> **资料状态**：2026-12-03 的历史调研，仅作为 v0.2 [#27](https://github.com/fefefefei/Gboard/issues/27) 评估 SwiftUI 弹簧换算公式时的参考资料。现行动效与视觉物理参数以产品源码 `WebUI/index.html` 内的 `TOKENS` 为唯一真源；本文不是参数真源，也不与产品代码保持同步。
+
 ## 结论摘要
 
 1. **物理模型完全对齐 SwiftUI**：Design Bookmark (`motion.js`) 采用单位质量（$m = 1.0$）二阶阻尼谐振子模型 $a = -k(x - t) - c\dot{x}$，与 `SwiftUI` 的 `Spring(mass: 1.0, stiffness: k, damping: c)` 及 `Animation.interpolatingSpring(mass: 1.0, stiffness: k, damping: c)` 在物理方程上完全等价。

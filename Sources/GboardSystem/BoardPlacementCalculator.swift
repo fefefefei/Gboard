@@ -55,7 +55,24 @@ public enum BoardPlacementCalculator {
         return BoardPlacement(frame: CGRect(origin: CGPoint(x: x, y: y), size: size), screenID: target.id, isFallback: anchor == .resident && memory != nil && resident == nil)
     }
 
+    public static func revealAnchor(frame: CGRect, screens: [BoardScreen], anchor: BoardDisplayAnchor, mouseLocation: CGPoint) -> BoardDisplayAnchor? {
+        let available = screens.filter { $0.visibleFrame.width > 0 && $0.visibleFrame.height > 0 }
+        let visibleArea = available.reduce(CGFloat.zero) { $0 + overlap(frame, $1.visibleFrame) }
+        guard visibleArea >= frame.width * frame.height / 4 else { return anchor }
+        guard anchor == .mouse, let cursor = available.first(where: { $0.visibleFrame.contains(mouseLocation) }) else { return nil }
+        return cursor.id == dominantScreen(for: frame, in: available)?.id ? nil : anchor
+    }
+
+    public static func dominantScreen(for frame: CGRect, in screens: [BoardScreen]) -> BoardScreen? {
+        screens.max { overlap(frame, $0.visibleFrame) < overlap(frame, $1.visibleFrame) }
+    }
+
     public static func remember(frame: CGRect, screen: BoardScreen) -> BoardPlacementMemory {
         BoardPlacementMemory(screenID: screen.id, relativeOrigin: CGPoint(x: frame.minX - screen.visibleFrame.minX, y: frame.minY - screen.visibleFrame.minY), size: frame.size)
+    }
+
+    private static func overlap(_ frame: CGRect, _ area: CGRect) -> CGFloat {
+        let intersection = frame.intersection(area)
+        return intersection.width * intersection.height
     }
 }

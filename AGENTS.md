@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-在 `fefefefei/Gboard` 的 GitHub Issues 追踪 issue 与 Wayfinder 地图；本地票据仅保留迁移快照。详见 `docs/agents/issue-tracker.md`。
+在 `fefefefei/Gboard` 的 GitHub Issues 追踪 issue 与 Wayfinder 地图。详见 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 
@@ -14,4 +14,4 @@
 
 ### Coding standards
 
-编写或审查 Gboard UI、动效与领域代码前，阅读 `CODING_STANDARDS.md`（单一来源命名、零注释与零解释文案、双向连贯动效、单窗口边界）。
+编写或审查 Gboard UI、动效与领域代码前，阅读 `CODING_STANDARDS.md`（单一来源命名、仅允许极简 Why 注释与零解释文案、双向连贯动效、单窗口边界）。

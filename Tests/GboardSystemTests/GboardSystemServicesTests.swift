@@ -27,6 +27,81 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(harness.returns, 0)
     }
 
+    func testHotkeySummonKeepsUnrememberedBoardWhereUserDraggedIt() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        harness.panel.setFrame(Harness.draggedFrame, display: false)
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.summons, 1)
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
+    }
+
+    func testHotkeySummonKeepsBoardWhereUserLeftItInsteadOfStalePlacement() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        harness.services.preferences.placement = BoardPlacementMemory(screenID: "gone", relativeOrigin: CGPoint(x: 20, y: 20), size: CGSize(width: 760, height: 518))
+        harness.panel.setFrame(Harness.draggedFrame, display: false)
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
+    }
+
+    func testHotkeySummonRescuesBoardLeftOffEveryScreen() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let area = Harness.visibleArea
+        harness.panel.setFrame(NSRect(x: 100_000, y: 100_000, width: 760, height: 518), display: false)
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.summons, 1)
+        XCTAssertEqual(harness.panel.frame.size, BoardPlacementCalculator.defaultSize)
+        XCTAssertEqual(harness.panel.frame.midX, area.midX, accuracy: 0.5)
+        XCTAssertEqual(harness.panel.frame.midY, area.midY, accuracy: 0.5)
+    }
+
+    func testCursorScreenSummonKeepsBoardWhileCursorStaysOnItsScreen() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let cursor = NSEvent.mouseLocation
+        let area = try XCTUnwrap(NSScreen.screens.first { $0.frame.contains(cursor) }?.visibleFrame, "cursor is on no screen")
+        harness.services.preferences.displayAnchor = .mouse
+        let dragged = CGRect(x: area.minX + 200, y: area.minY + 120, width: 760, height: 518)
+        harness.panel.setFrame(dragged, display: false)
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.panel.frame, dragged)
+    }
+
+    func testFrameChangeDuringUserAdjustmentIsRememberedAndSummonKeepsIt() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        harness.panel.isUserAdjustingFrame = true
+        harness.panel.setFrame(Harness.draggedFrame, display: false)
+        harness.panel.isUserAdjustingFrame = false
+        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: 200, y: 120))
+        XCTAssertEqual(harness.services.preferences.placement?.size, CGSize(width: 760, height: 518))
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
+    }
+
+    func testFrameChangeOutsideUserAdjustmentIsNotRemembered() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        harness.panel.setFrame(Harness.draggedFrame, display: false)
+        XCTAssertNil(harness.services.preferences.placement)
+    }
+
+    func testResetBoardFrameCentersBoardAndReplacesRememberedPlacement() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        let resized = CGRect(x: Harness.visibleArea.minX + 30, y: Harness.visibleArea.minY + 30, width: 640, height: 470)
+        harness.panel.setFrame(resized, display: false)
+        harness.services.preferences.placement = BoardPlacementCalculator.remember(frame: resized, screen: BoardScreen(id: "main", visibleFrame: Harness.visibleArea, isMain: true))
+        _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
+        XCTAssertEqual(harness.panel.frame.size, BoardPlacementCalculator.defaultSize)
+        XCTAssertEqual(harness.panel.frame.midX, Harness.visibleArea.midX, accuracy: 0.5)
+        XCTAssertEqual(harness.panel.frame.midY, Harness.visibleArea.midY, accuracy: 0.5)
+        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: harness.panel.frame.minX - Harness.visibleArea.minX, y: harness.panel.frame.minY - Harness.visibleArea.minY))
+    }
+
     func testPermissionRequestFromNotDeterminedAsksSystemAndEmitsChange() async throws {
         let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
         defer { harness.tearDown() }
@@ -191,7 +266,7 @@ final class GboardSystemServicesTests: XCTestCase {
 
 @MainActor
 private final class Harness {
-    let panel: NSPanel
+    let panel: HarnessPanel
     let services: GboardSystemServices
     let notifications: NotificationDouble
     let launch: LaunchDouble
@@ -200,6 +275,8 @@ private final class Harness {
     private(set) var returns = 0
     private let suite: String
     private let directory: URL
+    static var visibleArea: CGRect { NSScreen.screens[0].visibleFrame }
+    static var draggedFrame: CGRect { CGRect(x: visibleArea.minX + 200, y: visibleArea.minY + 120, width: 760, height: 518) }
 
     init(initialPermission: String, requestedPermission: String, launchEnabled: Bool = false) throws {
         suite = "GboardSystemServicesTests." + UUID().uuidString
@@ -207,7 +284,7 @@ private final class Harness {
         defaults = UserDefaults(suiteName: suite)!
         notifications = NotificationDouble(initialStatus: initialPermission, requestedStatus: requestedPermission)
         launch = LaunchDouble(isEnabled: launchEnabled)
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = HarnessPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch)
         services.onSummon = { self.summons += 1 }
         services.onReturnToDesktop = { self.returns += 1 }
@@ -218,6 +295,10 @@ private final class Harness {
         try? FileManager.default.removeItem(at: directory)
         panel.close()
     }
+}
+
+private final class HarnessPanel: NSPanel, BoardUserFrameAdjusting {
+    var isUserAdjustingFrame = false
 }
 
 private final class NotificationDouble: BoardNotificationServicing {
