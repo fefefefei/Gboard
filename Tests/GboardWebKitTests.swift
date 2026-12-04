@@ -507,6 +507,39 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(errors ?? ["unavailable"], [])
     }
 
+    func testPageStaysVisibleWhileTheBoardWindowIsOccluded() async throws {
+        let board = DesktopBoard()
+        let cover = NSWindow(contentRect: board.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        defer {
+            board.bridge.bootstrapProvider = nil
+            cover.close()
+            board.close()
+        }
+        cover.isReleasedWhenClosed = false
+        cover.backgroundColor = .black
+        cover.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+        cover.orderFrontRegardless()
+        board.load()
+        for _ in 0..<40 where board.occlusionState.contains(.visible) { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<200 where board.webView.url?.scheme != "gboard" || board.webView.isLoading { try await Task.sleep(nanoseconds: 50_000_000) }
+        let samples = try await board.webView.callAsyncJavaScript("""
+            const samples = [];
+            const until = Date.now() + 3000;
+            while (Date.now() < until) { samples.push(document.visibilityState); await new Promise(r => setTimeout(r, 50)); }
+            return samples;
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String]
+        XCTAssertFalse(samples?.isEmpty ?? true)
+        XCTAssertEqual(Set(samples ?? []), ["visible"], "the board must keep rendering as visible while another window covers it")
+    }
+
+    func testPackagedWebUIContainsEveryScriptReferencedByIndex() throws {
+        let root = try XCTUnwrap(Bundle.main.resourceURL).appendingPathComponent("WebUI", isDirectory: true)
+        let html = try String(contentsOf: root.appendingPathComponent("index.html"), encoding: .utf8)
+        let scripts = try XCTUnwrap(html.matches(of: /<script[^>]*src="([^"]+)"/).map { String($0.1) })
+        XCTAssertFalse(scripts.isEmpty)
+        for script in scripts { XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(script).path), "Packaged WebUI is missing \(script)") }
+    }
+
     private func ids(_ value: Any?) -> [String] {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
