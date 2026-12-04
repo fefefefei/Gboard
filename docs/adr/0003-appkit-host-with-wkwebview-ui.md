@@ -6,7 +6,7 @@ status: accepted
 
 本决策修订 [ADR-0001](./0001-native-swift-desktop-panel.md) 的前端视图层选型（保留其原生 `AppKit` 桌面层 `NSPanel` 宿主架构与 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md) 的本地存储与零托盘生命周期边界）：Gboard 原生桌面端不再使用 `SwiftUI` 重写全套前端界面，而是由原生 `AppKit` 宿主嵌入 macOS 系统内置 `WKWebView` 直接承载已定版的 WebUI，通过离线 `WKURLSchemeHandler`（`gboard://`）加载打包资源，并通过 `WKScriptMessageHandler`（`GboardBridge`）与 Swift 领域引擎双向通信。
 
-**v0.2 扩展**：[ADR-0004](./0004-liquid-glass-shell-with-webui.md) 已接受原生 Liquid Glass 外壳与透明 WKWebView 的组合，保留本文的视图层架构。本文下述半透明外层底色仍描述 v0.1.1 已发布实现；v0.2 的材质分工以 ADR-0004 为准。
+**v0.2 扩展与修订**：[ADR-0004](./0004-liquid-glass-shell-with-webui.md) 已接受原生 Liquid Glass 外壳与透明 WKWebView 的组合，保留本文的视图层架构。本文下述半透明外层底色仍描述 v0.1.1 已发布实现；v0.2 的材质分工以 ADR-0004 为准。此外，v0.2 将单体 WebUI 拆分为 ES Modules 后，浏览器预览改用本地轻量静态预览脚本（不再要求直接双击 `file://` 打开），原生边缘/四角弧形缩放带宽度放宽至 `10–12` pt。
 
 ## Considered Options
 
@@ -16,13 +16,13 @@ status: accepted
 
 ## Consequences
 
-- **单套前端代码即产品界面**：后续视觉、排布与弹簧动效迭代只需在 WebUI 资源内完成；通过极薄 `GboardBridge` 适配层（在原生宿主内走 `WKScriptMessageHandler`，在浏览器直接打开预览时自动回退至内存模拟存储与时间）保持零端口离线运行与随时可预览能力。
+- **单套前端代码即产品界面**：后续视觉、排布与弹簧动效迭代只需在 WebUI 资源内完成；通过极薄 `GboardBridge` 适配层（在原生宿主内走 `WKScriptMessageHandler`，在浏览器预览时自动回退至内存模拟存储与时间）保持零端口离线运行与随时可预览能力。**v0.2 修订**：WebUI 拆分为 ES Modules 与独立样式模块后，原生运行期继续零端口离线通过 `gboard://` 加载，浏览器预览改用仓库内本地轻量静态预览脚本，不再依赖双击 `file://` 直开。
 - **需处理 WebKit 宿主的 7 个系统级接入细节**：
   1. 无边框透明 `NSPanel` 圆角裁切与 `.nonactivatingPanel` 首次点击直达交互校验；
   2. 顶栏空白区（排除可点击按钮与交互控件）按下时调用原生 `NSWindow.performDrag(with:)` 实现跨显示器拖拽；
   3. **App Settings** 录制全局快捷键时由 Swift 侧 `NSEvent.addLocalMonitorForEvents(matching: .keyDown)` 拦截组合键，避免网页事件被系统快捷键吞没；
   4. 依赖 WebUI `GboardBridge` 接收 Swift 下发的权威状态快照、午夜/唤醒刷新信号、系统外观变化与快捷录制结果，不再在原生端保留第二套 UI 状态机；
   5. 桌面层看板常被上层窗口遮挡，宿主创建 `WKWebView` 时关闭其窗口遮挡检测（私有 KVC 键 `windowOcclusionDetectionEnabled`），页面在遮挡期间保持可见，避免定时器因页面隐藏而节流；这项设置不作为透明闪烁的修复依据；
-  6. 无边框面板的原生 `.resizable` 缩放带仅 2–4pt，四角几乎全落在 28pt 圆角的透明区内，边缘缩放难以命中；外框缩放改由宿主内 8 个自绘缩放视图承接（四边 8pt 边带、四角沿圆弧内侧 8pt 环带），面板样式不再带 `.resizable`；
+  6. 无边框面板的原生 `.resizable` 缩放带仅 2–4pt，四角几乎全落在 28pt 圆角的透明区内，边缘缩放难以命中；外框缩放改由宿主内 8 个自绘缩放视图承接（四边边带、四角沿圆弧内侧环带），面板样式不再带 `.resizable`。**v0.2 修订**：原生沿用该四边与四角弧形环带几何（不改为矩形角块），并将缩放带宽度由 `8` pt 放宽至 `10–12` pt，在接入 `NSGlassEffectView` 外壳时实测叠放与圆角裁切且不侵占顶栏按钮；
   7. 原生模式保留 `--board` 的半透明背景，禁用整窗 CSS `backdrop-filter`，减少透明 `WKWebView` 的合成依赖；浏览器预览仍保留滤镜。像素对照曾记录滤镜开启时背景不透明度从 `219/255` 跳到 `255/255`，重复实验未稳定复现该跳变；2026-12-04 用户确认关闭滤镜后闪烁消失，并完成 v0.1.1 实机验收。
 - **运行时资源占用权衡**：内置 `WKWebView` 会常驻独立 `WebContent` 渲染进程，常驻内存约 `80–150 MB`（低于 `Electron` 的 `300–500 MB`，高于纯 `SwiftUI` 的 `30–50 MB`），以换取零迁移视觉保真度与后续单源演进效率。
