@@ -1,4 +1,4 @@
-html[data-prototype] { --prototype-note-min: 80px; --prototype-editor-head: 116px; --prototype-footer-gap: 10px; }
+html[data-prototype] { --prototype-note-min: 80px; --prototype-editor-head: 122px; --prototype-footer-gap: 4px; }
 html[data-prototype] body { background: var(--stage-bg); }
 html[data-prototype] .stage { padding-top: 36px; padding-bottom: 200px; }
 html[data-prototype] .board-window { width: 364px; height: 382px; min-width: 364px; max-height: none; padding: 15px 16px 16px; }
@@ -91,3 +91,6 @@ html[data-prototype] .schedule-card { max-height: calc(var(--prototype-board-hei
 @container (max-width: 570px) {
   html[data-prototype] .schedule-card-split { flex-direction: row; }
 }
+
+html[data-layout="C"] [data-module="event-editor"] .schedule-row { gap: 6px; }
+html[data-layout="C"] [data-module="event-editor"] .schedule-side { gap: 4px; }
