@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import XCTest
 @testable import Gboard
 
@@ -114,6 +115,48 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual((harness.services.snapshot()["prefs"] as? [String: Any])?["launchAtLogin"] as? Bool, true)
     }
 
+    func testNotificationCompleteActionWritesCompletionAndSurvivesReopen() throws {
+        let suite = "GboardSystemServicesTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let databaseURL = directory.appendingPathComponent("gboard.sqlite")
+        let now = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let notifications = NotificationDouble(initialStatus: "authorized", requestedStatus: "authorized")
+        let engine = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: defaults, calendar: calendar, notificationClient: notifications)
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: LaunchDouble(isEnabled: false))
+        defer { panel.close() }
+        var executionFailure: Error?
+        notifications.onAction = { eventID, action in
+            MainActor.assumeIsolated { services.onNotificationAction?(eventID, action) }
+        }
+        services.onNotificationAction = { eventID, _ in
+            do { _ = try engine.execute(command: "completeEvent", payload: ["id": eventID]) }
+            catch { executionFailure = error }
+        }
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Standup", "dueAt": "2026-12-03", "reminderLevel": "alert", "remindAt": "2026-12-03T11:00:00"])
+        XCTAssertEqual(notifications.latest.map(\.id), ["gboard.event.one.2026-12-03T11:00:00"])
+        notifications.fireAction(eventID: "one", action: "complete")
+        XCTAssertNil(executionFailure)
+        XCTAssertEqual(notifications.latest, [])
+        let completed = try XCTUnwrap((try engine.snapshot()["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
+        XCTAssertEqual(completed["status"] as? String, "completed")
+        XCTAssertEqual(completed["completedAt"] as? String, "2026-12-03T10:00:00")
+        let reopenedNotifications = NotificationDouble(initialStatus: "authorized", requestedStatus: "authorized")
+        let reopened = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: UserDefaults(suiteName: suite)!, calendar: calendar, notificationClient: reopenedNotifications)
+        let reopenedEvent = try XCTUnwrap((try reopened.snapshot()["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
+        XCTAssertEqual(reopenedEvent["status"] as? String, "completed")
+        XCTAssertEqual(reopenedEvent["completedAt"] as? String, "2026-12-03T10:00:00")
+        XCTAssertEqual(reopenedNotifications.latest, [])
+        XCTAssertThrowsError(try reopened.execute(command: "completeEvent", payload: ["id": "one"]))
+    }
+
     func testPreferenceValuesAreJudgedIdenticallyByEngineAndServices() throws {
         let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
         defer { harness.tearDown() }
@@ -183,13 +226,21 @@ private final class NotificationDouble: BoardNotificationServicing {
     private let initialStatus: String
     private let requestedStatus: String
     private(set) var authorizationRequested = false
+    private(set) var batches: [[EventNotification]] = []
+    var latest: [EventNotification] { batches.last ?? [] }
 
     init(initialStatus: String, requestedStatus: String) {
         self.initialStatus = initialStatus
         self.requestedStatus = requestedStatus
     }
 
-    func replacePending(_ notifications: [EventNotification]) {}
+    func fireAction(eventID: String, action: String) {
+        onAction?(eventID, action)
+    }
+
+    func replacePending(_ notifications: [EventNotification]) {
+        batches.append(notifications)
+    }
 
     func refreshPermission(requestIfNeeded: Bool, completion: @escaping @Sendable (String) -> Void) {
         if requestIfNeeded && initialStatus == "notDetermined" {
@@ -278,5 +329,21 @@ final class NativeNotificationSyncPlanTests: XCTestCase {
         XCTAssertEqual(store.issuedIDs(), ["b"])
         store.markIssued("b", day: "2026-12-03")
         XCTAssertEqual(store.issuedIDs(), ["b"])
+    }
+}
+
+final class NativeNotificationActionRouteTests: XCTestCase {
+    func testCompleteActionRoutesToEventID() {
+        XCTAssertEqual(NativeNotificationClient.route(userInfo: ["eventID": "one"], actionIdentifier: "complete"), "one")
+    }
+
+    func testSystemActionIdentifiersNeverRoute() {
+        XCTAssertNil(NativeNotificationClient.route(userInfo: ["eventID": "one"], actionIdentifier: UNNotificationDefaultActionIdentifier))
+        XCTAssertNil(NativeNotificationClient.route(userInfo: ["eventID": "one"], actionIdentifier: UNNotificationDismissActionIdentifier))
+    }
+
+    func testCompleteActionWithoutStringEventIDDoesNotRoute() {
+        XCTAssertNil(NativeNotificationClient.route(userInfo: [:], actionIdentifier: "complete"))
+        XCTAssertNil(NativeNotificationClient.route(userInfo: ["eventID": 42], actionIdentifier: "complete"))
     }
 }
