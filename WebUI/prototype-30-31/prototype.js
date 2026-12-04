@@ -246,7 +246,7 @@
       const originRect = origin.getClientRects().length ? origin.getBoundingClientRect() : null;
       const from = originRect ? { x: originRect.x - boardRect.x + originRect.width / 2, y: originRect.y - boardRect.y + originRect.height / 2 } : session.from;
       const x = from.x + (p.cx - from.x) * q * g, y = from.y + (p.cy - from.y) * q * g;
-      const size = 32 + (88 - q * 16 - 32) * g;
+      const size = 32 + (48 - 32) * g;
       orb.style.cssText += `;left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;opacity:${Math.min(1, progress.x * 4)};`;
       overlay.querySelector('.prototype-tag-wash').style.opacity = String(clamp(g, 0, 1) * 0.94);
       overlay.querySelector('.prototype-magnets').style.opacity = String(g * (1 - q));
