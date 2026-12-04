@@ -102,8 +102,8 @@ html[data-prototype] *::-webkit-scrollbar { display: none !important; width: 0; 
 .prototype-tag-layer[data-phase="color"] .prototype-tag-wash { visibility: hidden; }
 .prototype-lab [data-action="prev"], .prototype-lab [data-action="next"] { display: none; }
 
-.prototype-grid-toggle { position: absolute; }
-.prototype-grid-toggle svg { width: 16px; height: 16px; }
-.prototype-icon-grid { position: absolute; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 10px; border-radius: 20px; background: var(--board); backdrop-filter: blur(24px); will-change: transform, opacity; }
-.prototype-grid-icon { width: 36px; height: 36px; justify-self: center; }
-.prototype-grid-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.prototype-tag-layer[data-phase="icon"], .prototype-tag-layer[data-phase="icon"] * { cursor: none !important; }
+.prototype-icon-shell { position: absolute; pointer-events: none; color: white; will-change: transform, opacity; }
+.prototype-shell-surface { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(ellipse at 35% 20%, rgba(255,255,255,.13), transparent 48%), radial-gradient(circle, transparent 64%, rgba(255,255,255,.08) 85%, transparent 100%); }
+.prototype-shell-glyph { position: absolute; width: 16px; height: 16px; display: grid; place-items: center; will-change: transform, opacity, left, top; }
+.prototype-shell-glyph svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
