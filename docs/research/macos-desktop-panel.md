@@ -1,5 +1,7 @@
 # macOS 桌面层常驻面板与全局呼出机制调研
 
+> **资料状态**：2026-12-03 的历史调研，对应 [GitHub #1](https://github.com/fefefefei/Gboard/issues/1)。面板层级、集合行为与鼠标事件的结论仍适用于现行的 `AppKit` + `WKWebView` 宿主；文中的 `SwiftUI` / `NSHostingView` 与菜单栏呼出部分已被 [ADR-0003](../adr/0003-appkit-host-with-wkwebview-ui.md) 和 [ADR-0002](../adr/0002-local-sqlite-and-native-prefs-without-tray.md) 取代。
+
 - **调研环境**：`macOS 27.2.1`（Build `26B131`）、CommandLineTools SDK `MacOSX.sdk` (`27.2`)
 - **适用范围**：基于 `Swift` + `AppKit`（`NSPanel`）承载 `SwiftUI`（`NSHostingView`）实现常驻桌面图标层的 **Desktop Board**（参见 `GLOSSARY.md` 与 `docs/adr/0001-native-swift-desktop-panel.md`）
 

@@ -1,6 +1,8 @@
 # macOS 系统提醒权限、休眠补发与 Critical Alert 强浮层机制调研
 
-本调研针对 Gboard 在 macOS 上采用原生 `Swift`（`SwiftUI` + `AppKit`）构建桌面端 `.app` 的场景（参见 [0001-native-swift-desktop-panel.md](../../../docs/adr/0001-native-swift-desktop-panel.md)），围绕 `UNUserNotificationCenter` 的本地构建与签名约束、Focus 模式静默边界、Mac 合盖休眠唤醒后的触发器与定时器可靠性，以及 **Critical Alert** 置顶不自动消失 `NSPanel` 的原生实现模式给出工程结论与一手依据。
+> **资料状态**：2026-12-03 的历史调研，对应 [GitHub #2](https://github.com/fefefefei/Gboard/issues/2)。通知权限、签名约束与休眠唤醒的结论仍然有效；视图层选型已由 [ADR-0003](../adr/0003-appkit-host-with-wkwebview-ui.md) 修订为 `AppKit` 宿主内置 `WKWebView`，首版通知范围以 [ADR-0002](../adr/0002-local-sqlite-and-native-prefs-without-tray.md) 之后的实现票为准。
+
+本调研针对 Gboard 在 macOS 上采用原生 `Swift`（`SwiftUI` + `AppKit`）构建桌面端 `.app` 的场景（参见 [0001-native-swift-desktop-panel.md](../adr/0001-native-swift-desktop-panel.md)），围绕 `UNUserNotificationCenter` 的本地构建与签名约束、Focus 模式静默边界、Mac 合盖休眠唤醒后的触发器与定时器可靠性，以及 **Critical Alert** 置顶不自动消失 `NSPanel` 的原生实现模式给出工程结论与一手依据。
 
 ---
 
