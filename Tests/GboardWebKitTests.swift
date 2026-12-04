@@ -5,6 +5,26 @@ import XCTest
 
 @MainActor
 final class GboardWebKitTests: XCTestCase {
+    func testNativeBoardUsesTransparencyWithoutBackdropFiltering() async throws {
+        let board = DesktopBoard()
+        defer { board.bridge.bootstrapProvider = nil; board.close() }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return [:] }
+        board.load()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let result = try await board.webView.evaluateJavaScript("""
+            (() => {
+                const board = getComputedStyle(document.querySelector('.board-window'));
+                return { filter: board.backdropFilter, prefixedFilter: board.webkitBackdropFilter,
+                    background: board.backgroundColor, body: getComputedStyle(document.body).backgroundColor };
+            })()
+            """) as? [String: String]
+        XCTAssertEqual(result?["filter"], "none")
+        XCTAssertEqual(result?["prefixedFilter"], "none")
+        XCTAssertEqual(result?["background"], "rgba(23, 23, 25, 0.86)")
+        XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
+    }
+
     func testPackagedWebUIBootstrapsEmptyStateAndKeepsFrameAcrossViews() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
