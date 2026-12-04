@@ -173,7 +173,9 @@ final class Prototype: NSObject, NSApplicationDelegate, WKNavigationDelegate, NS
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.delegate = self
         panel.center()
-        web = WKWebView(frame: NSRect(origin: .zero, size: panel.frame.size))
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        web = WKWebView(frame: NSRect(origin: .zero, size: panel.frame.size), configuration: configuration)
         web.setValue(false, forKey: "drawsBackground")
         web.autoresizingMask = [.width, .height]
         web.navigationDelegate = self
