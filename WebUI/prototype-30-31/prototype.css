@@ -94,3 +94,10 @@ html[data-prototype] .schedule-card { max-height: calc(var(--prototype-board-hei
 
 html[data-layout="C"] [data-module="event-editor"] .schedule-row { gap: 6px; }
 html[data-layout="C"] [data-module="event-editor"] .schedule-side { gap: 4px; }
+
+html[data-prototype] *, html[data-prototype] { scrollbar-width: none !important; }
+html[data-prototype] *::-webkit-scrollbar { display: none !important; width: 0; height: 0; }
+.prototype-tag-layer[data-phase="color"], .prototype-tag-layer[data-phase="color"] * { cursor: none !important; }
+.prototype-tag-layer[data-phase="color"] .prototype-cancel { display: none; }
+.prototype-tag-layer[data-phase="color"] .prototype-tag-wash { visibility: hidden; }
+.prototype-lab [data-action="prev"], .prototype-lab [data-action="next"] { display: none; }

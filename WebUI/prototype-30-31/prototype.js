@@ -10,7 +10,7 @@
   let snapEnabled = true;
   let lastEmission = 0;
   let latestState;
-  let variant = new URL(location.href).searchParams.get('variant') || 'A';
+  let variant = 'A';
   if (!variants[variant]) variant = 'A';
   let mapping = new URL(location.href).searchParams.get('mapping') || variant;
   if (!variants[mapping]) mapping = variant;
@@ -68,6 +68,7 @@
     const state = { phase: 'idle' };
     const controller = { state, cancel: () => close(false), back: () => setPhase('color') };
     picker = controller;
+    window.prototypeCancelPicker = controller.cancel;
 
     function tagButton(tag) {
       const button = document.createElement('button');
@@ -124,6 +125,8 @@
       session = { origin, tag, candidate, color: hsv(candidate.color), from: { x: from.x - boardRect.x + from.width / 2, y: from.y - boardRect.y + from.height / 2 }, overlay, orb, progress, phase, started: engine.clock, lastClick: -1, resume: 'color', commit: false, snapped: null, sourceOpacity: origin.style.opacity, pointer: null };
       Object.assign(state, { phase: 'color', source: tag?.id || 'new', color: candidate.color, icon: candidate.icon, snapped: null, hsv: { ...session.color } });
       origin.style.opacity = '0';
+      overlay.dataset.phase = 'color';
+      lockPointer(true);
       const icons = overlay.querySelector('.prototype-icons');
       const iconKeys = tag?.isDefault ? ['circle'] : TAG_ICON_KEYS;
       session.iconKeys = iconKeys;
@@ -135,13 +138,18 @@
       });
       overlay.querySelector('.prototype-cancel').addEventListener('click', e => { e.stopPropagation(); close(false); });
       overlay.querySelector('.prototype-back').addEventListener('click', e => { e.stopPropagation(); if (armed()) setPhase('color'); });
-      overlay.addEventListener('pointermove', e => {
+      function move(dx, dy) {
         if (state.phase !== 'color' || !armed()) return;
-        const rect = board.getBoundingClientRect();
-        const point = { x: e.clientX - rect.x, y: e.clientY - rect.y };
-        if (session.pointer && Math.hypot(point.x - session.pointer.x, point.y - session.pointer.y) < 1) return;
-        session.pointer = point;
-        sample(point); emit();
+        const point = session.pointer || project(session.candidate.color);
+        session.pointer = { x: point.x + dx, y: point.y + dy };
+        const p = plane();
+        session.pointer.x = clamp(session.pointer.x, 0, p.w);
+        session.pointer.y = clamp(session.pointer.y, 0, p.h);
+        sample(session.pointer); emit();
+      }
+      window.prototypePointerDelta = move;
+      overlay.addEventListener('pointermove', e => {
+        if (!window.webkit?.messageHandlers?.prototypeLab) move(e.movementX, e.movementY);
       });
       overlay.addEventListener('wheel', e => {
         e.preventDefault(); if (state.phase !== 'color' || !armed()) return;
@@ -162,11 +170,21 @@
       session.draw = draw; engine.frameHooks.add(draw);
       paint(); draw(); emit(true);
     }
+    function lockPointer(locked) {
+      if (window.webkit?.messageHandlers?.prototypeLab) {
+        window.webkit.messageHandlers.prototypeLab.postMessage({ kind: 'pointer', locked });
+      } else if (locked) {
+        session?.overlay.requestPointerLock?.()?.catch(() => close(false));
+      } else if (document.pointerLockElement) document.exitPointerLock();
+      state.pointerLocked = locked;
+    }
     function armed() {
       return session && engine.clock - session.started > 0.24 && engine.clock - session.lastClick > 0.22 && session.progress.x > 0.9 && state.phase !== 'closing';
     }
     function setPhase(next) {
       if (!session || state.phase === 'closing') return;
+      lockPointer(next === 'color');
+      session.overlay.dataset.phase = next;
       session.lastClick = engine.clock; state.phase = next; session.resume = next; session.phase.t = next === 'icon' ? 1 : 0;
       session.orb.setAttribute('aria-label', next === 'icon' ? '确认 Tag' : '锁定颜色');
       paint(); emit(true);
@@ -206,21 +224,16 @@
       if (!session) return;
       const { overlay, orb, candidate, color, snapped } = session;
       orb.style.background = makeOrbBackground(candidate.color);
-      orb.innerHTML = getTagIconSvg(candidate.icon);
+      orb.innerHTML = state.phase === 'icon' ? getTagIconSvg(candidate.icon) : '';
       Object.assign(state, { color: candidate.color, icon: candidate.icon, hsv: hsv(candidate.color), inputHSV: { ...color }, snapped: snapped?.id || null });
       overlay.querySelector('.prototype-snap').style.opacity = snapped ? '1' : '0';
       const magnets = overlay.querySelector('.prototype-magnets');
       magnets.replaceChildren();
-      if (snapEnabled) store.tags.forEach(tag => {
-        const point = project(tag.color), button = document.createElement('button');
-        button.type = 'button'; button.className = 'prototype-magnet'; button.style.cssText = `left:${point.x}px;top:${point.y}px;background:${tag.color};`;
-        button.setAttribute('aria-label', `复用颜色 ${tag.id}`);
-        button.addEventListener('click', e => { e.stopPropagation(); if (!armed() || state.phase !== 'color') return; session.snapped = tag; session.color = hsv(tag.color); candidate.color = tag.color; paint(); setPhase('icon'); emit(true); });
-        magnets.appendChild(button);
-      });
+
     }
     function close(commit) {
       if (!session || state.phase === 'closing') return;
+      lockPointer(false);
       session.commit = commit; session.progress.t = 0; session.phase.t = 0;
       state.phase = 'closing'; emit(true);
     }
@@ -232,8 +245,8 @@
       const boardRect = document.getElementById('boardWindow').getBoundingClientRect();
       const originRect = origin.getClientRects().length ? origin.getBoundingClientRect() : null;
       const from = originRect ? { x: originRect.x - boardRect.x + originRect.width / 2, y: originRect.y - boardRect.y + originRect.height / 2 } : session.from;
-      const x = from.x + (p.cx - from.x) * g, y = from.y + (p.cy - from.y) * g;
-      const size = 32 + (Math.min(164, p.w * 0.48) - q * 84 - 32) * g;
+      const x = from.x + (p.cx - from.x) * q * g, y = from.y + (p.cy - from.y) * q * g;
+      const size = 32 + (88 - q * 16 - 32) * g;
       orb.style.cssText += `;left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;opacity:${Math.min(1, progress.x * 4)};`;
       overlay.querySelector('.prototype-tag-wash').style.opacity = String(clamp(g, 0, 1) * 0.94);
       overlay.querySelector('.prototype-magnets').style.opacity = String(g * (1 - q));
@@ -258,6 +271,8 @@
         else { store.tags.push(candidate); d.tagId = candidate.id; }
         sync();
       }
+      lockPointer(false);
+      window.prototypePointerDelta = null;
       origin.style.opacity = sourceOpacity;
       overlay.remove(); document.removeEventListener('keydown', keyHandler, true);
       engine.frameHooks.delete(draw); engine.springs.delete(progress); engine.springs.delete(phase);
@@ -274,7 +289,7 @@
     const api = {
       get state() { emit(true); return latestState; },
       variant(next) {
-        picker?.cancel(); variant = variants[next] ? next : 'A'; document.documentElement.dataset.layout = variant;
+        picker?.cancel(); variant = 'A'; document.documentElement.dataset.layout = variant;
         const url = new URL(location.href); url.searchParams.set('variant', variant); url.searchParams.set('mapping', mapping); history.replaceState(null, '', url);
         document.getElementById('prototypeVariant').textContent = `${variant} · ${variants[variant].name}`;
         requestAnimationFrame(() => { app.remeasure(); emit(true); });

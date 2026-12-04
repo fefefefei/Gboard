@@ -15,6 +15,21 @@ final class Prototype: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     var variant = 0
     let variants = ["A", "B", "C"]
     var monitor: Any?
+    var pointerMonitor: Any?
+    var pointerLocked = false
+
+    func lockPointer(_ locked: Bool) {
+        guard locked != pointerLocked else { return }
+        pointerLocked = locked
+        CGAssociateMouseAndMouseCursorPosition(locked ? 0 : 1)
+        if locked { CGDisplayHideCursor(CGMainDisplayID()) } else { CGDisplayShowCursor(CGMainDisplayID()) }
+    }
+    func applicationWillResignActive(_ notification: Notification) {
+        lockPointer(false)
+        web.evaluateJavaScript("window.prototypeLab?.view('editor')", completionHandler: nil)
+    }
+    func applicationWillTerminate(_ notification: Notification) { lockPointer(false) }
+
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -41,6 +56,17 @@ final class Prototype: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         }
         let root = Bundle.main.resourceURL!.appendingPathComponent("WebUI")
         web.loadFileURL(root.appendingPathComponent("index.html").appending(queryItems: [URLQueryItem(name: "variant", value: "A")]), allowingReadAccessTo: root)
+        pointerMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDown]) { [weak self] event in
+            guard let self, self.pointerLocked else { return event }
+            if event.type == .rightMouseDown {
+                self.lockPointer(false)
+                self.web.evaluateJavaScript("window.prototypeCancelPicker?.()", completionHandler: nil)
+            } else {
+                self.web.evaluateJavaScript("window.prototypePointerDelta?.(\(event.deltaX), \(event.deltaY))", completionHandler: nil)
+            }
+            return nil
+        }
+        board.acceptsMouseMovedEvents = true
         makeControls()
         board.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -69,7 +95,7 @@ final class Prototype: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         controls.isReleasedWhenClosed = false; controls.level = .floating
         let stack = NSStackView(); stack.orientation = .vertical; stack.spacing = 6
         let first = NSStackView(); first.spacing = 6
-        for (text, selector) in [("←", #selector(previous)), ("→", #selector(next)), ("364×382", #selector(small)), ("752×382", #selector(wide)), ("752×518", #selector(large)), ("编辑器", #selector(editor)), ("设置", #selector(settings)), ("选色映射", #selector(mapping)), ("吸附", #selector(snap)), ("0.25×", #selector(slow)), ("减弱动态", #selector(reduce)), ("浅/深", #selector(theme))] {
+        for (text, selector) in [("364×382", #selector(small)), ("752×382", #selector(wide)), ("752×518", #selector(large)), ("编辑器", #selector(editor)), ("设置", #selector(settings)), ("选色映射", #selector(mapping)), ("吸附", #selector(snap)), ("0.25×", #selector(slow)), ("减弱动态", #selector(reduce)), ("浅/深", #selector(theme))] {
             first.addArrangedSubview(NSButton(title: text, target: self, action: selector))
         }
         let second = NSStackView(); second.spacing = 8
@@ -112,6 +138,7 @@ final class Prototype: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     @objc func quit() { NSApp.terminate(nil) }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let payload = message.body as? [String: Any] else { return }
+        if payload["kind"] as? String == "pointer", let locked = payload["locked"] as? Bool { lockPointer(locked) }
         if payload["kind"] as? String == "size", let w = payload["width"] as? Double, let h = payload["height"] as? Double { size(w, h) }
         if let summary = payload["summary"] as? String { label?.stringValue = summary }
         if let json = payload["json"] as? String { print(json) }
