@@ -27,6 +27,7 @@
 xcodegen generate --spec project.yml
 xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test
 python3 scripts/verify-source.py
+python3 scripts/test_verify_source.py
 node --test WebUI/GboardBridge.test.cjs
 ```
 

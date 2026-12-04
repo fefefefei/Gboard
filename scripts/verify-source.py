@@ -1,4 +1,5 @@
 from pathlib import Path
+from html.parser import HTMLParser
 import re
 import subprocess
 import sys
@@ -28,6 +29,29 @@ def check_reference(source, reference):
         failures.append(f'Unpackaged resource in {source}: {reference}')
 
 
+def css_references(source):
+    return ([m[1] for m in re.findall(r'url\(\s*([\'"]?)(.*?)\1\s*\)', source)]
+            + re.findall(r'@import\s+[\'"]([^\'"]+)', source))
+
+
+class HTMLResources(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.references = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if not value:
+                continue
+            if key in {'src', 'poster'} or (key == 'href' and tag != 'a') or (key == 'data' and tag == 'object'):
+                self.references.append(value)
+            elif key == 'srcset':
+                candidates = re.sub(r'data:[^\s]+', 'data:', value)
+                self.references.extend(re.findall(r'(?:^|,)\s*([^\s,]+)', candidates))
+            elif key == 'style':
+                self.references.extend(css_references(value))
+
+
 exports = {}
 imports = []
 for name in paths:
@@ -37,12 +61,13 @@ for name in paths:
     source = path.read_text()
     references = []
     if path.suffix == '.html':
-        references += re.findall(r'<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"', source)
+        parser = HTMLResources()
+        parser.feed(source)
+        references += parser.references
         if re.search(r'<style\b|<script\b[^>]*>\s*[^<\s]', source):
             failures.append(f'Inline stylesheet or script in {name}')
     elif path.suffix == '.css':
-        references += [m[1] for m in re.findall(r'url\(\s*([\'"]?)(.*?)\1\s*\)', source)]
-        references += re.findall(r'@import\s+[\'"]([^\'"]+)', source)
+        references += css_references(source)
         if source.count('{') != source.count('}'):
             failures.append(f'Unbalanced stylesheet in {name}')
     else:
