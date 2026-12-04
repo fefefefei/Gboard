@@ -6,18 +6,37 @@
 
 [`v.0.1`](https://github.com/fefefefei/Gboard/releases/tag/v.0.1) 为 Gboard MVP 的首个发布版本。用户于 2026-12-04 确认整体验收；后续问题请在 [GitHub Issues](https://github.com/fefefefei/Gboard/issues) 新建票据。
 
+## 仓库结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `Sources/` | 原生代码：`GboardApp`（`NSPanel` 桌面壳、`WKWebView` 宿主与 `GboardBridge`）、`GboardCore`（`BoardEngine` 领域引擎）、`GboardSystem`（全局快捷键、多屏定位、通知与偏好） |
+| `WebUI/` | 生产界面源码：`index.html`（单文件界面）、`GboardBridge.js`（原生桥接）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
+| `Tests/` | XCTest：领域引擎、系统服务、多屏定位、桥接编解码，以及加载打包后 WebUI 的 `WKWebView` 集成测试 |
+| `scripts/` | `verify-source.py`（JavaScript 语法与离线脚本资源检查）与 `build-install.sh`（签名安装） |
+| `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`research/` 历史调研、`mvp-verification.md` 验证记录 |
+| `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
+
+生产源码只有 `Sources/` 与 `WebUI/`。构建时 `project.yml` 的 `Package Offline WebUI` 脚本把 `WebUI/index.html`、`WebUI/GboardBridge.js` 与 `WebUI/vendor/` 复制到应用包的 `Contents/Resources/WebUI/`。`Gboard.xcodeproj/`、`build/` 与 `.build/` 是本机构建产物，已被 `.gitignore` 忽略。
+
 ## 构建与验证
 
-需要 macOS 15+、Xcode、xcodegen，以及可访问 GitHub 的 Swift Package Manager。依赖为 GRDB.swift 7.x。
+需要 macOS 15+、Xcode、xcodegen、Node.js，以及可访问 GitHub 的 Swift Package Manager。依赖为 GRDB.swift 7.x。
 
 ```sh
-xcodegen generate
+xcodegen generate --spec project.yml
 xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test
 python3 scripts/verify-source.py
-node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs
+node --test WebUI/GboardBridge.test.cjs
 ```
 
-## 本地签名安装
+## 本机安装与运行数据
+
+| 位置 | 内容 |
+| --- | --- |
+| `/Applications/Gboard.app` | 本机签名安装包，由 `scripts/build-install.sh` 生成；覆盖安装前的旧包备份在 `build/backups/` |
+| `~/Library/Application Support/Gboard/gboard.sqlite` | 运行数据（SQLite WAL 领域数据）；独立于应用包，覆盖安装不受影响 |
+| `~/Library/Preferences/com.fefefefei.Gboard.plist` | `UserDefaults` 偏好：全局快捷键、窗口位置与尺寸、呼出显示位置、外观、归档清理周期、开机自启与自定义调色板 |
 
 钥匙串中须有名为 `Gboard` 的有效代码签名身份及对应私钥。
 
@@ -25,17 +44,15 @@ node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs
 bash scripts/build-install.sh
 ```
 
-脚本在构建前备份已有应用，构建后使用 `Gboard` 签名，校验 Bundle ID 与签名，再安装至 `/Applications/Gboard.app`。安装阶段失败会恢复备份。可通过 `GBOARD_INSTALL_DIR` 指定其他安装目录，通过 `GBOARD_SIGNING_IDENTITY` 指定签名身份。
-
-运行数据位于 `~/Library/Application Support/Gboard/gboard.sqlite`，偏好由 `com.fefefefei.Gboard` 对应的 `UserDefaults` 管理。覆盖构建不会将运行数据写入应用包。
+脚本在构建前备份已有应用，构建后使用 `Gboard` 签名，校验 Bundle ID 与签名，再安装至 `/Applications/Gboard.app`。安装阶段失败会恢复备份。可通过 `GBOARD_INSTALL_DIR` 指定其他安装目录，通过 `GBOARD_SIGNING_IDENTITY` 指定签名身份。覆盖构建不会将运行数据写入应用包。
 
 ## 浏览器预览
 
 ```sh
-python3 -m http.server 4173 --bind 127.0.0.1 -d .scratch/gboard-mvp/prototype
+python3 -m http.server 4173 --bind 127.0.0.1 -d WebUI
 ```
 
-打开 <http://127.0.0.1:4173/board-layouts-prototype.html>。浏览器使用内存模拟数据与模拟时钟；应用包通过 `gboard://app/index.html` 离线加载同一套界面，使用 Swift 权威状态与真实时间。
+打开 <http://127.0.0.1:4173/index.html>。浏览器使用内存模拟数据与模拟时钟；应用包通过 `gboard://app/index.html` 离线加载同一套界面，使用 Swift 权威状态与真实时间。
 
 ## 项目资料
 
@@ -44,6 +61,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 -d .scratch/gboard-mvp/prototype
 - [领域术语](GLOSSARY.md)
 - [编码与交互规范](CODING_STANDARDS.md)
 - [架构决策](docs/adr/)
+- [历史调研](docs/research/)
 - [验证记录与实机清单](docs/mvp-verification.md)
 
-先读 [AGENTS.md](AGENTS.md)。票据状态以 GitHub 为准；`.scratch/gboard-mvp/issues/` 仅保留迁移快照。
+先读 [AGENTS.md](AGENTS.md)。票据状态以 GitHub 为准。

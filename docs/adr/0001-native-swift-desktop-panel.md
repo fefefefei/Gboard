@@ -1,10 +1,12 @@
 ---
-status: accepted
+status: partially superseded by ADR-0002, ADR-0003
 ---
 
 # 采用原生 Swift 与桌面层常驻面板承载个人看板
 
-Gboard 需要在 macOS 桌面层实现实时关注、零开关直接操作、物理弹簧动效以及可控系统提醒，因此决定采用原生 `Swift`（`SwiftUI` + `AppKit`）构建独立 `.app`，以固定在桌面图标层的交互式 `NSPanel` 配合全局快捷键/菜单栏临时呼出顶层的方式运行，而不采用 macOS `WidgetKit` 或 `Electron`/`Tauri`。
+**现行适用范围**：本决策只保留桌面层 `NSPanel` 架构，即原生 `Swift` + `AppKit` 独立 `.app`、固定于桌面图标层的交互式 `NSPanel`，以及按全局快捷键临时呼出顶层。原决策中的 `SwiftUI` 视图层已由 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 修订为原生 `AppKit` 宿主内置 `WKWebView` 承载 WebUI；原决策中的菜单栏呼出入口已由 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md) 取消。下文保留决策当时的备选对比与后果记录。
+
+Gboard 需要在 macOS 桌面层实现实时关注、零开关直接操作、物理弹簧动效以及可控系统提醒，因此决定采用原生 `Swift` 构建独立 `.app`，以固定在桌面图标层的交互式 `NSPanel` 常驻运行，并可按全局快捷键临时呼出顶层，而不采用 macOS `WidgetKit` 或 `Electron`/`Tauri`。
 
 ## Considered Options
 
@@ -15,4 +17,4 @@ Gboard 需要在 macOS 桌面层实现实时关注、零开关直接操作、物
 
 - 必须处理 macOS 桌面层级窗口的平台特性（多 Space 粘滞、“点击壁纸显示桌面”时的可见性保持、Mission Control 与 Stage Manager 行为以及鼠标事件穿透/接收控制）。
 - 启用 `UNUserNotificationCenter` 定时通知与交互按钮要求产物以标准 `.app` Bundle 形态运行并具备有效的本地 Bundle Identifier 与自签名配置。
-- 后续修订说明：桌面层 `NSPanel` 常驻架构与本机 `.app` 形态保持不变；菜单栏零托盘收口见 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md)，视图渲染层已于 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 修订为由原生 `AppKit` 宿主嵌入 macOS 内置 `WKWebView` 承载，不再使用 `SwiftUI` 重写界面。
+- 菜单栏零托盘收口见 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md)；视图渲染层已于 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 修订为由原生 `AppKit` 宿主嵌入 macOS 内置 `WKWebView` 承载，不再使用 `SwiftUI` 重写界面。
