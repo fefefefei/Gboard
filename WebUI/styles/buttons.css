@@ -1,0 +1,48 @@
+.sym-btn {
+  appearance: none;
+  border: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--fill-1);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease, opacity 0.16s ease;
+}
+.sym-btn:not(:disabled):hover { background: var(--fill-2); transform: scale(1.06); }
+.sym-btn:not(:disabled):active { transform: scale(0.88); }
+.sym-btn.sm { width: 32px; height: 32px; }
+.sym-btn.md { width: var(--symbol-medium); height: var(--symbol-medium); }
+.sym-btn.lg { width: 38px; height: 38px; }
+.sym-btn.primary,
+.sym-btn.active-tool,
+.sym-btn.on,
+.sym-btn.goo-pull-btn { background: var(--inverse); color: var(--on-inverse); }
+.sym-btn.goo-pull-btn { transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sym-btn.primary:not(:disabled):hover,
+.sym-btn.active-tool:not(:disabled):hover,
+.sym-btn.on:not(:disabled):hover,
+.sym-btn.goo-pull-btn:not(:disabled):hover { background: var(--inverse); color: var(--on-inverse); transform: scale(1.06); }
+.sym-btn.celebrate { background: var(--green); color: #ffffff; }
+.sym-btn.celebrate:not(:disabled):hover { background: var(--green); color: #ffffff; }
+.sym-btn.danger { background: var(--overdue-wash); color: var(--overdue); }
+.sym-btn.danger:not(:disabled):hover { background: var(--overdue-wash-hover); }
+.sym-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+.sym-btn svg {
+  width: 17px; height: 17px;
+  stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+  fill: none; pointer-events: none;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sym-btn.active-tool svg { transform: rotate(45deg); }
+.sym-btn.rotate-open svg { transform: rotate(45deg); }
+.sym-btn.sm svg { width: 14px; height: 14px; }
+.sym-btn.md svg { width: var(--symbol-medium-glyph); height: var(--symbol-medium-glyph); }
+

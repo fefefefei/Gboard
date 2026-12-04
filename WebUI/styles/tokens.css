@@ -1,0 +1,83 @@
+:root {
+  --stage-bg: radial-gradient(110% 90% at 78% 12%, #24211f 0%, #141518 46%, #0b0c0e 100%);
+  --board: rgba(23, 23, 25, 0.86);
+  --vessel: rgba(255, 255, 255, 0.044);
+  --card: #1f1f22;
+  --surface: #252529;
+  --popover: #2a2a2f;
+  --fill-1: rgba(255, 255, 255, 0.075);
+  --fill-2: rgba(255, 255, 255, 0.13);
+  --fill-3: rgba(255, 255, 255, 0.20);
+  --inverse: #f3f2ee;
+  --on-inverse: #141416;
+  --btn-solid: #313133;
+  --text: #f3f2ee;
+  --text-2: rgba(243, 242, 238, 0.72);
+  --muted: rgba(243, 242, 238, 0.54);
+  --muted-2: rgba(243, 242, 238, 0.34);
+  --overdue: #FF4D42;
+  --overdue-wash: rgba(255, 77, 66, 0.14);
+  --overdue-wash-hover: rgba(255, 77, 66, 0.21);
+  --green: #34C759;
+  --green-soft: rgba(52, 199, 89, 0.16);
+  --green-text: #4cd964;
+  --perspective-size: 48px;
+  --tag-size: 20px;
+  --tag-glyph-size: 11px;
+  --card-title-gap: 8px;
+  --card-inset: 12px;
+  --symbol-medium: 36px;
+  --symbol-medium-glyph: 16px;
+  --rim: transparent;
+  --sh: 0;
+  --r-board: 28px;
+  --r-vessel: 20px;
+  --r-card: 16px;
+  --r-tile: 13px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body[data-theme="light"] {
+  --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
+  --board: rgba(247, 246, 243, 0.90);
+  --vessel: rgba(24, 24, 26, 0.045);
+  --card: #ffffff;
+  --surface: #eceae5;
+  --popover: #f7f6f3;
+  --fill-1: rgba(24, 24, 26, 0.065);
+  --fill-2: rgba(24, 24, 26, 0.11);
+  --fill-3: rgba(24, 24, 26, 0.17);
+  --inverse: #18181a;
+  --on-inverse: #f7f6f3;
+  --btn-solid: #dcdbd8;
+  --text: #18181a;
+  --text-2: rgba(24, 24, 26, 0.74);
+  --muted: rgba(24, 24, 26, 0.56);
+  --muted-2: rgba(24, 24, 26, 0.36);
+  --overdue: #D92D20;
+  --overdue-wash: rgba(217, 45, 32, 0.095);
+  --overdue-wash-hover: rgba(217, 45, 32, 0.145);
+  --green: #1F8B4C;
+  --green-soft: rgba(31, 139, 76, 0.13);
+  --green-text: #197A42;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+body {
+  color-scheme: dark;
+  background: var(--stage-bg);
+  overflow-x: hidden;
+  transition: background 0.35s ease, color 0.25s ease;
+}
+.tabular { font-variant-numeric: tabular-nums; }
+

@@ -1,0 +1,8 @@
+html[data-native] body { min-height: 0; height: 100vh; background: transparent; overflow: hidden; }
+html[data-native] .stage { padding: 0; height: 100vh; min-height: 0; gap: 0; }
+html[data-native] .board-window { width: 100%; height: 100%; max-width: none; max-height: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-native] .stage-grain,
+html[data-native] .macos-menubar,
+html[data-native] .proto-bar,
+html[data-native] .state-inspector,
+html[data-native] .window-resize { display: none; }

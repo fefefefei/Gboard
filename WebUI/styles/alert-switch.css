@@ -1,0 +1,245 @@
+.field-error { margin: 0; font-size: 12px; }
+.subview-foot {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 42px;
+  z-index: 20;
+}
+.editor-foot [hidden] { display: none; }
+.schedule-modes {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  align-items: center;
+  min-height: 42px;
+}
+.goo-fluid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.goo-fluid path { fill: var(--inverse); }
+.schedule-row, .schedule-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.schedule-row {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  justify-content: space-between;
+  min-height: 42px;
+  gap: 12px;
+  will-change: transform, opacity, filter;
+}
+.schedule-side { min-width: 0; }
+.schedule-side.schedule-primary { gap: 7px; }
+.schedule-side.end { margin-inline-start: auto; }
+.schedule-anchor { position: relative; z-index: 3; flex-shrink: 0; }
+.schedule-anchor svg { transition: none; }
+#scheduleCalendar:not(.on) { color: var(--text-2); }
+#scheduleCalendar svg { width: 22px; height: 22px; stroke-width: 1.65; }
+.goo-pull-btn {
+  z-index: 2;
+  will-change: translate, transform, opacity;
+}
+.goo-pull-btn svg {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.goo-pull-btn.open svg { transform: rotate(180deg); }
+.schedule-card-layer {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+  z-index: 30;
+}
+.schedule-card-layer.align-end { justify-content: flex-end; }
+.schedule-card {
+  background: var(--popover);
+  border-radius: var(--r-vessel);
+  padding: 14px;
+  border-color: var(--rim);
+  box-shadow: 0 0 0 var(--sh) transparent;
+  max-width: 100%;
+  max-height: 296px;
+  overflow-y: auto;
+  pointer-events: auto;
+  will-change: transform, opacity, clip-path;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill-2) transparent;
+}
+.schedule-card::-webkit-scrollbar,
+.time-col::-webkit-scrollbar { width: 4px; }
+.schedule-card::-webkit-scrollbar-thumb,
+.time-col::-webkit-scrollbar-thumb { background: var(--fill-2); border-radius: 999px; }
+.schedule-card-split {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+.cal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cal-head, .time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+}
+.cal-title {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cal-title:hover { background: var(--fill-1); }
+.cal-nav { display: inline-flex; align-items: center; gap: 4px; }
+.cal-nav .sym-btn.sm { width: 26px; height: 26px; }
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 28px);
+  gap: 3px;
+}
+.cal-dow {
+  width: 28px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--muted);
+}
+.cal-day {
+  appearance: none;
+  border: 0;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 540;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.cal-day:not(.on):hover { background: var(--fill-2); transform: scale(1.06); }
+.cal-day.outside { color: var(--muted-2); }
+.cal-day.today { background: var(--fill-1); font-weight: 640; }
+.cal-day.today:not(.on)::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.cal-day.on {
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-weight: 620;
+}
+.cal-day.on:hover {
+  background: var(--inverse);
+  color: var(--on-inverse);
+  transform: scale(1.06);
+}
+.time-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 122px;
+}
+.time-readout {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  padding-left: 4px;
+}
+.time-readout.empty { color: var(--muted); }
+.time-head .sym-btn.sm { width: 26px; height: 26px; }
+.time-cols {
+  display: grid;
+  grid-template-columns: repeat(2, 54px);
+  gap: 6px;
+  background: var(--card);
+  border-radius: var(--r-tile);
+  padding: 4px;
+  height: 204px;
+}
+.time-col {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill-2) transparent;
+}
+.time-opt {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  height: 26px;
+  flex: 0 0 26px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 560;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.time-opt:hover { background: var(--fill-1); color: var(--text); }
+.time-opt.on { background: var(--inverse); color: var(--on-inverse); font-weight: 620; }
+.schedule-card-weekdays {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.schedule-card-weekdays .weekday-pill {
+  background: var(--card);
+  width: 28px;
+  height: 28px;
+}
+.schedule-card-weekdays .weekday-pill.on {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+@container (max-width: 440px) {
+  .schedule-card-split { flex-direction: column; }
+  .time-cols { grid-template-columns: repeat(2, 1fr); height: 156px; }
+}
+#edNote, #edNotePreview { height: 76px; overflow: auto; resize: none; }
+.settings-panel .setting-value { text-align: right; color: var(--muted); }
+.setting-path { font-size: 11px; overflow-wrap: anywhere; }
+.setting-path[hidden] { display: none; }
+.key-recording { background: var(--inverse); color: var(--on-inverse); }
+:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+.field-input:focus-visible, .field-textarea:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }

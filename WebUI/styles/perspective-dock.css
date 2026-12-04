@@ -1,0 +1,167 @@
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.view-dock {
+  position: relative;
+  width: var(--perspective-size);
+  height: 48px;
+  flex-shrink: 0;
+  transition: scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.view-dock:not(.expanded):hover { scale: 1.06; }
+.view-dock:not(.expanded):active { scale: 0.92; }
+.view-dock-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--perspective-size);
+  height: 48px;
+  border-radius: 24px;
+  background: var(--surface);
+  transform-origin: 24px 24px;
+  will-change: width, transform;
+}
+.view-dock-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--perspective-size);
+  height: 48px;
+  border-radius: 24px;
+  overflow: hidden;
+  transform-origin: 24px 24px;
+  will-change: width, transform;
+}
+.view-dock-track {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 128px;
+  height: 40px;
+  will-change: transform;
+}
+.view-icons {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 4px;
+}
+.view-icons > * {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  position: relative;
+}
+.view-icons.base button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 20px;
+  outline: none;
+  padding: 0;
+}
+.view-icons.base button.has-dot::after {
+  content: "";
+  position: absolute;
+  top: 7px; right: 7px;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.view-icons.top { pointer-events: none; color: var(--on-inverse); }
+.view-icons svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+.view-indicator {
+  position: absolute;
+  left: 0; top: 0;
+  width: 40px; height: 40px;
+  border-radius: 20px;
+  background: var(--inverse);
+  pointer-events: none;
+}
+
+.overdue-trigger-wrap {
+  width: 44px;
+  height: 44px;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.overdue-trigger-wrap.hidden {
+  width: 0;
+  opacity: 0;
+  transform: scale(0.6);
+  margin-left: -8px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.overdue-trigger-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: var(--overdue-wash);
+  color: var(--overdue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease;
+}
+.overdue-trigger-btn:hover { background: var(--overdue-wash-hover); transform: scale(1.06); }
+.overdue-trigger-btn:active { transform: scale(0.9); }
+.overdue-trigger-btn.active { background: var(--overdue); color: #ffffff; }
+.overdue-trigger-btn svg {
+  width: 17px; height: 17px;
+  fill: none; stroke: currentColor; stroke-width: 1.9;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.overdue-badge-num {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--overdue);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.overdue-trigger-btn.active .overdue-badge-num {
+  background: var(--on-inverse);
+  color: var(--overdue);
+}
+

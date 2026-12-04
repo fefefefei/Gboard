@@ -1,0 +1,50 @@
+.orb-surface {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.orb-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIj48ZmlsdGVyIGlkPSJuIj48ZmVUdXJidWxlbmNlIHR5cGU9ImZyYWN0YWxOb2lzZSIgYmFzZUZyZXF1ZW5jeT0iMC44NSIgbnVtT2N0YXZlcz0iMyIgc3RpdGNoVGlsZXM9InN0aXRjaCIvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbHRlcj0idXJsKCNuKSIvPjwvc3ZnPg==");
+  background-size: 72px 72px;
+  mix-blend-mode: overlay;
+  opacity: 0.36;
+  pointer-events: none;
+}
+.orb-surface > svg,
+.orb-surface > .glyph {
+  position: relative;
+  z-index: 1;
+}
+@keyframes orbPopIn {
+  0% { transform: scale(0.42); opacity: 0; }
+  65% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.orb-enter {
+  animation: orbPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tag-badge {
+  width: var(--tag-size);
+  height: var(--tag-size);
+  border-radius: 50%;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.tag-badge svg {
+  width: var(--tag-glyph-size);
+  height: var(--tag-glyph-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+

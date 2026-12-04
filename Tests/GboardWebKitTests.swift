@@ -560,6 +560,70 @@ final class GboardWebKitTests: XCTestCase {
         for script in scripts { XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(script).path), "Packaged WebUI is missing \(script)") }
     }
 
+    func testHTTPPreviewBootstrapsAndPreservesInMemoryEventsAcrossViews() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let server = Process()
+        server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        server.arguments = [root.appendingPathComponent("scripts/preview.py").path, "--port", "0"]
+        let output = Pipe()
+        server.standardOutput = output
+        server.standardError = FileHandle.nullDevice
+        try server.run()
+        defer { kill(server.processIdentifier, SIGKILL); server.waitUntilExit() }
+        let announcement = String(data: output.fileHandleForReading.availableData, encoding: .utf8) ?? ""
+        let address = try XCTUnwrap(announcement.split(separator: " ").last).trimmingCharacters(in: .whitespacesAndNewlines)
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        let window = NSWindow(contentRect: webView.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = webView
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let tracker = WKUserScript(source: "window.__gboardErrors = []; window.addEventListener('error', e => window.__gboardErrors.push(e.message)); window.addEventListener('unhandledrejection', e => window.__gboardErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        webView.configuration.userContentController.addUserScript(tracker)
+        webView.load(URLRequest(url: try XCTUnwrap(URL(string: address))))
+        for _ in 0..<100 {
+            if (try? await webView.evaluateJavaScript("document.querySelector('[aria-label=新建事件]')?.innerHTML.includes('svg')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let result = try await webView.callAsyncJavaScript("""
+            const wait = async check => {
+                for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50));
+                if (!check()) throw new Error('Preview interaction did not finish: ' + check.toString() + '; errors: ' + JSON.stringify(window.__gboardErrors));
+            };
+            document.querySelector('[aria-label="今日已完成"]').click();
+            await wait(() => document.querySelector('.subview-title')?.textContent === '今日已完成');
+            document.querySelector('[aria-label="今日待办"]').click();
+            await wait(() => document.querySelector('.subview-title')?.textContent === '今日待办');
+            document.querySelector('[aria-label="新建事件"]').click();
+            document.querySelector('[aria-label="标题"], #edTitle').value = 'HTTP preview probe';
+            document.querySelector('#edTitle').dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('#eventForm').requestSubmit();
+            await wait(() => document.body.innerText.includes('HTTP preview probe'));
+            document.querySelector('[aria-label="设置"]').click();
+            await wait(() => document.querySelector('[data-module="app-settings"]'));
+            document.querySelector('[aria-label="设置"]').click();
+            for (const label of ['计划', '归档', '今日']) {
+                const dock = document.querySelector('#viewDock');
+                if (!dock.classList.contains('expanded')) dock.querySelector('[aria-selected="true"]').click();
+                dock.querySelector(`[aria-label="${label}"]`).click();
+                await new Promise(r => setTimeout(r, 400));
+            }
+            document.querySelector('[aria-label="逾期"]').click();
+            await wait(() => document.querySelector('[data-module="overdue-board"]'));
+            document.querySelector('[aria-label="逾期"]').click();
+            await wait(() => document.body.innerText.includes('HTTP preview probe'));
+            return { native: window.GboardBridge.isNative, errors: window.__gboardErrors,
+                resources: performance.getEntriesByType('resource').map(item => item.name) };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(result?["native"] as? Bool, false)
+        XCTAssertEqual(result?["errors"] as? [String], [])
+        let loaded = try XCTUnwrap(result?["resources"] as? [String])
+        XCTAssertTrue(loaded.contains { $0.contains("/modules/") })
+        XCTAssertTrue(loaded.contains { $0.contains("/styles/") })
+        XCTAssertTrue(loaded.allSatisfy { $0.hasPrefix("http://127.0.0.1:") })
+    }
+
     private func ids(_ value: Any?) -> [String] {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }

@@ -33,8 +33,7 @@ verify_bundle() {
     [[ "$actual_identifier" == com.fefefefei.Gboard ]]
     /usr/bin/codesign --verify --deep --strict --verbose=2 "$candidate"
     /usr/bin/codesign --display --verbose=4 "$candidate" 2>&1 | /usr/bin/grep -Fx "Authority=$signing_identity" >/dev/null
-    [[ -s "$candidate/Contents/Resources/WebUI/index.html" ]]
-    [[ -s "$candidate/Contents/Resources/WebUI/vendor/markdown-it-14.1.0.min.js" ]]
+    python3 "$project_dir/scripts/verify-source.py" "$candidate/Contents/Resources/WebUI"
 }
 
 mkdir -p "$build_root/backups"

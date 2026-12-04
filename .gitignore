@@ -11,3 +11,4 @@ DerivedData/
 *.mobileprovision
 .video_agent/
 out/
+__pycache__/

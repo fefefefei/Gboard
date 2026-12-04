@@ -1,0 +1,143 @@
+import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
+
+function runFlip(containerEl, selector, mutateFn, dur = 280) {
+  if (!containerEl || engine.reduceMotion) {
+    mutateFn();
+    return;
+  }
+  const beforeEls = [...containerEl.querySelectorAll(selector)];
+  const beforeRects = new Map(beforeEls.map(el => [el, el.getBoundingClientRect()]));
+  mutateFn();
+  const afterEls = [...containerEl.querySelectorAll(selector)];
+  afterEls.forEach(el => {
+    const prev = beforeRects.get(el);
+    if (!prev) return;
+    const next = el.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (Math.hypot(dx, dy) < 0.5) return;
+    el.animate(
+      [
+        { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` },
+        { transform: 'translate(0px, 0px)' }
+      ],
+      { duration: dur / engine.timeScale, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+  });
+}
+
+let viewDisposers = [];
+function disposeViewEffects() {
+  viewDisposers.forEach(fn => fn());
+  viewDisposers = [];
+}
+
+function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail } = {}) {
+  if (!groupEl || groupEl.dataset.elasticMounted) return;
+  const buttons = [...groupEl.querySelectorAll('.seg-pill')];
+  if (buttons.length < 2) return;
+  groupEl.dataset.elasticMounted = '1';
+
+  const track = document.createElement('span');
+  track.className = 'seg-pills-track';
+  const base = document.createElement('span');
+  base.className = 'seg-pills-base';
+  buttons.forEach(b => base.appendChild(b));
+
+  const ind = document.createElement('span');
+  ind.className = 'elastic-seg-ind';
+  const top = document.createElement('span');
+  top.className = 'elastic-seg-top';
+  top.setAttribute('aria-hidden', 'true');
+  buttons.forEach(b => {
+    const clone = document.createElement('span');
+    clone.className = 'seg-pill-ghost';
+    clone.innerHTML = b.innerHTML;
+    top.appendChild(clone);
+  });
+
+  track.append(base, ind, top);
+  groupEl.appendChild(track);
+  groupEl.classList.add('elastic-mounted');
+
+  const L = mk(0, TOKENS.dockLead);
+  const R = mk(20, TOKENS.dockLead);
+
+  function activeMetrics() {
+    const idx = Math.max(0, buttons.findIndex(b => b.classList.contains('on')));
+    const b = buttons[idx];
+    const w = b ? b.offsetWidth : 0;
+    const left = b ? b.offsetLeft : 0;
+    const h = track.offsetHeight || 24;
+    const tw = track.offsetWidth || 80;
+    return { idx, left, right: left + w, w, h, tw };
+  }
+
+  function sync(immediate = false) {
+    const m = activeMetrics();
+    if (m.w <= 0) return;
+    if (immediate) {
+      L.x = L.t = m.left;
+      R.x = R.t = m.right;
+      L.v = R.v = 0;
+      return;
+    }
+    const curCenter = (L.x + R.x) / 2;
+    const nextCenter = (m.left + m.right) / 2;
+    const dir = Math.sign(nextCenter - curCenter);
+    if (dir === 0) {
+      tune(L, 600, 44);
+      tune(R, 600, 44);
+    } else {
+      const [lTok, rTok] = dir > 0 ? [trail, TOKENS.dockLead] : [TOKENS.dockLead, trail];
+      tune(L, ...lTok);
+      tune(R, ...rTok);
+    }
+    L.t = m.left;
+    R.t = m.right;
+  }
+
+  sync(true);
+
+  const hook = () => {
+    const m = activeMetrics();
+    if (m.w <= 0) return;
+    let l = L.x, r = R.x;
+    if (r < l) [l, r] = [r, l];
+    const iw = Math.max(r - l, 18);
+    const refW = Math.max(m.w, 24);
+    const ih = m.h * clamp(1 / Math.sqrt(iw / refW), 0.78, 1.04);
+    const topY = (m.h - ih) / 2;
+    ind.style.width = f2(iw) + 'px';
+    ind.style.height = f2(ih) + 'px';
+    ind.style.transform = `translate3d(${f2(l)}px,${f2(topY)}px,0)`;
+    top.style.clipPath = `inset(${f2(topY)}px ${f2(Math.max(0, m.tw - l - iw))}px ${f2(Math.max(0, m.h - topY - ih))}px ${f2(Math.max(0, l))}px round 999px)`;
+  };
+
+  engine.frameHooks.add(hook);
+  hook();
+
+  groupEl._syncElastic = sync;
+  groupEl._isElasticAt = idx => {
+    const b = buttons[idx];
+    if (!b || b.offsetWidth <= 0) return false;
+    const left = b.offsetLeft;
+    const right = left + b.offsetWidth;
+    if (Math.abs(L.t - left) > 0.5 || Math.abs(R.t - right) > 0.5) return false;
+    return L.x >= left - 4 && L.x <= left + 4 && R.x >= right - 2 && R.x <= right + 4;
+  };
+  if (autoClick) groupEl.addEventListener('click', () => requestAnimationFrame(() => sync(false)));
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    if (Math.abs(L.v) < 0.5 && Math.abs(R.v) < 0.5) sync(true);
+  }) : null;
+  if (ro) ro.observe(track);
+
+  viewDisposers.push(() => {
+    engine.springs.delete(L);
+    engine.springs.delete(R);
+    engine.frameHooks.delete(hook);
+    if (ro) ro.disconnect();
+  });
+}
+
+export { runFlip, viewDisposers, disposeViewEffects, mountElasticSegmented };

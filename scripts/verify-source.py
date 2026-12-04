@@ -1,25 +1,77 @@
 from pathlib import Path
 import re
 import subprocess
-import tempfile
+import sys
+from urllib.parse import unquote, urlsplit
 
-root = Path(__file__).resolve().parents[1]
-webui = root / 'WebUI'
-html = (webui / 'index.html').read_text()
+from webui_resources import WEBUI, resources
+
 failures = []
-for name in re.findall(r'<script[^>]*src="([^"]+)"', html):
-    if re.match(r'^(https?:)?//', name) or not (webui / name).is_file():
-        failures.append(f'Nonlocal or missing resource: {name}')
-for index, source in enumerate(re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html)):
-    with tempfile.NamedTemporaryFile(suffix='.js', mode='w') as script:
-        script.write(source)
-        script.flush()
-        result = subprocess.run(['node', '--check', script.name], capture_output=True, text=True)
+paths = resources()
+manifest = set(paths)
+
+
+def check_reference(source, reference):
+    url = urlsplit(reference)
+    if reference.startswith(('#', 'data:')):
+        return
+    if url.scheme or url.netloc:
+        failures.append(f'Nonlocal resource in {source}: {reference}')
+        return
+    target = (WEBUI / source).parent / unquote(url.path)
+    try:
+        name = target.resolve().relative_to(WEBUI.resolve()).as_posix()
+    except ValueError:
+        failures.append(f'Resource escapes WebUI in {source}: {reference}')
+        return
+    if name not in manifest:
+        failures.append(f'Unpackaged resource in {source}: {reference}')
+
+
+exports = {}
+imports = []
+for name in paths:
+    path = WEBUI / name
+    if path.suffix not in {'.html', '.css', '.js'}:
+        continue
+    source = path.read_text()
+    references = []
+    if path.suffix == '.html':
+        references += re.findall(r'<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"', source)
+        if re.search(r'<style\b|<script\b[^>]*>\s*[^<\s]', source):
+            failures.append(f'Inline stylesheet or script in {name}')
+    elif path.suffix == '.css':
+        references += [m[1] for m in re.findall(r'url\(\s*([\'"]?)(.*?)\1\s*\)', source)]
+        references += re.findall(r'@import\s+[\'"]([^\'"]+)', source)
+        if source.count('{') != source.count('}'):
+            failures.append(f'Unbalanced stylesheet in {name}')
+    else:
+        result = subprocess.run(['node', '--input-type=module', '--check'], input=source, capture_output=True, text=True)
         if result.returncode:
-            failures.append(f'Inline script {index}: {result.stderr}')
-result = subprocess.run(['node', '--check', str(webui / 'GboardBridge.js')], capture_output=True, text=True)
-if result.returncode:
-    failures.append(result.stderr)
+            failures.append(f'{name}: {result.stderr}')
+        references += re.findall(r'\b(?:from\s*|import\s*(?:\(\s*)?)[\'"]([^\'"]+)', source)
+        for names, target in re.findall(r'import\s*\{([^}]+)\}\s*from\s*[\'"]([^\'"]+)', source):
+            imports.append((name, target, [n.strip() for n in names.split(',')]))
+        exports[name] = set(n.strip() for group in re.findall(r'export\s*\{([^}]+)\}', source) for n in group.split(','))
+    for reference in references:
+        check_reference(name, reference)
+
+for source, reference, names in imports:
+    target = ((WEBUI / source).parent / reference).resolve().relative_to(WEBUI.resolve()).as_posix()
+    for name in names:
+        if name not in exports.get(target, set()):
+            failures.append(f'Missing export {name} in {target}, imported by {source}')
+
+if len(sys.argv) > 1:
+    bundle = Path(sys.argv[1])
+    for name in paths:
+        target = bundle / name
+        if not target.is_file() or target.read_bytes() != (WEBUI / name).read_bytes():
+            failures.append(f'Missing or stale packaged resource: {name}')
+    extras = {p.relative_to(bundle).as_posix() for p in bundle.rglob('*') if p.is_file()} - manifest
+    if extras:
+        failures.append(f'Unexpected packaged resources: {extras}')
+
 if failures:
     raise SystemExit('\n'.join(failures))
-print('JavaScript syntax and offline script resources: PASS')
+print(f'JavaScript syntax, module exports and offline resources: PASS ({len(paths)} files)')

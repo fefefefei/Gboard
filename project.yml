@@ -40,14 +40,11 @@ targets:
         script: |
           set -eu
           resource_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/WebUI"
-          mkdir -p "$resource_dir"
-          cp "${SRCROOT}/WebUI/index.html" "$resource_dir/index.html"
-          cp "${SRCROOT}/WebUI/GboardBridge.js" "$resource_dir/GboardBridge.js"
-          ditto "${SRCROOT}/WebUI/vendor" "$resource_dir/vendor"
+          python3 "${SRCROOT}/scripts/webui_resources.py" "$resource_dir"
+        basedOnDependencyAnalysis: false
         inputFiles:
-          - $(SRCROOT)/WebUI/index.html
-          - $(SRCROOT)/WebUI/GboardBridge.js
-          - $(SRCROOT)/WebUI/vendor/markdown-it-14.1.0.min.js
+          - $(SRCROOT)/scripts/webui-resources.txt
+          - $(SRCROOT)/scripts/webui_resources.py
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/WebUI/index.html
   GboardTests:

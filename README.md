@@ -11,13 +11,13 @@
 | 路径 | 内容 |
 | --- | --- |
 | `Sources/` | 原生代码：`GboardApp`（`NSPanel` 桌面壳、`WKWebView` 宿主与 `GboardBridge`）、`GboardCore`（`BoardEngine` 领域引擎）、`GboardSystem`（全局快捷键、多屏定位、通知与偏好） |
-| `WebUI/` | 生产界面源码：`index.html`（单文件界面）、`GboardBridge.js`（原生桥接）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
+| `WebUI/` | 生产界面源码：`index.html`（入口）、`modules/`（ES Modules）、`styles/`（样式）、`GboardBridge.js`（原生消息适配）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
 | `Tests/` | XCTest：领域引擎、系统服务、多屏定位、桥接编解码，以及加载打包后 WebUI 的 `WKWebView` 集成测试 |
-| `scripts/` | `verify-source.py`（JavaScript 语法与离线脚本资源检查）与 `build-install.sh`（签名安装） |
+| `scripts/` | `preview.py`（本地预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源打包）与 `build-install.sh`（签名安装） |
 | `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`research/` 历史调研、`mvp-verification.md` 验证记录 |
 | `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
 
-生产源码只有 `Sources/` 与 `WebUI/`。构建时 `project.yml` 的 `Package Offline WebUI` 脚本把 `WebUI/index.html`、`WebUI/GboardBridge.js` 与 `WebUI/vendor/` 复制到应用包的 `Contents/Resources/WebUI/`。`Gboard.xcodeproj/`、`build/` 与 `.build/` 是本机构建产物，已被 `.gitignore` 忽略。
+生产源码只有 `Sources/` 与 `WebUI/`。构建时 `project.yml` 的 `Package Offline WebUI` 脚本按 `scripts/webui-resources.txt` 复制全部运行资源到应用包的 `Contents/Resources/WebUI/`，保留模块的相对路径；测试文件不打包。`Gboard.xcodeproj/`、`build/` 与 `.build/` 是本机构建产物，已被 `.gitignore` 忽略。
 
 ## 构建与验证
 
@@ -28,6 +28,18 @@ xcodegen generate --spec project.yml
 xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test
 python3 scripts/verify-source.py
 node --test WebUI/GboardBridge.test.cjs
+```
+
+## WebUI 模块边界
+
+`modules/app.js` 负责启动、顶栏事件与预览控制。`state.js` 持有领域快照、视角状态和原生同步状态；`calendar.js` 负责事件分桶与内存预览的日期推进，`native-state.js` 负责原生权威快照与命令往返，`preview-store.js` 提供内存种子与模拟时钟。
+
+`motion.js` 是弹簧参数与逐帧引擎的唯一来源。`focus-card.js`、`perspective-dock.js`、`hold-confirm.js`、`alert-switch.js`、`tag-picker.js` 与共享控件各自承载对应交互；六个视角的渲染入口独立，`desktop-board.js` 统一管理视角切换与过渡。`styles/` 按对应职责拆分，入口的加载顺序保留原有 CSS 层叠关系。
+
+增加运行资源时，同步更新 `scripts/webui-resources.txt`。`verify-source.py` 校验清单、全部 JavaScript 语法、模块引用与导出、样式引用及离线资源；可追加构建包内的 WebUI 路径，逐文件校验打包内容：
+
+```sh
+python3 scripts/verify-source.py build/DerivedData/Build/Products/Debug/Gboard.app/Contents/Resources/WebUI
 ```
 
 ## 本机安装与运行数据
@@ -49,10 +61,10 @@ bash scripts/build-install.sh
 ## 浏览器预览
 
 ```sh
-python3 -m http.server 4173 --bind 127.0.0.1 -d WebUI
+python3 scripts/preview.py
 ```
 
-打开 <http://127.0.0.1:4173/index.html>。浏览器使用内存模拟数据与模拟时钟；应用包通过 `gboard://app/index.html` 离线加载同一套界面，使用 Swift 权威状态与真实时间。
+打开 <http://127.0.0.1:4173/index.html>。用 `--port 4180` 指定其他端口，按 `Ctrl-C` 停止服务。ES Modules 预览须通过此 HTTP 入口加载。浏览器使用内存模拟数据与模拟时钟；应用包通过 `gboard://app/index.html` 离线加载同一套界面，使用 Swift 权威状态与真实时间。
 
 ## 项目资料
 

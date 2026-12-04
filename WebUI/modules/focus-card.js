@@ -1,0 +1,507 @@
+import { boardState, nativeState, railPress, ui, viewState } from './state.js';
+import { TOKENS, after, clamp, engine, f2, mk } from './motion.js';
+import { perspectiveDock } from './perspective-dock.js';
+import { renderInspectorOnly } from './inspector.js';
+import { archiveEvent, formatYMD, getBuckets, getTag, isOverdue, localTimestamp, syncCalendar } from './calendar.js';
+import { renderCurrentView, switchWindowView } from './desktop-board.js';
+import { isNative } from './environment.js';
+import { nativeCommand, reportNativeError } from './native-state.js';
+import { simNow } from './preview-store.js';
+import { bindHoldConfirmBtn, bindHoldToArchiveBtn } from './hold-confirm.js';
+import { openUnifiedEditor } from './event-editor.js';
+import { renderOverview } from './overview.js';
+
+let focusDeck;
+function mountFocusCard() {
+  let rows = [];
+  let listContainers = [];
+  const pendingExits = new Set();
+  let departures = [];
+  const detailFades = new Map();
+
+  function registerContainer(el, colType) {
+    const cards = [...el.querySelectorAll('.ex-card')];
+    const gap = 8;
+    let accY = 0;
+
+    const cardMeta = cards.map((card, idx) => {
+      const head = card.querySelector('.ex-head') || card;
+      const more = card.querySelector('.ex-more');
+      const baseH = Math.max(36, Math.ceil(head.getBoundingClientRect().height));
+      const fullH = baseH;
+      const homeY = accY;
+      accY += baseH + gap;
+      return { card, head, more, baseH, fullH, homeY, idx, id: card.dataset.cardId };
+    });
+
+    const focusedMeta = ui.focusedId ? cardMeta.find(m => m.id === ui.focusedId) : null;
+    const sameColFocused = Boolean(focusedMeta);
+    const deltaH = focusedMeta ? (focusedMeta.fullH - focusedMeta.baseH) : 0;
+
+    cardMeta.forEach(m => {
+      const isFocused = ui.focusedId === m.id;
+      const initY = isFocused ? m.homeY : (sameColFocused && m.idx > focusedMeta.idx ? m.homeY + deltaH : m.homeY);
+
+      const r = {
+        id: m.id,
+        colType,
+        el: m.card,
+        head: m.head,
+        more: m.more,
+        baseH: m.baseH,
+        fullH: m.fullH,
+        homeY: m.homeY,
+        idx: m.idx,
+        bh: mk(m.baseH, [260, 24]),
+        p: mk(isFocused ? 1 : 0, [240, 21]),
+        a: mk(isFocused ? 1 : 0, [260, 28]),
+        y: mk(initY, TOKENS.cardPosition),
+        drop: mk(viewState.columnEntering && el.closest('.compressed') ? -1 : 0, TOKENS.columnFall),
+        arrivalTravel: m.homeY + m.baseH + 24,
+        o: mk(sameColFocused ? (isFocused ? 1 : 0.56) : 1, TOKENS.cardFade),
+        s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, [300, 26])
+      };
+      m.card.style.height = m.baseH + 'px';
+      m.card.style.transform = `translateY(${initY + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
+      m.card.style.opacity = String(r.o.x);
+      m.card.style.zIndex = isFocused ? 6 : 1;
+      m.card.classList.toggle('expanded', isFocused);
+      m.card.classList.toggle('recessed', sameColFocused && !isFocused);
+      rows.push(r);
+      if (viewState.columnEntering && el.closest('.compressed')) {
+        const groupDelay = el.closest('.compressed') ? 0 : 0.10;
+        const rowDelay = (cardMeta.length - 1 - m.idx) * 0.035;
+        after(groupDelay + rowDelay + 0.08, () => { r.drop.t = 0; });
+      }
+      if (!m.more) return;
+
+      m.head.addEventListener('click', e => {
+        if (m.card.closest('.compressed')) return;
+        e.stopPropagation();
+        if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
+        setFocused(ui.focusedId === r.id ? null : r.id);
+      });
+
+      bindCardActions(m.card, r);
+    });
+
+    const totalH = Math.max(40, accY);
+    listContainers.push({ el, totalH, colType });
+    el.style.minHeight = Math.ceil(totalH + (sameColFocused ? deltaH + 8 : 0)) + 'px';
+  }
+
+  function remeasureTargets() {
+    if (!rows.length) return;
+    const gap = 8;
+    const focusedRow = ui.focusedId ? rows.find(x => x.id === ui.focusedId && !x.exiting) : null;
+    listContainers.forEach(c => {
+      const colRows = rows.filter(r => r.colType === c.colType && !r.exiting);
+      let accY = 0;
+      colRows.forEach(r => {
+        const nextBase = Math.max(36, Math.ceil(r.more ? r.head.getBoundingClientRect().height : r.el.scrollHeight));
+        r.baseH = nextBase;
+        r.bh.t = nextBase;
+        r.fullH = nextBase;
+        r.homeY = accY;
+        accY += nextBase + gap;
+      });
+      const focusedHere = focusedRow && focusedRow.colType === c.colType;
+      const deltaH = focusedHere ? (focusedRow.fullH - focusedRow.baseH) : 0;
+      colRows.forEach(r => {
+        if (focusedHere && r.idx > focusedRow.idx) {
+          r.y.t = r.homeY + deltaH;
+        } else {
+          r.y.t = r.homeY;
+        }
+      });
+      c.totalH = Math.max(40, accY);
+    });
+  }
+
+  function setFocused(id) {
+    ui.focusedId = id;
+    ui.lastAction = id ? `focus-card:${id}` : 'focus-collapse';
+    engine.activeToken = id ? 'expand-card(240,21)' : 'collapse-card(240,21)';
+    const activeRow = id ? rows.find(x => x.id === id && !x.exiting) : null;
+    const deltaH = activeRow ? (activeRow.fullH - activeRow.baseH) : 0;
+
+    rows.forEach(r => {
+      if (r.exiting) return;
+      if (!id) {
+        r.a.t = 0;
+        r.p.t = 0;
+        r.y.t = r.homeY;
+        r.o.t = 1;
+        r.s.t = 1;
+        r.el.classList.remove('expanded', 'recessed');
+        r.el.style.zIndex = 1;
+      } else if (r.id === id) {
+        r.el.classList.add('expanded');
+        r.el.classList.remove('recessed');
+        r.el.style.zIndex = 6;
+        r.p.t = 1;
+        r.y.t = r.homeY;
+        r.o.t = 1;
+        r.s.t = 1.018;
+        after(0.08, () => { if (ui.focusedId === id && !r.exiting) r.a.t = 1; });
+
+        const scroller = r.el.closest('.ex-list-scroll');
+        if (scroller) {
+          const needBottom = r.homeY + r.fullH + 12;
+          const visBottom = scroller.scrollTop + scroller.clientHeight;
+          if (needBottom > visBottom) {
+            scroller.scrollTo({ top: Math.max(0, needBottom - scroller.clientHeight), behavior: engine.reduceMotion ? 'auto' : 'smooth' });
+          } else if (r.homeY < scroller.scrollTop) {
+            scroller.scrollTo({ top: Math.max(0, r.homeY - 4), behavior: engine.reduceMotion ? 'auto' : 'smooth' });
+          }
+        }
+      } else if (activeRow && r.colType === activeRow.colType) {
+        r.el.classList.remove('expanded');
+        r.el.classList.add('recessed');
+        r.el.style.zIndex = 1;
+        r.a.t = 0;
+        r.p.t = 0;
+        r.o.t = 0.56;
+        r.s.t = 0.968;
+        r.y.t = r.idx > activeRow.idx ? r.homeY + deltaH : r.homeY;
+      } else {
+        r.el.classList.remove('expanded', 'recessed');
+        r.el.style.zIndex = 1;
+        r.a.t = 0;
+        r.p.t = 0;
+        r.y.t = r.homeY;
+        r.o.t = 1;
+        r.s.t = 1;
+      }
+    });
+    renderInspectorOnly();
+  }
+
+  function exitCard(cardId, onDone) {
+    const r = rows.find(x => x.id === cardId);
+    if (!r) { if (onDone) onDone(); return; }
+    if (r.exiting) return;
+    r.exiting = true;
+    pendingExits.add({ row: r, commit: onDone });
+    setTimeout(() => {
+      const entry = [...pendingExits].find(item => item.row === r);
+      if (!entry) return;
+      pendingExits.delete(entry);
+      entry.commit?.();
+    }, 1500);
+    r.el.style.pointerEvents = 'none';
+    r.el.classList.remove('expanded', 'recessed');
+    r.el.style.zIndex = 2;
+    r.o.t = 0;
+    r.s.t = 0.96;
+    r.a.t = 0;
+    r.p.t = 0;
+    ui.focusedId = null;
+
+    const gap = 8;
+    let accY = 0;
+    rows.forEach(item => {
+      if (item.colType !== r.colType || item.exiting) return;
+      item.homeY = accY;
+      item.y.t = accY;
+      accY += item.baseH + gap;
+      item.a.t = 0;
+      item.p.t = 0;
+      item.o.t = 1;
+      item.s.t = 1;
+      item.el.classList.remove('expanded', 'recessed');
+      item.el.style.zIndex = 1;
+    });
+    const cRec = listContainers.find(c => c.colType === r.colType);
+    if (cRec) cRec.totalH = Math.max(0, accY);
+
+  }
+
+  function bindCardActions(card, row) {
+    const ev = boardState.store.events.find(e => e.id === row.id);
+    const rule = row.id.startsWith('rule:') ? boardState.store.rules.find(r => r.id === row.id.slice(5)) : null;
+    if (!ev && !rule) return;
+
+    const finish = () => {
+      if (ui.view === 'overdue' && !getBuckets().overdue.length) {
+        switchWindowView(perspectiveDock.selectedKey());
+      } else {
+        renderCurrentView();
+      }
+    };
+    const mutate = (command, change) => exitCard(row.id, () => {
+      if (isNative) {
+        nativeCommand(command, { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) }).then(finish).catch(reportNativeError);
+        return;
+      }
+      if (!(ev ? boardState.store.events.includes(ev) : boardState.store.rules.includes(rule))) return;
+      change(simNow());
+      finish();
+    });
+
+    const complete = card.querySelector('[data-hold-complete]');
+    if (complete) {
+      const wasOverdue = isOverdue(ev);
+      bindHoldConfirmBtn(complete, {
+        confettiColor: getTag(ev.tagId).color,
+        withConfetti: true,
+        onConfirm: () => mutate('completeEvent', now => {
+          ev.completedAt = localTimestamp(now);
+          ev.status = 'completed';
+          if (wasOverdue || isOverdue({ ...ev, status: 'open' }, now)) {
+            archiveEvent(ev, now);
+          }
+          ui.lastAction = `hold-complete:${ev.id}`;
+        })
+      });
+    }
+
+    const archive = card.querySelector('[data-hold-archive]');
+    if (archive) bindHoldToArchiveBtn(archive, {
+      onCommit: () => mutate('archiveRecord', now => {
+        if (rule) {
+          archiveEvent(rule, now);
+          boardState.store.events.filter(item => item.ruleId === rule.id && item.status === 'open')
+            .forEach(item => archiveEvent(item, now));
+        } else {
+          archiveEvent(ev, now);
+        }
+        ui.lastAction = `archive:${row.id}`;
+      })
+    });
+
+    card.querySelector('[data-edit-event]')?.addEventListener('click', e => {
+      e.stopPropagation();
+      openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
+    });
+
+    card.querySelector('[data-restore-record]')?.addEventListener('click', e => {
+      e.stopPropagation();
+      mutate('restoreRecord', now => {
+        if (rule) {
+          rule.status = 'active';
+          delete rule.archivedAt;
+          syncCalendar(now);
+        } else {
+          ev.status = 'open';
+          delete ev.completedAt;
+          delete ev.archivedAt;
+          if (isOverdue(ev, now)) {
+            ev.reopenedOn = formatYMD(now);
+          }
+        }
+        ui.lastAction = `restore:${row.id}`;
+      });
+    });
+
+    const purge = card.querySelector('[data-purge-record]');
+    if (purge) bindHoldConfirmBtn(purge, {
+      withConfetti: false,
+      onConfirm: () => mutate('purgeRecord', () => {
+        if (rule) {
+          boardState.store.events.forEach(item => { if (item.ruleId === rule.id) item.ruleId = null; });
+          boardState.store.rules = boardState.store.rules.filter(item => item !== rule);
+        } else {
+          if (ev.ruleId && ev.scheduledAt) {
+            const linked = boardState.store.rules.find(item => item.id === ev.ruleId);
+            if (linked) linked.skippedDays = [...new Set([...(linked.skippedDays || []), ev.scheduledAt.slice(0, 10)])];
+          }
+          boardState.store.events = boardState.store.events.filter(item => item !== ev);
+        }
+        ui.lastAction = `purge:${row.id}`;
+      })
+    });
+  }
+
+  function reset() {
+    rows.forEach(r => {
+      engine.springs.delete(r.bh);
+      engine.springs.delete(r.p);
+      engine.springs.delete(r.a);
+      engine.springs.delete(r.y);
+      engine.springs.delete(r.drop);
+      engine.springs.delete(r.o);
+      engine.springs.delete(r.s);
+    });
+    rows = [];
+    listContainers = [];
+  }
+
+  const rowPosition = row => row.y.x + row.drop.x * row.arrivalTravel;
+
+  function getRailMetrics(pane) {
+    const scroll = pane?.querySelector('.ex-list-scroll');
+    if (!scroll) return null;
+    return {
+      scroll,
+      height: scroll.clientHeight,
+      listTop: scroll.querySelector('.ex-list').offsetTop - scroll.scrollTop,
+      badgeSize: parseFloat(getComputedStyle(scroll).getPropertyValue('--tag-size'))
+    };
+  }
+
+  function railBadgeOpacity(center, viewportHeight, badgeSize) {
+    const clearance = Math.min(center, viewportHeight - center) - badgeSize / 2;
+    return clamp(clearance / (badgeSize / 4), 0, 1);
+  }
+
+  function frameRender() {
+    const settled = spring => Math.abs(spring.x - spring.t) < 0.01 && Math.abs(spring.v) < 0.04;
+    const finished = [...pendingExits].filter(entry => !entry.row.el.isConnected ||
+      (settled(entry.row.o) && rows.filter(r => !r.exiting).every(r => settled(r.y) && settled(r.s))));
+    finished.forEach(entry => pendingExits.delete(entry));
+    finished.forEach(entry => entry.commit?.());
+    const rail = viewState.activePane?.querySelector('.col-pane.compressed');
+    const railMetrics = getRailMetrics(rail);
+    departures = departures.filter(item => {
+      if (!item.layer.isConnected || (item.fall.t === 1 && settled(item.fall))) {
+        item.layer.remove();
+        engine.springs.delete(item.fall);
+        return false;
+      }
+      const y = item.fall.x * item.travel;
+      item.el.style.transform = `translateY(${f2(y)}px)`;
+      if (railMetrics) {
+        item.layer.style.height = `${railMetrics.height}px`;
+        item.el.style.opacity = railBadgeOpacity(item.center + y, railMetrics.height, railMetrics.badgeSize).toFixed(3);
+      }
+      return true;
+    });
+    for (const [el, fade] of detailFades) {
+      if (!el.isConnected || settled(fade)) {
+        if (fade.t === 0) el.remove();
+        else el.style.opacity = '';
+        detailFades.delete(el);
+        engine.springs.delete(fade);
+      } else {
+        el.style.opacity = String(clamp(fade.x, 0, 1));
+      }
+    }
+    if (rail) rail.style.transform = `scale(${railPress.x.toFixed(4)})`;
+    if (!rows.length) return;
+    const focusedRow = ui.focusedId ? rows.find(x => x.id === ui.focusedId) : null;
+    rows.forEach(r => {
+      const p = r.p.x;
+      const height = Math.max(36, r.bh.x + p * (r.fullH - r.bh.x));
+      const y = rowPosition(r);
+      const railOpacity = r.colType === 'overview-rail' && railMetrics
+        ? railBadgeOpacity(railMetrics.listTop + y + height / 2, railMetrics.height, railMetrics.badgeSize)
+        : 1;
+      r.el.style.height = f2(height) + 'px';
+      r.el.style.transform = `translateY(${f2(y)}px) scale(${r.s.x.toFixed(4)})`;
+      r.el.style.opacity = (clamp(r.o.x, 0, 1) * railOpacity).toFixed(3);
+      r.el.style.pointerEvents = r.exiting || Math.abs(r.drop.x) > 0.02 ? 'none' : 'auto';
+      if (!r.more) return;
+
+      const a = clamp(r.a.x, 0, 1);
+      r.more.style.opacity = a.toFixed(3);
+      r.more.style.transform = `translateX(${f2((1 - r.a.x) * 10)}px)`;
+      r.more.style.pointerEvents = a > 0.25 ? 'auto' : 'none';
+    });
+    listContainers.forEach(c => {
+      const extraH = focusedRow && focusedRow.colType === c.colType
+        ? focusedRow.p.x * (focusedRow.fullH - focusedRow.baseH) + 8
+        : 0;
+      c.el.style.minHeight = Math.ceil(c.totalH + extraH) + 'px';
+    });
+  }
+
+  function captureColumnFade(pane, children) {
+    const frame = pane.getBoundingClientRect();
+    const layer = document.createElement('div');
+    layer.className = 'column-fall-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.inert = true;
+    children.forEach(child => {
+      const rect = child.getBoundingClientRect();
+      const clone = child.cloneNode(true);
+      clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      clone.removeAttribute('id');
+      clone.style.cssText += `;position:absolute;left:${rect.left - frame.left}px;top:${rect.top - frame.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
+      clone.style.opacity = getComputedStyle(child).opacity;
+      layer.appendChild(clone);
+      clone.scrollTop = child.scrollTop;
+    });
+    return layer;
+  }
+
+  function animateColumnFade(pane, layer, entering) {
+    pane.appendChild(layer);
+    const fadeOut = mk(1, TOKENS.fade);
+    fadeOut.t = 0;
+    detailFades.set(layer, fadeOut);
+    entering.forEach(el => {
+      el.style.opacity = '0';
+      const fadeIn = mk(0, TOKENS.fade);
+      fadeIn.t = 1;
+      detailFades.set(el, fadeIn);
+    });
+  }
+
+  function switchColumns(col) {
+    const detail = viewState.activePane.querySelector('.overview-detail');
+    const rail = viewState.activePane.querySelector('.col-pane.compressed');
+    const detailContent = pane => [...pane.children].filter(child => !child.classList.contains('column-fall-layer'));
+    const previousDetailLayers = [...detail.children].filter(child => child.classList.contains('column-fall-layer'));
+    const detailLayer = captureColumnFade(detail, detailContent(detail));
+    const { scroll, height, listTop, badgeSize } = getRailMetrics(rail);
+    const railRows = rows.filter(row => row.colType === 'overview-rail');
+    railRows.forEach((row, idx) => {
+      const top = rowPosition(row) + listTop;
+      const center = top + row.bh.x / 2;
+      const opacity = railBadgeOpacity(center, height, badgeSize);
+      if (opacity === 0) return;
+      const layer = document.createElement('div');
+      layer.className = 'column-fall-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.inert = true;
+      Object.assign(layer.style, {
+        inset: `${scroll.offsetTop}px auto auto ${scroll.offsetLeft}px`,
+        width: `${scroll.clientWidth}px`,
+        height: `${height}px`,
+        borderRadius: '0'
+      });
+      const clone = row.el.cloneNode(true);
+      clone.removeAttribute('data-card-id');
+      clone.style.cssText = `top:${top}px;height:${row.bh.x}px;opacity:${opacity};pointer-events:none;`;
+      layer.appendChild(clone);
+      const fall = mk(0, TOKENS.columnFall);
+      after((railRows.length - 1 - idx) * 0.035, () => { fall.t = 1; });
+      departures.push({ el: clone, layer, fall, center, travel: height - top + row.bh.x });
+    });
+    ui.activeCol = col;
+    viewState.columnEntering = true;
+    renderOverview(viewState.activePane);
+    viewState.columnEntering = false;
+    const nextDetail = viewState.activePane.querySelector('.overview-detail');
+    const nextRail = viewState.activePane.querySelector('.col-pane.compressed');
+    const enteringDetail = detailContent(nextDetail);
+    previousDetailLayers.forEach(layer => nextDetail.appendChild(layer));
+    animateColumnFade(nextDetail, detailLayer, enteringDetail);
+    departures.forEach(item => nextRail.appendChild(item.layer));
+  }
+
+  function flushPendingCommits() {
+    const entries = [...pendingExits];
+    pendingExits.clear();
+    entries.forEach(entry => entry.commit?.());
+  }
+
+  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns, hasPendingExits: () => pendingExits.size > 0, flushPendingCommits };
+
+}
+
+function setActiveCol(col, keepFocus) {
+  if (viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredColumn = { col, keepFocus }; return; }
+  if (ui.activeCol === col) return;
+  if (ui.focusedId) focusDeck.setFocused(null);
+  railPress.t = 1;
+  railPress.v -= 0.7;
+  focusDeck.switchColumns(col);
+  if (keepFocus) viewState.activePane?.querySelector('.compressed')?.focus({ preventScroll: true });
+  engine.activeToken = 'column-fall(260,24)';
+  ui.lastAction = `focus-col:${col}`;
+  renderInspectorOnly();
+}
+
+export { focusDeck, mountFocusCard, setActiveCol };
