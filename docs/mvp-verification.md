@@ -177,3 +177,13 @@
 - 「#24 通知完成动作测试补齐」一节中 `fireAction`/`replacePending` 的行号按合并后文件改为 `:237`、`:241`。
 - 同一节「（完成连带撤销通知）」措辞改为如实描述：该测试断言的是引擎重算后的队列批次为空；实际撤销已发出通知在 `NativeNotificationClient` 的 `syncPlan`，由既有测试 `testStalePendingAndDeliveredRequestsAreRemovedAfterEventLeavesQueue` 覆盖。
 - 小改后复跑受影响的 `GboardSystemServicesTests`：`Executed 11 tests, with 0 failures (0 unexpected)`。
+
+## 2026-12-04 重装记录
+
+集成分支 `ca7c8c8` 的签名构建已通过 `scripts/build-install.sh` 安装至 `/Applications/Gboard.app` 并启动。重装前备份为 `build/backups/gboard-prod-20261204-060837.sqlite` 和 `build/backups/defaults-20261204-060837.plist`；安装后核对备份为 `build/backups/post-install-check-20261204.sqlite` 和 `build/backups/defaults-post-install-20261204.plist`。对两份 SQLite 备份逐行比较：`events` 4 行、`rules` 0 行、`tags` 1 行、`board_state` 1 行，四表内容均一致；两份偏好 plist 内容一致。
+
+复核 `codesign --verify --deep --strict /Applications/Gboard.app` 通过，Bundle ID 为 `com.fefefefei.Gboard`，签名机构为 `Gboard`。包内 `Contents/Resources/WebUI/index.html` 含 `anchorNativeColorInput`。运行中的生产进程打开生产数据库；为跨日验证保留的隔离进程只打开隔离数据库。
+
+本轮从安装产物复制、改 Bundle ID 并签名为第三隔离实例，使用独立数据目录和偏好域。点「新建颜色」后，窗口列表记录 270×300 的取色面板 `onscreen=1`，截图可见色块与彩虹矩阵。自动化点击色块未成功，偏好仍为缺省的 11 色；因此新增颜色及重启后留存尚未验证。隔离实例已经应用设置页正常退出，副本及独立偏好已清理，截图和窗口记录保留在 `build/walkthrough/evidence/resume-20261204/`。走查前后生产库四表和偏好的只读摘要一致。
+
+重装后的生产快捷键冒烟未确认：发送快捷键期间以 0.1 秒间隔采样 20 秒，窗口始终显示为桌面层，未观察到浮出；仅凭这一结果无法判断按键是否送达。此前报告的快捷键实测属于重装前记录。尝试以 `file://` 在浏览器直接打开安装包内 WebUI 时，浏览器 URL 策略拒绝访问；直接打开的浏览器回退验收仍未完成。
