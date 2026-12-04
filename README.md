@@ -13,8 +13,8 @@
 | `Sources/` | 原生代码：`GboardApp`（`NSPanel` 桌面壳、`WKWebView` 宿主与 `GboardBridge`）、`GboardCore`（`BoardEngine` 领域引擎）、`GboardSystem`（全局快捷键、多屏定位、通知与偏好） |
 | `WebUI/` | 生产界面源码：`index.html`（入口）、`modules/`（ES Modules）、`styles/`（样式）、`GboardBridge.js`（原生消息适配）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
 | `Tests/` | XCTest：领域引擎、系统服务、多屏定位、桥接编解码，以及加载打包后 WebUI 的 `WKWebView` 集成测试 |
-| `scripts/` | `preview.py`（本地预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源打包）与 `build-install.sh`（签名安装） |
-| `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`research/` 历史调研、`mvp-verification.md` 验证记录 |
+| `scripts/` | `preview.py`（本地预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源打包）、`build-core.sh`（共享内核）、`build-install.sh`（本机签名安装）、`package-release.sh`（对外打包）与它们的测试 `test_build_scripts.sh` |
+| `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`research/` 历史调研、`release-notes-template.md` 发布说明模板、`mvp-verification.md` 验证记录 |
 | `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
 
 生产源码只有 `Sources/` 与 `WebUI/`。构建时 `project.yml` 的 `Package Offline WebUI` 脚本按 `scripts/webui-resources.txt` 复制全部运行资源到应用包的 `Contents/Resources/WebUI/`，保留模块的相对路径；测试文件不打包。`Gboard.xcodeproj/`、`build/` 与 `.build/` 是本机构建产物，已被 `.gitignore` 忽略。
@@ -29,7 +29,10 @@ xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/Deriv
 python3 scripts/verify-source.py
 python3 scripts/test_verify_source.py
 node --test WebUI/GboardBridge.test.cjs
+bash scripts/test_build_scripts.sh
 ```
+
+`test_build_scripts.sh` 会执行多次真实构建，耗时数分钟；安装类用例只写入临时目录，不改动 `/Applications/Gboard.app`。可追加名称子串只运行匹配的用例，例如 `bash scripts/test_build_scripts.sh packaging`。
 
 ## WebUI 模块边界
 
@@ -57,7 +60,19 @@ python3 scripts/verify-source.py build/DerivedData/Build/Products/Debug/Gboard.a
 bash scripts/build-install.sh
 ```
 
-脚本在构建前备份已有应用，构建后使用 `Gboard` 签名，校验 Bundle ID 与签名，再安装至 `/Applications/Gboard.app`。安装阶段失败会恢复备份。可通过 `GBOARD_INSTALL_DIR` 指定其他安装目录，通过 `GBOARD_SIGNING_IDENTITY` 指定签名身份。覆盖构建不会将运行数据写入应用包。
+脚本在构建前备份已有应用，经共享内核 `build-core.sh` 完成构建、`Gboard` 签名（开启 Hardened Runtime）与校验（Bundle ID、签名者与打包资源），再安装至 `/Applications/Gboard.app`。安装阶段失败会恢复备份。可通过 `GBOARD_INSTALL_DIR` 指定其他安装目录，`GBOARD_BUILD_DIR` 指定其他构建目录，`GBOARD_SIGNING_IDENTITY` 指定签名身份。覆盖构建不会将运行数据写入应用包。
+
+## 对外打包
+
+```sh
+bash scripts/package-release.sh
+```
+
+脚本在独立的临时目录内清理构建，经同一共享内核签名并校验，然后输出 `Gboard-v<版本>-macos-<架构>.zip` 与 `SHA256SUMS` 到 `build/release/`。版本号取自应用包内的 `CFBundleShortVersionString`（来源是 `project.yml` 的 `MARKETING_VERSION`）。全程不读写、不备份也不重启 `/Applications/Gboard.app`。通过 `GBOARD_OUTPUT_DIR` 指定其他输出目录，签名身份同样由 `GBOARD_SIGNING_IDENTITY` 覆盖。
+
+ZIP 以 `ditto --norsrc` 打包，不保留扩展属性。本机文件默认带 `com.apple.provenance`；保留它会让 ZIP 含 `._` 条目，用 `unzip` 解压后签名校验失败。
+
+发布到 GitHub Releases 时，复制 [`docs/release-notes-template.md`](docs/release-notes-template.md) 并替换 `{{版本号}}` 与更新摘要，再用 `gh release create --notes-file` 引用。模板包含 macOS 27.2 及以上的一次性四步放行步骤。
 
 ## 浏览器预览
 
