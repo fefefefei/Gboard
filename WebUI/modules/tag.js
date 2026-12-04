@@ -1,6 +1,8 @@
 import { boardState } from './state.js';
 import { TAG_ICONS } from './icons.js';
 
+const getTag = id => boardState.store.tags.find(t => t.id === id) || boardState.store.tags[0];
+
 function hexToHsl(hex) {
   let clean = String(hex || '#8E8E93').replace('#', '');
   if (clean.length === 3) clean = clean.split('').map(c => c + c).join('');
@@ -45,4 +47,4 @@ function renderTagBadgeHtml(tag, cls = 'tag-badge') {
 
 const getTagIconSvg = key => TAG_ICONS[key === 'pill' ? 'activity' : key] || TAG_ICONS.circle;
 
-export { makeOrbBackground, renderTagBadgeHtml, getTagIconSvg };
+export { getTag, makeOrbBackground, renderTagBadgeHtml, getTagIconSvg };

@@ -33,11 +33,11 @@ node --test WebUI/GboardBridge.test.cjs
 
 ## WebUI 模块边界
 
-`modules/app.js` 负责启动、顶栏事件与预览控制。`state.js` 持有领域快照、视角状态和原生同步状态；`calendar.js` 负责事件分桶与内存预览的日期推进，`native-state.js` 负责原生权威快照与命令往返，`preview-store.js` 提供内存种子与模拟时钟。
+`modules/app.js` 负责启动、顶栏事件与预览控制，并显式装配组件需要的视角切换、编辑器打开与刷新回调。组件不反向导入视角管理器；原生消息订阅在组件装配完成后建立，模块导入图保持无环。`state.js` 持有领域快照、视角状态和原生同步状态；`tag.js` 负责 Tag 查询与图标呈现，`calendar.js` 负责事件分桶与内存预览的日期推进，`native-state.js` 负责原生权威快照与命令往返，`preview-store.js` 提供内存种子与模拟时钟。
 
 `motion.js` 是弹簧参数与逐帧引擎的唯一来源。`focus-card.js`、`perspective-dock.js`、`hold-confirm.js`、`alert-switch.js`、`tag-picker.js` 与共享控件各自承载对应交互；六个视角的渲染入口独立，`desktop-board.js` 统一管理视角切换与过渡。`styles/` 按对应职责拆分，入口的加载顺序保留原有 CSS 层叠关系。
 
-增加运行资源时，同步更新 `scripts/webui-resources.txt`。`verify-source.py` 校验清单、全部 JavaScript 语法、模块引用与导出、样式引用及离线资源；可追加构建包内的 WebUI 路径，逐文件校验打包内容：
+增加运行资源时，同步更新 `scripts/webui-resources.txt`。`verify-source.py` 校验清单、全部 JavaScript 语法、模块循环依赖、引用与导出、样式引用及离线资源；可追加构建包内的 WebUI 路径，逐文件校验打包内容：
 
 ```sh
 python3 scripts/verify-source.py build/DerivedData/Build/Products/Debug/Gboard.app/Contents/Resources/WebUI

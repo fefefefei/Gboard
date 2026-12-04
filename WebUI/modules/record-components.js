@@ -1,7 +1,7 @@
 import { EVENT_TYPES, ICONS } from './icons.js';
 import { renderHoldConfirmBtnHtml, renderHoldToArchiveBtnHtml } from './hold-confirm.js';
-import { formatEventTime, getTag, isOverdue, weekdayNames } from './calendar.js';
-import { renderTagBadgeHtml } from './tag.js';
+import { formatEventTime, isOverdue, weekdayNames } from './calendar.js';
+import { getTag, renderTagBadgeHtml } from './tag.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { focusDeck } from './focus-card.js';
 

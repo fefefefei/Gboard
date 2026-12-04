@@ -1,6 +1,6 @@
-import { getBuckets, getTag } from './calendar.js';
+import { getBuckets } from './calendar.js';
 import { railPress, ui } from './state.js';
-import { renderTagBadgeHtml } from './tag.js';
+import { getTag, renderTagBadgeHtml } from './tag.js';
 import { registerFocusLists, renderRecordContent, renderRecordList } from './record-components.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { setActiveCol } from './focus-card.js';

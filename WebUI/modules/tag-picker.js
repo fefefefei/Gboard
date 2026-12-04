@@ -1,6 +1,5 @@
 import { boardState, ui } from './state.js';
-import { getTag } from './calendar.js';
-import { getTagIconSvg, makeOrbBackground } from './tag.js';
+import { getTag, getTagIconSvg, makeOrbBackground } from './tag.js';
 import { ICONS, TAG_ICON_KEYS } from './icons.js';
 import { runFlip } from './view-effects.js';
 import { isNative } from './environment.js';

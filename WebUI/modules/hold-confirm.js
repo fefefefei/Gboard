@@ -2,7 +2,6 @@ import { clamp, engine } from './motion.js';
 import { ICONS } from './icons.js';
 import { escapeHtml } from './event-note.js';
 import { nativeState, viewState } from './state.js';
-import { focusDeck } from './focus-card.js';
 
 function spawnConfetti(btnEl, tagColor) {
   const rect = btnEl.getBoundingClientRect();
@@ -59,7 +58,7 @@ function renderHoldConfirmBtnHtml({ variant = 'complete', size = 'lg', label = '
   `;
 }
 
-function bindHoldConfirmBtn(btnEl, { onConfirm, confettiColor = null, withConfetti = true } = {}) {
+function bindHoldConfirmBtn(btnEl, { onConfirm, hasPendingExits, confettiColor = null, withConfetti = true } = {}) {
   if (!btnEl) return;
   const progCircle = btnEl.querySelector('.hold-ring-prog');
   const r = parseFloat(progCircle.getAttribute('r')) || 16.5;
@@ -104,7 +103,7 @@ function bindHoldConfirmBtn(btnEl, { onConfirm, confettiColor = null, withConfet
 
   btnEl.addEventListener('pointerdown', e => {
     e.stopPropagation();
-    if (e.button !== 0 || holding || confirmed || viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) return;
+    if (e.button !== 0 || holding || confirmed || viewState.pendingConfirmations || hasPendingExits() || nativeState.nativeMutationCount) return;
     holding = true;
     holdStart = engine.clock;
     btnEl.classList.add('holding');
@@ -117,7 +116,7 @@ function bindHoldConfirmBtn(btnEl, { onConfirm, confettiColor = null, withConfet
     if (e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat || holding || confirmed || viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) return;
+    if (e.repeat || holding || confirmed || viewState.pendingConfirmations || hasPendingExits() || nativeState.nativeMutationCount) return;
     holding = true;
     holdStart = engine.clock;
     btnEl.classList.add('holding');
@@ -131,8 +130,8 @@ function renderHoldToArchiveBtnHtml({ id = '', attrs = '', label = '归档至 Ar
   return renderHoldConfirmBtnHtml({ variant: 'archive', label, attrs: `${id ? `id="${id}"` : ''} ${attrs}` });
 }
 
-function bindHoldToArchiveBtn(btnEl, { onCommit } = {}) {
-  bindHoldConfirmBtn(btnEl, { withConfetti: false, onConfirm: onCommit });
+function bindHoldToArchiveBtn(btnEl, { onCommit, hasPendingExits } = {}) {
+  bindHoldConfirmBtn(btnEl, { withConfetti: false, onConfirm: onCommit, hasPendingExits });
 }
 
 export { renderHoldConfirmBtnHtml, bindHoldConfirmBtn, renderHoldToArchiveBtnHtml, bindHoldToArchiveBtn };

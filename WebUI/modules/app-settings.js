@@ -7,7 +7,14 @@ import { isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { syncCalendar } from './calendar.js';
 import { renderInspectorOnly } from './inspector.js';
-import { boardWindow, resetBoardFrame } from './desktop-board.js';
+
+let onResetBoardFrame;
+let onExitPreview;
+
+function connectAppSettings({ resetBoardFrame, exitPreview }) {
+  onResetBoardFrame = resetBoardFrame;
+  onExitPreview = exitPreview;
+}
 
 const THEMES = [['system', '跟随系统'], ['dark', '深色'], ['light', '浅色']];
 const systemLight = matchMedia('(prefers-color-scheme: light)');
@@ -118,7 +125,7 @@ function renderSettingsView(container) {
     renderInspectorOnly();
   });
 
-  container.querySelector('#resetBoardFrame').addEventListener('click', resetBoardFrame);
+  container.querySelector('#resetBoardFrame').addEventListener('click', onResetBoardFrame);
   const folder = container.querySelector('#showDataFolder');
   const path = container.querySelector('#dataFolderPath');
   folder.addEventListener('click', () => {
@@ -133,9 +140,8 @@ function renderSettingsView(container) {
   });
   container.querySelector('#exitPreview').addEventListener('click', () => {
     if (isNative) { nativeCommand('quitApp').catch(reportNativeError); return; }
-    boardWindow.hidden = true;
-    document.getElementById('btnResumePreview').hidden = false;
+    onExitPreview();
   });
 }
 
-export { THEMES, motionPreference, setTheme, setReducedMotion, renderSettingsView };
+export { connectAppSettings, THEMES, motionPreference, setTheme, setReducedMotion, renderSettingsView };

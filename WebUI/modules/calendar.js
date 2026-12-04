@@ -2,7 +2,6 @@ import { boardState } from './state.js';
 import { simNow } from './preview-store.js';
 import { isNative } from './environment.js';
 
-const getTag = id => boardState.store.tags.find(t => t.id === id) || boardState.store.tags[0];
 const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 const formatYMD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -98,4 +97,4 @@ function syncCalendar(now = simNow(), from = now) {
   return changed || oldEvents !== boardState.store.events.length || oldRules !== boardState.store.rules.length;
 }
 
-export { getTag, formatYMD, localTimestamp, recurringReminder, eventTime, weekdayNames, archiveEvent, isOverdue, formatEventTime, getBuckets, syncCalendar };
+export { formatYMD, localTimestamp, recurringReminder, eventTime, weekdayNames, archiveEvent, isOverdue, formatEventTime, getBuckets, syncCalendar };

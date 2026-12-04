@@ -1,6 +1,6 @@
+import { getTag } from './tag.js';
 import { boardState, ui } from './state.js';
-import { eventTime, formatYMD, getTag, isOverdue, localTimestamp, recurringReminder, syncCalendar } from './calendar.js';
-import { switchWindowView } from './desktop-board.js';
+import { eventTime, formatYMD, isOverdue, localTimestamp, recurringReminder, syncCalendar } from './calendar.js';
 import { isNative } from './environment.js';
 import { simNow } from './preview-store.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
@@ -10,6 +10,12 @@ import { EVENT_TYPES, ICONS } from './icons.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { mountScheduleFields, renderScheduleFields } from './alert-switch.js';
 import { renderTagPickerSection } from './tag-picker.js';
+
+let onSwitchView;
+
+function connectEventEditor({ switchWindowView }) {
+  onSwitchView = switchWindowView;
+}
 
 function openUnifiedEditor({ ruleId, eventId } = {}) {
   if (ui.view !== 'editor' && ui.view !== 'settings') ui.prevView = ui.view;
@@ -39,7 +45,7 @@ function openUnifiedEditor({ ruleId, eventId } = {}) {
     scheduleTime: rule?.schedule.time || (instance && event.scheduledAt.length > 10 ? event.scheduledAt.slice(11, 16) : ''),
     scheduleWeekdays: [...(rule?.schedule.weekdays || [])]
   };
-  switchWindowView('editor');
+  onSwitchView('editor');
 }
 
 const newRecordId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -103,7 +109,7 @@ async function saveEditor(d) {
   if (isNative && ui.editorDraft !== d) return;
   ui.activeCol = 'pending';
   ui.editorDraft = null;
-  if (target === 'overdue') switchWindowView(target);
+  if (target === 'overdue') onSwitchView(target);
   else perspectiveDock.selectKey(target);
 }
 
@@ -197,4 +203,4 @@ function renderEditorView(container) {
   renderTagPickerSection(d);
 }
 
-export { openUnifiedEditor, renderEditorView };
+export { connectEventEditor, openUnifiedEditor, renderEditorView };

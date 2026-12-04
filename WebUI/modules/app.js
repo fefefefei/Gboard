@@ -1,20 +1,29 @@
+import { renderOverview } from './overview.js';
 import { mountPerspectiveDock, perspectiveDock } from './perspective-dock.js';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
 import { boardWindow, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { isNative } from './environment.js';
-import { applyNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
+import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
-import { renderInspectorOnly, updateTelemetryLive } from './inspector.js';
+import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { closeOpenTagPopoverInPlace } from './tag-picker.js';
 import { DEFAULT_TAG_COLORS, ICONS } from './icons.js';
 import { formatYMD, getBuckets, localTimestamp, syncCalendar, weekdayNames } from './calendar.js';
-import { openUnifiedEditor } from './event-editor.js';
-import { THEMES, motionPreference, setReducedMotion, setTheme } from './app-settings.js';
+import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
+import { connectAppSettings, THEMES, motionPreference, setReducedMotion, setTheme } from './app-settings.js';
 import { createSeedStore, previewClock, simNow } from './preview-store.js';
 
-mountPerspectiveDock();
-mountFocusCard();
+connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
+connectEventEditor({ switchWindowView });
+connectAppSettings({ resetBoardFrame, exitPreview: () => {
+  boardWindow.hidden = true;
+  document.getElementById('btnResumePreview').hidden = false;
+} });
+mountPerspectiveDock({ switchWindowView });
+mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
+connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
+  updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion });
 let frameX = 0;
 let frameY = 0;
 boardWindow.addEventListener('pointerdown', e => {

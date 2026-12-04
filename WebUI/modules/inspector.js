@@ -1,12 +1,17 @@
 import { boardState, ui } from './state.js';
 import { engine } from './motion.js';
-import { perspectiveDock } from './perspective-dock.js';
 import { getBuckets } from './calendar.js';
+
+let getDockTelemetry;
+
+function connectInspector({ dockTelemetry }) {
+  getDockTelemetry = dockTelemetry;
+}
 
 function updateTelemetryLive() {
   if (!ui.inspectorOpen) return;
   document.getElementById('telemetryToken').textContent = engine.activeToken;
-  const st = perspectiveDock.telemetry();
+  const st = getDockTelemetry();
   document.getElementById('telSwitcher').textContent = `${st.w.toFixed(0)} / ${st.stripX.toFixed(0)} (${st.expanded ? 'open' : '1-icon'})`;
 }
 
@@ -30,4 +35,4 @@ function renderInspectorOnly() {
   }, null, 2);
 }
 
-export { updateTelemetryLive, renderInspectorOnly };
+export { connectInspector, updateTelemetryLive, renderInspectorOnly };

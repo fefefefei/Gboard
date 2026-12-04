@@ -21,6 +21,19 @@ class OfflineResourceTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Nonlocal resource in index.html: https://example.com/image.png', result.stderr)
 
+    def test_circular_module_imports_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / 'scripts', root / 'scripts', ignore=shutil.ignore_patterns('__pycache__'))
+            webui = root / 'WebUI'
+            webui.mkdir()
+            (webui / 'a.js').write_text('import "./b.js";')
+            (webui / 'b.js').write_text('import "./a.js";')
+            (root / 'scripts/webui-resources.txt').write_text('a.js\nb.js\n')
+            result = subprocess.run([sys.executable, str(root / 'scripts/verify-source.py')], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Circular module dependency: a.js -> b.js -> a.js', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

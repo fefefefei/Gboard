@@ -27,6 +27,8 @@ def check_reference(source, reference):
         return
     if name not in manifest:
         failures.append(f'Unpackaged resource in {source}: {reference}')
+        return
+    return name
 
 
 def css_references(source):
@@ -54,6 +56,7 @@ class HTMLResources(HTMLParser):
 
 exports = {}
 imports = []
+module_dependencies = {}
 for name in paths:
     path = WEBUI / name
     if path.suffix not in {'.html', '.css', '.js'}:
@@ -78,8 +81,29 @@ for name in paths:
         for names, target in re.findall(r'import\s*\{([^}]+)\}\s*from\s*[\'"]([^\'"]+)', source):
             imports.append((name, target, [n.strip() for n in names.split(',')]))
         exports[name] = set(n.strip() for group in re.findall(r'export\s*\{([^}]+)\}', source) for n in group.split(','))
+    if path.suffix == '.js':
+        module_dependencies[name] = []
     for reference in references:
-        check_reference(name, reference)
+        target = check_reference(name, reference)
+        if path.suffix == '.js' and target:
+            module_dependencies[name].append(target)
+
+visited = set()
+
+
+def check_module_dependencies(name, trail):
+    if name in trail:
+        failures.append('Circular module dependency: ' + ' -> '.join(trail + [name]))
+        return
+    if name in visited:
+        return
+    visited.add(name)
+    for dependency in module_dependencies.get(name, []):
+        check_module_dependencies(dependency, trail + [name])
+
+
+for name in module_dependencies:
+    check_module_dependencies(name, [])
 
 for source, reference, names in imports:
     target = ((WEBUI / source).parent / reference).resolve().relative_to(WEBUI.resolve()).as_posix()
@@ -99,4 +123,4 @@ if len(sys.argv) > 1:
 
 if failures:
     raise SystemExit('\n'.join(failures))
-print(f'JavaScript syntax, module exports and offline resources: PASS ({len(paths)} files)')
+print(f'JavaScript syntax, acyclic modules, exports and offline resources: PASS ({len(paths)} files)')

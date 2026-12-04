@@ -1,21 +1,20 @@
+import { getTag } from './tag.js';
 import { boardState, nativeState, railPress, ui, viewState } from './state.js';
 import { TOKENS, after, clamp, engine, f2, mk } from './motion.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
-import { archiveEvent, formatYMD, getBuckets, getTag, isOverdue, localTimestamp, syncCalendar } from './calendar.js';
-import { renderCurrentView, switchWindowView } from './desktop-board.js';
+import { archiveEvent, formatYMD, getBuckets, isOverdue, localTimestamp, syncCalendar } from './calendar.js';
 import { isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { simNow } from './preview-store.js';
 import { bindHoldConfirmBtn, bindHoldToArchiveBtn } from './hold-confirm.js';
-import { openUnifiedEditor } from './event-editor.js';
-import { renderOverview } from './overview.js';
 
 let focusDeck;
-function mountFocusCard() {
+function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview }) {
   let rows = [];
   let listContainers = [];
   const pendingExits = new Set();
+  const hasPendingExits = () => pendingExits.size > 0;
   let departures = [];
   const detailFades = new Map();
 
@@ -243,6 +242,7 @@ function mountFocusCard() {
     if (complete) {
       const wasOverdue = isOverdue(ev);
       bindHoldConfirmBtn(complete, {
+        hasPendingExits,
         confettiColor: getTag(ev.tagId).color,
         withConfetti: true,
         onConfirm: () => mutate('completeEvent', now => {
@@ -258,6 +258,7 @@ function mountFocusCard() {
 
     const archive = card.querySelector('[data-hold-archive]');
     if (archive) bindHoldToArchiveBtn(archive, {
+      hasPendingExits,
       onCommit: () => mutate('archiveRecord', now => {
         if (rule) {
           archiveEvent(rule, now);
@@ -296,6 +297,7 @@ function mountFocusCard() {
 
     const purge = card.querySelector('[data-purge-record]');
     if (purge) bindHoldConfirmBtn(purge, {
+      hasPendingExits,
       withConfetti: false,
       onConfirm: () => mutate('purgeRecord', () => {
         if (rule) {
@@ -487,7 +489,7 @@ function mountFocusCard() {
     entries.forEach(entry => entry.commit?.());
   }
 
-  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns, hasPendingExits: () => pendingExits.size > 0, flushPendingCommits };
+  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns, hasPendingExits, flushPendingCommits };
 
 }
 

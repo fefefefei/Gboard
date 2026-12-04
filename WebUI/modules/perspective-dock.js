@@ -1,11 +1,10 @@
 import { ICONS } from './icons.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
 import { renderInspectorOnly } from './inspector.js';
-import { switchWindowView } from './desktop-board.js';
 import { boardState, ui } from './state.js';
 
 let perspectiveDock;
-function mountPerspectiveDock() {
+function mountPerspectiveDock({ switchWindowView }) {
   const VIEWS = [
     { key: 'overview', label: '今日', icon: ICONS.overview },
     { key: 'plans', label: '计划', icon: ICONS.calendar },
