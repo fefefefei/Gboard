@@ -6,6 +6,8 @@ status: accepted
 
 本决策修订 [ADR-0001](./0001-native-swift-desktop-panel.md) 的前端视图层选型（保留其原生 `AppKit` 桌面层 `NSPanel` 宿主架构与 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md) 的本地存储与零托盘生命周期边界）：Gboard 原生桌面端不再使用 `SwiftUI` 重写全套前端界面，而是由原生 `AppKit` 宿主嵌入 macOS 系统内置 `WKWebView` 直接承载已定版的 WebUI，通过离线 `WKURLSchemeHandler`（`gboard://`）加载打包资源，并通过 `WKScriptMessageHandler`（`GboardBridge`）与 Swift 领域引擎双向通信。
 
+**v0.2 扩展**：[ADR-0004](./0004-liquid-glass-shell-with-webui.md) 已接受原生 Liquid Glass 外壳与透明 WKWebView 的组合，保留本文的视图层架构。本文下述半透明外层底色仍描述 v0.1.1 已发布实现；v0.2 的材质分工以 ADR-0004 为准。
+
 ## Considered Options
 
 - **全量移植到 `SwiftUI`**：需要以 `SwiftUI` `Canvas` / `TimelineView` / 自定义路径动画重做粘液分裂（`.goo-fluid` 与滞回锁）、自制月历与 24 小时时刻选择器、`color-mix` 同步变色、物理铃铛及各处已打磨的微调间距（含 `518px` 默认窗口高度与三排对称排布），迁移工期长且难以保证视觉手感完全一致，之后还需长期双端同步维护原型与原生界面。

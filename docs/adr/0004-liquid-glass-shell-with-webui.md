@@ -1,0 +1,18 @@
+---
+status: accepted
+---
+
+# v0.2 采用原生 Liquid Glass 外壳并保留 WebUI
+
+2026-12-04，用户在 [#27](https://github.com/fefefefei/Gboard/issues/27) 的双方案实机原型验收后明确选择 A：「实机验收：A！必须 A」。v0.2 延续 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 的 AppKit `NSPanel` 与透明 `WKWebView`，在 macOS 26+ 使用 `NSGlassEffectView` 承担外壳材质；最低兼容基线保留 macOS 15，低版本使用降级材质。既有 WebUI 控件与定制动效继续复用，不整体迁移 SwiftUI。
+
+选择 A 的直接依据是用户的实机视觉验收。工程依据是原型已验证原生玻璃外壳可以包裹现有 WebUI，得到该外壳无需重写 Perspective Dock、Alert Switch、Tag Picker、长按确认、礼花与退场补位。B 的最小样本展示了原生内部玻璃控件，但未完成这些定制动效的等价移植，因此不能据此给出全量迁移工期或性能收益。
+
+原型作为主证据保留在 [codex/prototype-27-liquid-glass](https://github.com/fefefefei/Gboard/tree/codex/prototype-27-liquid-glass)，固定提交为 [f9cab4f](https://github.com/fefefefei/Gboard/commit/f9cab4f)。主线只记录已接受决策，不合并抛弃式原型。本 ADR 记录 v0.2 目标路线，不表示 v0.1.1 生产宿主已经接入玻璃外壳。
+
+## Consequences
+
+- 原生外壳负责 Liquid Glass；WebUI 内部控件继续使用现有 CSS 材质，不会自动获得系统玻璃效果。v0.2 接入外壳时去掉 WebUI 最外层遮挡玻璃的底色，保持透明合成边界，并保留 v0.1.1 禁用原生宿主内整窗 CSS backdrop-filter 的约束。
+- 保留 macOS 15 是支持目标，不是已完成的兼容性验收。本轮运行环境为 macOS 27.2.1；macOS 15 的降级材质、macOS 26 的原生玻璃以及长期透明稳定性仍须在发布前实机验证。
+- Spotlight 风格原位呼出与退回桌面的实现继续由 AppKit 宿主承担。原型使用的缩放比例和弹簧参数只用于受控比较，最终参数另行规格化。
+- WebUI 模块化拆分仍需规划；领域引擎、存储与系统服务边界沿用现有决策。
