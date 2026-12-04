@@ -4404,7 +4404,7 @@
                     <div class="picker-popover colors ${ui.openTagPopover === 'colors' ? 'open' : ''}" id="popColors">
                       ${store.tagColors.map(c => `<button type="button" class="swatch-dot orb-surface ${activeColor === c ? 'selected' : ''}" data-pop-color="${c}" style="background:${makeOrbBackground(c)};width:24px;height:24px;"></button>`).join('')}
                       <button type="button" class="swatch-add-btn" id="btnAddColor" aria-label="新建颜色">${ICONS.plus}</button>
-                      <input type="color" id="nativeColorInput" value="${activeColor}" style="position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;" />
+                      <input type="color" id="nativeColorInput" value="${activeColor}" style="position:absolute;left:0;top:0;opacity:0;pointer-events:none;" />
                     </div>
                   </div>
 
@@ -4529,12 +4529,21 @@
             renderInspectorOnly();
           }
 
+          function anchorNativeColorInput() {
+            const addBtn = document.getElementById('btnAddColor');
+            const origin = popColorsEl.getBoundingClientRect();
+            const rect = addBtn.getBoundingClientRect();
+            nativeColorInput.style.left = `${Math.round(rect.left - origin.left)}px`;
+            nativeColorInput.style.top = `${Math.round(rect.top - origin.top)}px`;
+          }
+
           function setOpenPopover(which) {
             ui.openTagPopover = which;
             popColorsEl.classList.toggle('open', which === 'colors');
             popIconsEl.classList.toggle('open', which === 'icons');
             btnExpandColors.classList.toggle('open', which === 'colors');
             btnExpandIcons.classList.toggle('open', which === 'icons');
+            if (which === 'colors') anchorNativeColorInput();
           }
 
           function setBarMode(nextMode) {
@@ -4684,6 +4693,7 @@
 
           document.getElementById('btnAddColor').addEventListener('click', e => {
             e.stopPropagation();
+            anchorNativeColorInput();
             nativeColorInput.click();
           });
           nativeColorInput.addEventListener('change', e => {

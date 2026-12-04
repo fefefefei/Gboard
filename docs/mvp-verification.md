@@ -123,3 +123,29 @@
 - 余量仅 5 pt 的说明：默认态恰能放下，但任何使内容增高 6 pt 以上的改动（如 Tag 行换行加高）都会触发纵向滚动。这是 CODING_STANDARDS § 4 设计的降级路径（内框溢出才滚动），不视为缺陷；后续改动若抬高默认编辑器内容，须以本测试复验。
 - 该测试使用测试宿主窗口与合成点击，未覆盖已安装 `/Applications/Gboard.app` 的实机外观；原生滚动条为 macOS 覆盖式，`offsetHeight == clientHeight` 断言在出现非覆盖式滚动条时兜底。
 - 命令复验（本工作树实跑）：`xcodegen generate --spec project.yml` 重新生成工程；`xcodebuild ... CODE_SIGNING_ALLOWED=NO test` 通过，日志 `Executed 55 tests, with 0 failures (0 unexpected)`（54 项基线 + 本轮新增 1 项，其中 WebKit 测试 8 项）；`python3 scripts/verify-source.py` 通过；`node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs` 2 项通过。
+
+## 2026-12-04 加色修复复验
+
+缺陷（构建 0e40668 实机）：Tag Picker 颜色 popover 点「新建颜色」后原生取色面板永不显示。隔离实例窗口数据（`build/walkthrough/REPORT-colorpanel.md`）：点击后面板窗口被创建（`Colors` 266×430，layer 3，alpha 1.0）但 `onscreen=0`，与激活态无关，用户永远看不到，无法给自定义调色板加色。
+
+根因：`#nativeColorInput`（`<input type="color">`）此前固定在 `left:-9999px;top:-9999px`，WebKit 取色面板按 input 的窗口矩形锚定，元素在窗口外导致面板被弹到屏幕边缘外永不 `orderFront`。修复方向为把 input 移回可见视口、贴住「新建颜色」按钮，仍保持不可见、不可交互。
+
+改动（分支 `codex/gboard-color-input`，单一来源 `.scratch/gboard-mvp/prototype/board-layouts-prototype.html`，打包链路 `project.yml` postBuildScript 原样拷贝为 `Resources/WebUI/index.html`）：
+
+- `:4407` input 定位改 `position:absolute;left:0;top:0`（popover 为其 positioned 祖先，不再依赖 fixed 与 transformed 祖先的相互作用），`opacity:0;pointer-events:none` 不变。
+- `:4532-4538` 新增 `anchorNativeColorInput()`：按 `#btnAddColor` 与 popover 原点的视口矩形差把 input 精确叠放到按钮位置（popover 展开态为恒等变换，局部坐标即视口偏移）。
+- `:4546` `setOpenPopover('colors')` 展开时锚定一次；`:4696` 点击「新建颜色」时再次锚定（覆盖色数变化引发的 grid 重排），随后才 `nativeColorInput.click()`。
+
+测试（红→绿）：
+
+- 新增 `testNativeColorInputSitsNextToAddColorButtonInsideViewport`（`Tests/GboardWebKitTests.swift:298`）：真实 `WKWebView` 内打开编辑器 → 新建 Tag → 展开颜色 popover，断言 input `getBoundingClientRect()` 完整落在视口内且非零尺寸、中心与「新建颜色」按钮中心偏差 ≤32px、`opacity` 为 0、`pointer-events` 为 `none`。修复前跑同一条测试失败：input rect `(-9949,-9667)`、中心偏离按钮约 10000px（4 项断言失败），修复后通过。
+- 命令复验（本工作树实跑）：`xcodebuild ... CODE_SIGNING_ALLOWED=NO test` 通过，日志 `Executed 56 tests, with 0 failures (0 unexpected)`（集成基线 55 + 新增 1，WebKit 测试 9 项）；`python3 scripts/verify-source.py` 通过；`node --test .scratch/gboard-mvp/prototype/GboardBridge.test.cjs` 2 项通过。
+
+实机复验（隔离实例，Bundle ID `com.fefefefei.Gboard.walkthrough2`，临时 home 隔离，快捷键 ⌃⌥L，看板 (80,567) 640×487 浮出 layer 3，与生产实例及第一个隔离实例无窗口重叠，全程未触达两者）：
+
+- 点「新建颜色」后 `windows --all`：取色面板上屏——`14688|Gboard|3|177,757,270x300|onscreen=1`（无标题的取色面板窗口，覆盖按钮位置，截图确认色板网格 + 彩虹矩阵 + Other… 可见）；同列表 `Colors 0,926,266x408 onscreen=0`（NSColorPanel 宿主窗口维持后台，与修复前的用户可见结果不同：真实面板此刻可见）。对比修复前记录：面板仅有 `onscreen=0` 的 `Colors` 窗口，无任何可见窗口。
+- 在面板中点选色板（红 `#FF2600`）：`defaults read com.fefefefei.Gboard.walkthrough2 tagPaletteColors` 由缺省（代码默认 11 色）变为 12 色（末位 `#FF2600`），popover 即时出现新色点并选中，截图留证；「新建颜色」→ 选色 → 加色的 UI 路径首次完整走通（#22 验收第 3 条、#14 故事 20 的实机缺口补上）。
+- 选色后面板自动收起，`windows --all` 回到基线可见性：仅看板 `onscreen=1`，取色面板与 `Colors` 窗口均 `onscreen=0`（窗口对象常驻进程，与 #24 已记录的行为一致，以 onscreen 标志为准）。
+- 证据文件（`build/walkthrough2/evidence/`，实例清理后不入库，数据已录本节）：B0 基线/B1 浮出/B5 popover 展开/B6 面板上屏/B7 选色后/B8 收起后窗口列表与截图、AX 转储。
+
+未覆盖：面板内彩虹矩阵连续选色与「Other…」系统对话框路径未走（本轮用色板网格单击验证提交链路）；浏览器（非原生）模式的取色行为未复测（该模式不走 WebKit 原生面板）。
