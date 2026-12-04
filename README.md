@@ -2,6 +2,10 @@
 
 面向 macOS 的个人事件桌面看板。AppKit `NSPanel` 承载离线 `WKWebView`，领域数据存入 SQLite WAL，应用偏好存入 `UserDefaults`。
 
+## 发布
+
+[`v.0.1`](https://github.com/fefefefei/Gboard/releases/tag/v.0.1) 为 Gboard MVP 的首个发布版本。用户于 2026-12-04 确认整体验收；后续问题请在 [GitHub Issues](https://github.com/fefefefei/Gboard/issues) 新建票据。
+
 ## 构建与验证
 
 需要 macOS 15+、Xcode、xcodegen，以及可访问 GitHub 的 Swift Package Manager。依赖为 GRDB.swift 7.x。
