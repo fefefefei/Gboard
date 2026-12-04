@@ -116,7 +116,7 @@
       const from = origin.getBoundingClientRect(), boardRect = board.getBoundingClientRect();
       const overlay = document.createElement('div');
       overlay.className = 'prototype-tag-layer'; overlay.dataset.module = 'tag-picker';
-      overlay.innerHTML = `<div class="prototype-tag-wash"></div><button type="button" class="prototype-orb orb-surface" aria-label="锁定颜色"></button><span class="prototype-snap"></span><div class="prototype-magnets"></div><div class="prototype-icons"></div><button type="button" class="sym-btn prototype-cancel" aria-label="取消 Tag">${ICONS.close}</button><button type="button" class="sym-btn prototype-back" aria-label="返回选色">${ICONS.chevronL || ICONS.chevronU}</button>`;
+      overlay.innerHTML = '<button type="button" class="prototype-orb orb-surface" aria-label="锁定颜色"></button><span class="prototype-snap"></span>';
       board.appendChild(overlay);
       const orb = overlay.querySelector('.prototype-orb');
       const candidate = tag ? { ...tag } : { id: `prototype-tag-${Date.now()}-${++serial}`, color: '#3898FF', icon: 'circle', isDefault: false };
@@ -127,17 +127,8 @@
       origin.style.opacity = '0';
       overlay.dataset.phase = 'color';
       lockPointer(true);
-      const icons = overlay.querySelector('.prototype-icons');
-      const iconKeys = tag?.isDefault ? ['circle'] : TAG_ICON_KEYS;
-      session.iconKeys = iconKeys;
-      iconKeys.forEach((key, index) => {
-        const button = document.createElement('button');
-        button.type = 'button'; button.className = 'sym-btn prototype-icon'; button.innerHTML = getTagIconSvg(key); button.setAttribute('aria-label', `图标 ${key}`); button.dataset.index = index;
-        button.addEventListener('click', e => { e.stopPropagation(); if (!armed() || state.phase !== 'icon') return; candidate.icon = key; state.icon = key; paint(); emit(true); });
-        icons.appendChild(button);
-      });
-      overlay.querySelector('.prototype-cancel').addEventListener('click', e => { e.stopPropagation(); close(false); });
-      overlay.querySelector('.prototype-back').addEventListener('click', e => { e.stopPropagation(); if (armed()) setPhase('color'); });
+      session.iconKeys = tag?.isDefault ? ['circle'] : TAG_ICON_KEYS;
+      session.wheel = 0;
       function move(dx, dy) {
         if (state.phase !== 'color' || !armed()) return;
         const point = session.pointer || project(session.candidate.color);
@@ -152,7 +143,17 @@
         if (!window.webkit?.messageHandlers?.prototypeLab) move(e.movementX, e.movementY);
       });
       overlay.addEventListener('wheel', e => {
-        e.preventDefault(); if (state.phase !== 'color' || !armed()) return;
+        e.preventDefault(); if (!armed()) return;
+        if (state.phase === 'icon') {
+          session.wheel += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+          const steps = Math.trunc(session.wheel / 40);
+          if (!steps) return;
+          session.wheel -= steps * 40;
+          const keys = session.iconKeys, index = keys.indexOf(candidate.icon);
+          candidate.icon = keys[((index + steps) % keys.length + keys.length) % keys.length];
+          paint(); emit(true); return;
+        }
+        if (state.phase !== 'color') return;
         const key = mapping === 'C' ? 's' : 'v';
         session.color[key] = clamp(session.color[key] - e.deltaY * 0.002, 0.1, 1);
         session.snapped = null; candidate.color = hex(session.color); paint(); emit();
@@ -160,7 +161,7 @@
       overlay.addEventListener('contextmenu', e => { e.preventDefault(); close(false); });
       overlay.addEventListener('click', e => {
         e.stopPropagation();
-        if (!session || !armed() || e.target.closest('.prototype-icon, .prototype-back, .prototype-magnet, .prototype-cancel')) return;
+        if (!session || !armed()) return;
         if (state.phase === 'color') setPhase('icon');
         else if (e.target.closest('.prototype-orb') && state.phase === 'icon') close(true);
         else close(false);
@@ -227,8 +228,6 @@
       orb.innerHTML = state.phase === 'icon' ? getTagIconSvg(candidate.icon) : '';
       Object.assign(state, { color: candidate.color, icon: candidate.icon, hsv: hsv(candidate.color), inputHSV: { ...color }, snapped: snapped?.id || null });
       overlay.querySelector('.prototype-snap').style.opacity = snapped ? '1' : '0';
-      const magnets = overlay.querySelector('.prototype-magnets');
-      magnets.replaceChildren();
 
     }
     function close(commit) {
@@ -240,27 +239,15 @@
     function draw() {
       if (!session) return;
       const { overlay, orb, origin, progress, phase } = session;
-      const p = plane(), g = clamp(progress.x, 0, 1.12), q = clamp(phase.x, 0, 1);
+      const g = clamp(progress.x, 0, 1.12), q = clamp(phase.x, 0, 1);
       state.spring = { grow: progress.x, growVelocity: progress.v, icons: phase.x, iconsVelocity: phase.v };
       const boardRect = document.getElementById('boardWindow').getBoundingClientRect();
       const originRect = origin.getClientRects().length ? origin.getBoundingClientRect() : null;
       const from = originRect ? { x: originRect.x - boardRect.x + originRect.width / 2, y: originRect.y - boardRect.y + originRect.height / 2 } : session.from;
-      const x = from.x + (p.cx - from.x) * q * g, y = from.y + (p.cy - from.y) * q * g;
+      const x = from.x, y = from.y;
       const size = 32 + (32 * 1.3 - 32) * g;
       orb.style.cssText += `;left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;opacity:${Math.min(1, progress.x * 4)};`;
-      overlay.querySelector('.prototype-tag-wash').style.opacity = String(clamp(g, 0, 1) * 0.94);
-      overlay.querySelector('.prototype-magnets').style.opacity = String(g * (1 - q));
-      overlay.querySelector('.prototype-magnets').style.pointerEvents = q < 0.1 && state.phase === 'color' ? 'auto' : 'none';
-      overlay.querySelectorAll('.prototype-icon').forEach((button, index) => {
-        const angle = -Math.PI / 2 + index / session.iconKeys.length * Math.PI * 2;
-        const radius = Math.min(126, p.w / 2 - 30, (p.h - 100) / 2);
-        button.style.left = `${p.cx}px`; button.style.top = `${p.cy}px`;
-        button.style.transform = `translate(${Math.cos(angle) * radius * q}px, ${Math.sin(angle) * radius * q}px) scale(${0.5 + 0.5 * q})`;
-        button.style.opacity = String(q * g); button.style.pointerEvents = state.phase === 'icon' && q > 0.8 ? 'auto' : 'none';
-        button.classList.toggle('primary', session.iconKeys[index] === session.candidate.icon);
-      });
-      const back = overlay.querySelector('.prototype-back');
-      back.style.left = `${p.cx - 60}px`; back.style.top = `${p.cy}px`; back.style.opacity = String(q * g); back.style.pointerEvents = state.phase === 'icon' ? 'auto' : 'none';
+      orb.querySelector('svg')?.style.setProperty('opacity', String(q));
       const snap = overlay.querySelector('.prototype-snap'); snap.style.left = `${x + size * 0.2}px`; snap.style.top = `${y - size * 0.28}px`;
       if (state.phase === 'closing' && Math.abs(progress.x) < 0.001 && Math.abs(progress.v) < 0.02) finish();
     }
