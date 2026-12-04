@@ -116,19 +116,38 @@
       const from = origin.getBoundingClientRect(), boardRect = board.getBoundingClientRect();
       const overlay = document.createElement('div');
       overlay.className = 'prototype-tag-layer'; overlay.dataset.module = 'tag-picker';
-      overlay.innerHTML = '<button type="button" class="prototype-orb orb-surface" aria-label="锁定颜色"></button><span class="prototype-snap"></span>';
+      overlay.innerHTML = '<button type="button" class="prototype-orb orb-surface" aria-label="锁定颜色"></button><span class="prototype-snap"></span><button type="button" class="sym-btn sm prototype-grid-toggle" aria-label="图标总览" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button><div class="prototype-icon-grid" role="group" aria-label="Tag 图标"></div>';
       board.appendChild(overlay);
       const orb = overlay.querySelector('.prototype-orb');
       const candidate = tag ? { ...tag } : { id: `prototype-tag-${Date.now()}-${++serial}`, color: '#3898FF', icon: 'circle', isDefault: false };
-      const progress = mk(0, TOKENS.soft), phase = mk(0, TOKENS.soft);
+      const progress = mk(0, TOKENS.soft), phase = mk(0, TOKENS.soft), grid = mk(0, TOKENS.soft);
       progress.t = 1;
-      session = { origin, tag, candidate, color: hsv(candidate.color), from: { x: from.x - boardRect.x + from.width / 2, y: from.y - boardRect.y + from.height / 2 }, overlay, orb, progress, phase, started: engine.clock, lastClick: -1, resume: 'color', commit: false, snapped: null, sourceOpacity: origin.style.opacity, pointer: null };
+      session = { origin, tag, candidate, color: hsv(candidate.color), from: { x: from.x - boardRect.x + from.width / 2, y: from.y - boardRect.y + from.height / 2 }, overlay, orb, progress, phase, grid, started: engine.clock, lastClick: -1, resume: 'color', commit: false, snapped: null, sourceOpacity: origin.style.opacity, pointer: null };
       Object.assign(state, { phase: 'color', source: tag?.id || 'new', color: candidate.color, icon: candidate.icon, snapped: null, hsv: { ...session.color } });
       origin.style.opacity = '0';
       overlay.dataset.phase = 'color';
       lockPointer(true);
       session.iconKeys = tag?.isDefault ? ['circle'] : TAG_ICON_KEYS;
-      session.wheel = 0;
+      const gridToggle = overlay.querySelector('.prototype-grid-toggle');
+      const iconGrid = overlay.querySelector('.prototype-icon-grid');
+      function showGrid(open) {
+        session.grid.t = open ? 1 : 0; state.gridOpen = open;
+        gridToggle.setAttribute('aria-expanded', String(open)); emit(true);
+      }
+      gridToggle.addEventListener('click', e => {
+        e.stopPropagation(); if (armed() && state.phase === 'icon') showGrid(!state.gridOpen);
+      });
+      session.iconKeys.forEach(key => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'sym-btn prototype-grid-icon';
+        button.innerHTML = getTagIconSvg(key); button.dataset.icon = key;
+        button.setAttribute('aria-label', `图标 ${key}`);
+        button.addEventListener('click', e => {
+          e.stopPropagation(); if (!armed() || !state.gridOpen) return;
+          candidate.icon = key; paint(); showGrid(false);
+        });
+        iconGrid.appendChild(button);
+      });
       function move(dx, dy) {
         if (state.phase !== 'color' || !armed()) return;
         const point = session.pointer || project(session.candidate.color);
@@ -144,15 +163,6 @@
       });
       overlay.addEventListener('wheel', e => {
         e.preventDefault(); if (!armed()) return;
-        if (state.phase === 'icon') {
-          session.wheel += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
-          const steps = Math.trunc(session.wheel / 40);
-          if (!steps) return;
-          session.wheel -= steps * 40;
-          const keys = session.iconKeys, index = keys.indexOf(candidate.icon);
-          candidate.icon = keys[((index + steps) % keys.length + keys.length) % keys.length];
-          paint(); emit(true); return;
-        }
         if (state.phase !== 'color') return;
         const key = mapping === 'C' ? 's' : 'v';
         session.color[key] = clamp(session.color[key] - e.deltaY * 0.002, 0.1, 1);
@@ -162,6 +172,7 @@
       overlay.addEventListener('click', e => {
         e.stopPropagation();
         if (!session || !armed()) return;
+        if (e.target.closest('.prototype-icon-grid, .prototype-grid-toggle')) return;
         if (state.phase === 'color') setPhase('icon');
         else if (e.target.closest('.prototype-orb') && state.phase === 'icon') close(true);
         else close(false);
@@ -227,18 +238,22 @@
       orb.style.background = makeOrbBackground(candidate.color);
       orb.innerHTML = state.phase === 'icon' ? getTagIconSvg(candidate.icon) : '';
       Object.assign(state, { color: candidate.color, icon: candidate.icon, hsv: hsv(candidate.color), inputHSV: { ...color }, snapped: snapped?.id || null });
+      overlay.querySelectorAll('[data-icon]').forEach(button => {
+        const selected = button.dataset.icon === candidate.icon;
+        button.classList.toggle('primary', selected); button.setAttribute('aria-pressed', String(selected));
+      });
       overlay.querySelector('.prototype-snap').style.opacity = snapped ? '1' : '0';
 
     }
     function close(commit) {
       if (!session || state.phase === 'closing') return;
       lockPointer(false);
-      session.commit = commit; session.progress.t = 0; session.phase.t = 0;
+      session.commit = commit; session.progress.t = 0; session.phase.t = 0; session.grid.t = 0; state.gridOpen = false;
       state.phase = 'closing'; emit(true);
     }
     function draw() {
       if (!session) return;
-      const { overlay, orb, origin, progress, phase } = session;
+      const { overlay, orb, origin, progress, phase, grid } = session;
       const g = clamp(progress.x, 0, 1.12), q = clamp(phase.x, 0, 1);
       state.spring = { grow: progress.x, growVelocity: progress.v, icons: phase.x, iconsVelocity: phase.v };
       const boardRect = document.getElementById('boardWindow').getBoundingClientRect();
@@ -248,11 +263,22 @@
       const size = 32 + (32 * 1.3 - 32) * g;
       orb.style.cssText += `;left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;opacity:${Math.min(1, progress.x * 4)};`;
       orb.querySelector('svg')?.style.setProperty('opacity', String(q));
+      const toggle = overlay.querySelector('.prototype-grid-toggle');
+      const boardWidth = boardRect.width;
+      const toggleX = x + size / 2 + 8 + 16 < boardWidth - 16 ? x + size / 2 + 8 : x - size / 2 - 40;
+      toggle.style.cssText = `left:${toggleX}px;top:${y - 16}px;opacity:${q * g};pointer-events:${state.phase === 'icon' ? 'auto' : 'none'};`;
+      const iconGrid = overlay.querySelector('.prototype-icon-grid');
+      const width = Math.min(248, boardWidth - 32), height = Math.ceil(session.iconKeys.length / 5) * 40 + 16;
+      const left = clamp(x - width / 2, 16, boardWidth - width - 16);
+      const top = clamp(y - size / 2 - 12 - height, 16, boardRect.height - height - 16);
+      const t = clamp(grid.x, 0, 1.1);
+      iconGrid.style.cssText = `left:${left}px;top:${top}px;width:${width}px;transform-origin:${x - left}px ${y - top}px;transform:scale(${0.85 + 0.15 * t}) translateY(${(1 - t) * 12}px);opacity:${clamp(t, 0, 1) * g};pointer-events:${state.gridOpen && t > 0.8 && state.phase === 'icon' ? 'auto' : 'none'};`;
+      iconGrid.setAttribute('aria-hidden', String(!state.gridOpen));
       const snap = overlay.querySelector('.prototype-snap'); snap.style.left = `${x + size * 0.2}px`; snap.style.top = `${y - size * 0.28}px`;
-      if (state.phase === 'closing' && Math.abs(progress.x) < 0.001 && Math.abs(progress.v) < 0.02) finish();
+      if (state.phase === 'closing' && Math.abs(progress.x) < 0.001 && Math.abs(progress.v) < 0.02 && Math.abs(grid.x) < 0.001 && Math.abs(grid.v) < 0.02) finish();
     }
     function finish() {
-      const { origin, sourceOpacity, overlay, progress, phase, keyHandler, draw, commit, candidate, tag } = session;
+      const { origin, sourceOpacity, overlay, progress, phase, grid, keyHandler, draw, commit, candidate, tag } = session;
       if (commit) {
         if (tag) { tag.color = candidate.color; if (!tag.isDefault) tag.icon = candidate.icon; }
         else { store.tags.push(candidate); d.tagId = candidate.id; }
@@ -262,7 +288,7 @@
       window.prototypePointerDelta = null;
       origin.style.opacity = sourceOpacity;
       overlay.remove(); document.removeEventListener('keydown', keyHandler, true);
-      engine.frameHooks.delete(draw); engine.springs.delete(progress); engine.springs.delete(phase);
+      engine.frameHooks.delete(draw); engine.springs.delete(progress); engine.springs.delete(phase); engine.springs.delete(grid);
       session = null; Object.keys(state).forEach(key => delete state[key]); state.phase = 'idle';
       emit(true);
     }
