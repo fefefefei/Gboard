@@ -133,8 +133,8 @@ final class GboardSystemServicesTests: XCTestCase {
         let services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: LaunchDouble(isEnabled: false))
         defer { panel.close() }
         var executionFailure: Error?
-        notifications.onAction = { eventID, action in
-            MainActor.assumeIsolated { services.onNotificationAction?(eventID, action) }
+        notifications.onAction = { [weak services] eventID, action in
+            MainActor.assumeIsolated { services?.onNotificationAction?(eventID, action) }
         }
         services.onNotificationAction = { eventID, _ in
             do { _ = try engine.execute(command: "completeEvent", payload: ["id": eventID]) }
