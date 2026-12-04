@@ -104,6 +104,6 @@ html[data-prototype] *::-webkit-scrollbar { display: none !important; width: 0; 
 
 .prototype-tag-layer[data-phase="icon"], .prototype-tag-layer[data-phase="icon"] * { cursor: none !important; }
 .prototype-icon-shell { position: absolute; pointer-events: none; color: white; will-change: transform, opacity; }
-.prototype-shell-surface { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(ellipse at 35% 20%, rgba(255,255,255,.13), transparent 48%), radial-gradient(circle, transparent 64%, rgba(255,255,255,.08) 85%, transparent 100%); }
+.prototype-shell-surface { position: absolute; inset: 0; border-radius: 50%; background: rgba(235, 239, 244, .12); }
 .prototype-shell-glyph { position: absolute; width: 16px; height: 16px; display: grid; place-items: center; will-change: transform, opacity, left, top; }
 .prototype-shell-glyph svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
