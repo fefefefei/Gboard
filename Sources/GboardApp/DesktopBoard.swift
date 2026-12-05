@@ -72,7 +72,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
             plate = backing
             let glass = NSGlassEffectView(frame: host.bounds)
             glass.cornerRadius = Self.cornerRadius
-            glass.style = .regular
+            glass.style = .clear
             glass.contentView = webView
             shell = glass
         } else {

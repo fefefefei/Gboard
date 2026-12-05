@@ -14,6 +14,7 @@ final class GboardWebKitTests: XCTestCase {
             let plate = try XCTUnwrap(board.contentView?.subviews.first)
             XCTAssertTrue(plate !== glass, "the native plate must sit below the glass shell")
             XCTAssertEqual(glass.cornerRadius, 28)
+            XCTAssertEqual(glass.style, .clear, "the native glass shell must use the clear style")
             XCTAssertTrue(glass.contentView === board.webView)
         } else {
             XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
