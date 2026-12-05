@@ -8,6 +8,17 @@ final class GboardWebKitTests: XCTestCase {
     func testNativeBoardUsesTransparencyWithoutBackdropFiltering() async throws {
         let board = DesktopBoard()
         defer { board.bridge.bootstrapProvider = nil; board.close() }
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let glass = try XCTUnwrap(board.contentView?.subviews.first as? NSGlassEffectView)
+            XCTAssertEqual(glass.cornerRadius, 28)
+            XCTAssertTrue(glass.contentView === board.webView)
+        } else {
+            XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
+        }
+        #else
+        XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
+        #endif
         let bootstrap = expectation(description: "native bootstrap")
         board.bridge.bootstrapProvider = { bootstrap.fulfill(); return [:] }
         board.load()
@@ -21,7 +32,7 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: String]
         XCTAssertEqual(result?["filter"], "none")
         XCTAssertEqual(result?["prefixedFilter"], "none")
-        XCTAssertEqual(result?["background"], "rgba(23, 23, 25, 0.86)")
+        XCTAssertEqual(result?["background"], "rgba(0, 0, 0, 0)")
         XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
     }
 
@@ -67,7 +78,7 @@ final class GboardWebKitTests: XCTestCase {
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
         XCTAssertFalse((empty?["text"] as? String ?? "Bridge probe").contains("Bridge probe"))
         XCTAssertEqual(empty?["cards"] as? Int, 0)
-        XCTAssertEqual(board.minSize, NSSize(width: 520, height: 440))
+        XCTAssertEqual(board.minSize, NSSize(width: 364, height: 382))
         let frame = board.frame
         for (selector, expectedActive) in [("#btnToolNew", true), ("#btnToolSettings", true), ("#btnToolSettings", false)] {
             let active = try await board.webView.callAsyncJavaScript("""
@@ -315,12 +326,13 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(after?["pendingCards"] as? Int, 0)
     }
 
-    func testNativeColorInputSitsNextToAddColorButtonInsideViewport() async throws {
+    func testNativeColorInputSitsNextToAddColorButtonInsideViewportAtBoardSizePreset() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
         let board = DesktopBoard()
+        board.setFrame(CGRect(origin: board.frame.origin, size: BoardSizePreset.board.size), display: false)
         defer {
             board.bridge.bootstrapProvider = nil
             board.close()
@@ -463,12 +475,13 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(commands, ["requestNotificationPermission", "openNotificationSettings"])
     }
 
-    func testEditorDefaultStateShowsNoVerticalScrollbarAtDefaultWindowSize() async throws {
+    func testEditorDefaultStateShowsNoVerticalScrollbarAtBoardSizePreset() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
         let board = DesktopBoard()
+        board.setFrame(CGRect(origin: board.frame.origin, size: BoardSizePreset.board.size), display: false)
         defer {
             board.bridge.bootstrapProvider = nil
             board.close()
@@ -510,10 +523,10 @@ final class GboardWebKitTests: XCTestCase {
             };
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
         let result = try XCTUnwrap(measured)
-        XCTAssertEqual(result["width"] as? Int, 760)
+        XCTAssertEqual(result["width"] as? Int, 752)
         XCTAssertEqual(result["height"] as? Int, 518)
         XCTAssertEqual(result["native"] as? Bool, true)
-        XCTAssertEqual(result["boardWidth"] as? Int, 760)
+        XCTAssertEqual(result["boardWidth"] as? Int, 752)
         XCTAssertEqual(result["boardHeight"] as? Int, 518)
         XCTAssertEqual(result["scheduleCardHidden"] as? Bool, true)
         let stackClientHeight = try XCTUnwrap(result["stackClientHeight"] as? Int)

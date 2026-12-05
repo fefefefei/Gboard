@@ -1,24 +1,35 @@
 import AppKit
 import WebKit
 
-final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting {
+final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
-    private static let resizeBand: CGFloat = 8
+    private static let resizeBand: CGFloat = 11
+    private static let presentationStiffness: CGFloat = 260
+    private static let presentationDamping: CGFloat = 24
+    private static let desktopScale: CGFloat = 0.96
+    private static let desktopOpacity: CGFloat = 0.88
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
     private(set) var isUserAdjustingFrame = false
-    private var isFront = false
+    private(set) var isFront = false
+    private var presentationProgress: CGFloat = 0
+    private var presentationVelocity: CGFloat = 0
+    private var presentationTimer: Timer?
+    private var presentationTime = CACurrentMediaTime()
+    private let reduceMotion: () -> Bool
+    private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
 
-    init() {
+    init(hapticFeedback: @escaping () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }, reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
+        self.reduceMotion = reduceMotion
         let root = Bundle.main.resourceURL!.appendingPathComponent("WebUI", isDirectory: true)
         resourceHandler = BoardResourceHandler(root: root)
         // .resizable 的原生缩放带只有 2–4pt 且与圆角冲突，外框缩放改由 BoardResizeView 承接
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(origin: .zero, size: BoardPlacementCalculator.defaultSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Gboard"
-        minSize = NSSize(width: 520, height: 440)
+        minSize = BoardPlacementCalculator.minimumSize
         isReleasedWhenClosed = false
         isOpaque = false
         backgroundColor = .clear
@@ -44,9 +55,24 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         webView.layer?.cornerRadius = Self.cornerRadius
         webView.layer?.masksToBounds = true
         let host = NSView(frame: NSRect(origin: .zero, size: frame.size))
-        host.addSubview(webView)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView(frame: host.bounds)
+            glass.cornerRadius = Self.cornerRadius
+            glass.style = .regular
+            glass.contentView = webView
+            shell = glass
+        } else {
+            shell = makeFallbackShell(in: host.bounds)
+        }
+        #else
+        shell = makeFallbackShell(in: host.bounds)
+        #endif
+        shell.autoresizingMask = [.width, .height]
+        shell.wantsLayer = true
+        host.addSubview(shell)
         for edge in BoardResizeEdge.allCases {
-            let resize = BoardResizeView(edge: edge, band: Self.resizeBand, cornerRadius: Self.cornerRadius)
+            let resize = BoardResizeView(edge: edge, band: Self.resizeBand, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
             resize.frame = edge.placement(in: host.bounds, band: Self.resizeBand, cornerRadius: Self.cornerRadius)
             resize.autoresizingMask = edge.autoresizingMask
             host.addSubview(resize)
@@ -55,7 +81,20 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
-        returnToDesktop()
+        applyPresentation()
+        lowerToDesktop()
+    }
+
+    private func makeFallbackShell(in frame: CGRect) -> NSView {
+        let material = NSVisualEffectView(frame: frame)
+        material.material = .hudWindow
+        material.blendingMode = .behindWindow
+        material.state = .active
+        material.wantsLayer = true
+        material.layer?.cornerRadius = Self.cornerRadius
+        material.layer?.masksToBounds = true
+        material.addSubview(webView)
+        return material
     }
 
     override var canBecomeKey: Bool { true }
@@ -83,14 +122,72 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
+        animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
 
     func returnToDesktop() {
         isFront = false
+        animatePresentation()
+        bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
+    }
+
+    private func lowerToDesktop() {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         orderFrontRegardless()
-        bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
+    }
+
+    private func animatePresentation() {
+        guard presentationTimer == nil else { return }
+        presentationTime = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1 / 120, repeats: true) { [weak self] _ in self?.stepPresentation() }
+        presentationTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stepPresentation() {
+        let now = CACurrentMediaTime()
+        let step = CGFloat(min(now - presentationTime, 1 / 30)) / 4
+        presentationTime = now
+        let target: CGFloat = isFront ? 1 : 0
+        let reduced = reduceMotion()
+        let damping = reduced ? 2 * sqrt(Self.presentationStiffness) : Self.presentationDamping
+        for _ in 0..<4 {
+            let previous = presentationProgress
+            presentationVelocity += (Self.presentationStiffness * (target - presentationProgress) - damping * presentationVelocity) * step
+            presentationProgress += presentationVelocity * step
+            if reduced && (previous - target) * (presentationProgress - target) <= 0 {
+                presentationProgress = target
+                presentationVelocity = 0
+            }
+        }
+        let settled = abs(presentationProgress - target) < 0.0001 && abs(presentationVelocity) < 0.001
+        if settled {
+            presentationProgress = target
+            presentationVelocity = 0
+            presentationTimer?.invalidate()
+            presentationTimer = nil
+        }
+        applyPresentation()
+        if settled && !isFront { lowerToDesktop() }
+    }
+
+    private func applyPresentation() {
+        let scale = Self.desktopScale + (1 - Self.desktopScale) * presentationProgress
+        let center = CGPoint(x: shell.bounds.midX, y: shell.bounds.midY)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shell.layer?.setAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale)))
+        shell.alphaValue = Self.desktopOpacity + (1 - Self.desktopOpacity) * min(1, max(0, presentationProgress))
+        CATransaction.commit()
+    }
+
+    func windowDidResize(_ notification: Notification) { applyPresentation() }
+
+    override func close() {
+        presentationTimer?.invalidate()
+        presentationTimer = nil
+        super.close()
     }
 
     fileprivate func beginUserFrameAdjustment() { isUserAdjustingFrame = true }
@@ -118,15 +215,20 @@ private final class BoardWebView: WKWebView {
 }
 
 private final class BoardResizeView: NSView {
+    private static let snapTolerance: CGFloat = 12
     private let edge: BoardResizeEdge
     private let band: CGFloat
     private let cornerRadius: CGFloat
     private let cursor: NSCursor
     private var trackingArea: NSTrackingArea?
+    private let hapticFeedback: () -> Void
+    private var snappedWidth: CGFloat?
+    private var snappedHeight: CGFloat?
     private var startFrame = CGRect.zero
     private var startLocation = CGPoint.zero
 
-    init(edge: BoardResizeEdge, band: CGFloat, cornerRadius: CGFloat) {
+    init(edge: BoardResizeEdge, band: CGFloat, cornerRadius: CGFloat, hapticFeedback: @escaping () -> Void) {
+        self.hapticFeedback = hapticFeedback
         self.edge = edge
         self.band = band
         self.cornerRadius = cornerRadius
@@ -164,6 +266,8 @@ private final class BoardResizeView: NSView {
     override func mouseMoved(with event: NSEvent) { refreshCursor(for: event) }
 
     override func mouseDown(with event: NSEvent) {
+        snappedWidth = nil
+        snappedHeight = nil
         startFrame = window?.frame ?? .zero
         startLocation = screenLocation(of: event)
         (window as? DesktopBoard)?.beginUserFrameAdjustment()
@@ -185,6 +289,25 @@ private final class BoardResizeView: NSView {
             frame.size.height = startFrame.maxY - frame.origin.y
         } else if edge.vertical > 0 {
             frame.size.height = max(minimum.height, startFrame.height + location.y - startLocation.y)
+        }
+        let bypass = event.modifierFlags.contains(.option)
+        if edge.horizontal != 0 {
+            let target = bypass ? nil : BoardSizePreset.allCases.map { $0.size.width }.first { $0 >= minimum.width && abs($0 - frame.width) <= Self.snapTolerance }
+            if let target {
+                if target != snappedWidth { hapticFeedback() }
+                frame.size.width = target
+                if edge.horizontal < 0 { frame.origin.x = startFrame.maxX - target }
+            }
+            snappedWidth = target
+        }
+        if edge.vertical != 0 {
+            let target = bypass ? nil : BoardSizePreset.allCases.map { $0.size.height }.first { $0 >= minimum.height && abs($0 - frame.height) <= Self.snapTolerance }
+            if let target {
+                if target != snappedHeight { hapticFeedback() }
+                frame.size.height = target
+                if edge.vertical < 0 { frame.origin.y = startFrame.maxY - target }
+            }
+            snappedHeight = target
         }
         window?.setFrame(frame, display: true)
         cursor.set()

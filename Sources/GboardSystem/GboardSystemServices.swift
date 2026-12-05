@@ -17,6 +17,10 @@ public protocol BoardUserFrameAdjusting: AnyObject {
     var isUserAdjustingFrame: Bool { get }
 }
 
+public protocol BoardPresenting: AnyObject {
+    var isFront: Bool { get }
+}
+
 @MainActor
 public final class GboardSystemServices: NSObject {
     public var onSummon: (() -> Void)?
@@ -90,7 +94,7 @@ public final class GboardSystemServices: NSObject {
     }
 
     public func toggleSummon() {
-        if panel.level == .floating { onReturnToDesktop?() } else { reveal(); onSummon?() }
+        if (panel as? BoardPresenting)?.isFront ?? (panel.level == .floating) { onReturnToDesktop?() } else { reveal(); onSummon?() }
     }
 
     public func snapshot() -> [String: Any] {
@@ -102,9 +106,11 @@ public final class GboardSystemServices: NSObject {
         case "startHotkeyCapture": hotkey.startCapture()
         case "cancelHotkeyCapture": hotkey.cancelCapture()
         case "resetBoardFrame":
-            preferences.placement = nil
-            applyPlacement(anchor: .resident)
-            rememberFrame()
+            if let screen = BoardPlacementCalculator.dominantScreen(for: panel.frame, in: screens),
+               let placement = BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: NSEvent.mouseLocation) {
+                preferences.placement = BoardPlacementCalculator.remember(frame: placement.frame, screen: screen)
+                applyPlacement(anchor: .resident, animated: true)
+            }
         case "revealDataDirectory":
             try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
             NSWorkspace.shared.open(dataDirectory)
@@ -194,14 +200,27 @@ public final class GboardSystemServices: NSObject {
         }
     }
 
-    private func applyPlacement(anchor: BoardDisplayAnchor) {
+    private func applyPlacement(anchor: BoardDisplayAnchor, animated: Bool = false) {
         guard let placement = BoardPlacementCalculator.place(memory: preferences.placement, screens: screens, anchor: anchor, mouseLocation: NSEvent.mouseLocation) else { return }
         applyingFrame = true
         fallbackFrame = placement.isFallback
         temporaryMouseFrame = anchor == .mouse && placement.screenID != preferences.placement?.screenID
         panel.minSize = CGSize(width: min(BoardPlacementCalculator.minimumSize.width, placement.frame.width), height: min(BoardPlacementCalculator.minimumSize.height, placement.frame.height))
-        panel.setFrame(placement.frame, display: true)
-        applyingFrame = false
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                panel.animator().setFrame(placement.frame, display: true)
+            } completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.applyingFrame = false
+                    self?.rememberFrame()
+                }
+            }
+        } else {
+            panel.setFrame(placement.frame, display: true)
+            applyingFrame = false
+        }
     }
 
     @objc private func windowFrameChanged() {

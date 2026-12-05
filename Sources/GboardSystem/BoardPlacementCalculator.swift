@@ -36,9 +36,23 @@ public struct BoardPlacement: Equatable, Sendable {
     public let isFallback: Bool
 }
 
+public enum BoardSizePreset: CaseIterable {
+    case `default`, extraLarge, board
+
+    private static let expandedWidth: CGFloat = 752
+
+    public var size: CGSize {
+        switch self {
+        case .default: return CGSize(width: 364, height: 382)
+        case .extraLarge: return CGSize(width: Self.expandedWidth, height: Self.default.size.height)
+        case .board: return CGSize(width: Self.expandedWidth, height: 518)
+        }
+    }
+}
+
 public enum BoardPlacementCalculator {
-    public static let defaultSize = CGSize(width: 760, height: 518)
-    public static let minimumSize = CGSize(width: 520, height: 440)
+    public static let defaultSize = BoardSizePreset.default.size
+    public static let minimumSize = defaultSize
 
     public static func place(memory: BoardPlacementMemory?, screens: [BoardScreen], anchor: BoardDisplayAnchor, mouseLocation: CGPoint) -> BoardPlacement? {
         let available = screens.filter { $0.visibleFrame.width > 0 && $0.visibleFrame.height > 0 }

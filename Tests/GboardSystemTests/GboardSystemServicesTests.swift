@@ -18,6 +18,21 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(harness.returns, 1)
     }
 
+    func testHotkeyToggleUsesPresentationTargetWhileReturnStillHasFloatingLevel() throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        harness.panel.setFrame(Harness.draggedFrame, display: false)
+        harness.panel.level = .floating
+        harness.panel.requestedFront = true
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.returns, 1)
+        harness.panel.requestedFront = false
+        harness.services.toggleSummon()
+        XCTAssertEqual(harness.summons, 1, "an in-progress return must allow summon even at floating level")
+        XCTAssertEqual(harness.returns, 1)
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
+    }
+
     func testReopenSummonAlwaysBringsToFrontRegardlessOfLevel() throws {
         let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
         defer { harness.tearDown() }
@@ -89,14 +104,18 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertNil(harness.services.preferences.placement)
     }
 
-    func testResetBoardFrameCentersBoardAndReplacesRememberedPlacement() throws {
+    func testResetBoardFrameCentersBoardAndReplacesRememberedPlacement() async throws {
         let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
         defer { harness.tearDown() }
         let resized = CGRect(x: Harness.visibleArea.minX + 30, y: Harness.visibleArea.minY + 30, width: 640, height: 470)
         harness.panel.setFrame(resized, display: false)
         harness.services.preferences.placement = BoardPlacementCalculator.remember(frame: resized, screen: BoardScreen(id: "main", visibleFrame: Harness.visibleArea, isMain: true))
         _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
-        XCTAssertEqual(harness.panel.frame.size, BoardPlacementCalculator.defaultSize)
+        XCTAssertNotEqual(harness.panel.frame.size, CGSize(width: 364, height: 382), "reset must transition smoothly")
+        for _ in 0..<60 where harness.panel.frame.size != CGSize(width: 364, height: 382) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(harness.panel.frame.size, CGSize(width: 364, height: 382))
         XCTAssertEqual(harness.panel.frame.midX, Harness.visibleArea.midX, accuracy: 0.5)
         XCTAssertEqual(harness.panel.frame.midY, Harness.visibleArea.midY, accuracy: 0.5)
         XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: harness.panel.frame.minX - Harness.visibleArea.minX, y: harness.panel.frame.minY - Harness.visibleArea.minY))
@@ -297,8 +316,10 @@ private final class Harness {
     }
 }
 
-private final class HarnessPanel: NSPanel, BoardUserFrameAdjusting {
+private final class HarnessPanel: NSPanel, BoardUserFrameAdjusting, BoardPresenting {
     var isUserAdjustingFrame = false
+    var requestedFront: Bool?
+    var isFront: Bool { requestedFront ?? (level == .floating) }
 }
 
 private final class NotificationDouble: BoardNotificationServicing {
