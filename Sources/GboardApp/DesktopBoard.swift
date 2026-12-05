@@ -18,6 +18,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private(set) var isFront = false
     private var presentationProgress: CGFloat = 0
     private var presentationVelocity: CGFloat = 0
+    private var returnPeakProgress: CGFloat = 0
     private var presentationDisplayLink: CADisplayLink?
     private var presentationTime = CACurrentMediaTime()
     private let reduceMotion: () -> Bool
@@ -127,6 +128,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func returnToDesktop() {
+        if isFront { returnPeakProgress = max(0, presentationProgress) }
         isFront = false
         animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
@@ -161,6 +163,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
                 presentationVelocity = 0
             }
         }
+        if !isFront { returnPeakProgress = max(returnPeakProgress, presentationProgress) }
         let travelPixels = max(shell.bounds.width, shell.bounds.height) * (1 - Self.desktopScale) / 2 * backingScaleFactor
         let distance = abs(presentationProgress - target)
         let settled = distance * travelPixels < Self.presentationRestPixels
@@ -174,7 +177,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         }
         applyPresentation()
         // 趁镜头仍在收回时切换材质采样背景，避免静止后再跳变。
-        if !isFront && presentationProgress <= Self.desktopCrossingProgress && level == .floating { lowerToDesktop() }
+        if !isFront && presentationVelocity <= 0 && presentationProgress <= returnPeakProgress * Self.desktopCrossingProgress && level == .floating { lowerToDesktop() }
     }
 
     private func applyPresentation() {

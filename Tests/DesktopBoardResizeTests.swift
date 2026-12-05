@@ -6,6 +6,12 @@ import XCTest
 final class DesktopBoardResizeTests: XCTestCase {
     private typealias Probe = (name: String, point: (CGRect) -> CGPoint, delta: CGPoint, expected: (CGRect) -> CGRect)
 
+    override func setUp() async throws {
+        try await super.setUp()
+        NSApp.activate(ignoringOtherApps: true)
+        try await Task.sleep(nanoseconds: 100_000_000)
+    }
+
     private let edgeProbes: [Probe] = [
         ("right", { CGPoint(x: $0.maxX - 6, y: $0.midY) }, CGPoint(x: 30, y: 0), { CGRect(x: $0.minX, y: $0.minY, width: $0.width + 30, height: $0.height) }),
         ("left", { CGPoint(x: $0.minX + 6, y: $0.midY) }, CGPoint(x: -30, y: 0), { CGRect(x: $0.minX - 30, y: $0.minY, width: $0.width + 30, height: $0.height) }),
@@ -81,6 +87,35 @@ final class DesktopBoardResizeTests: XCTestCase {
             XCTAssertEqual(board.frame, frame)
         }
         XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 1, accuracy: 0.0001)
+    }
+
+    func testEarlyReturnKeepsFloatingUntilTheLensActuallyContracts() async throws {
+        let board = DesktopBoard(reduceMotion: { false })
+        defer { board.close() }
+        let shell = try XCTUnwrap(board.contentView?.subviews.first)
+        board.showFront()
+        try await Task.sleep(nanoseconds: 800_000_000)
+        board.returnToDesktop()
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let desktopScale = try XCTUnwrap(shell.layer).affineTransform().a
+        board.showFront()
+        let summonStarted = CACurrentMediaTime()
+        while try XCTUnwrap(shell.layer).affineTransform().a == desktopScale && CACurrentMediaTime() - summonStarted < 0.5 {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        var peak = try XCTUnwrap(shell.layer).affineTransform().a
+        XCTAssertLessThan(peak, 0.95, "reverse during the start of the summon")
+        board.returnToDesktop()
+        let started = CACurrentMediaTime()
+        while board.level == .floating && CACurrentMediaTime() - started < 1 {
+            try await Task.sleep(nanoseconds: 2_000_000)
+            let scale = try XCTUnwrap(shell.layer).affineTransform().a
+            peak = max(peak, scale)
+            if board.level != .floating {
+                XCTAssertLessThan(scale - desktopScale, (peak - desktopScale) * 0.3, "an interrupted summon must finish most of its own return before lowering")
+            }
+        }
+        XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue)
     }
 
     func testReturnDoesNotPauseAfterContentIsVisuallyStill() async throws {
