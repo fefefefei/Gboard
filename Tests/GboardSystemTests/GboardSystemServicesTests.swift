@@ -163,41 +163,49 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertNil(harness.services.preferences.placement)
     }
 
-    func testResetBoardFrameCentersBoardAndReplacesRememberedPlacement() async throws {
-        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+    func testResetBoardFrameCentersBoardAndReplacesRememberedPlacement() throws {
+        let animator = BoardFrameAnimatorDouble()
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", boardFrameAnimator: animator)
         defer { harness.tearDown() }
         let resized = CGRect(x: Harness.visibleArea.minX + 30, y: Harness.visibleArea.minY + 30, width: 640, height: 470)
         harness.panel.setFrame(resized, display: false)
         harness.services.preferences.placement = BoardPlacementCalculator.remember(frame: resized, screen: BoardScreen(id: "main", visibleFrame: Harness.visibleArea, isMain: true))
         _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
-        XCTAssertNotEqual(harness.panel.frame.size, CGSize(width: 364, height: 382), "reset must transition smoothly")
+        XCTAssertEqual(animator.starts.count, 1, "reset must animate through the frame animator")
+        XCTAssertEqual(animator.starts.first?.start, resized, "reset must animate from the frame the board currently has")
         let target = CGRect(x: Harness.visibleArea.midX - 182, y: Harness.visibleArea.midY - 191, width: 364, height: 382)
-        let relativeOrigin = CGPoint(x: target.minX - Harness.visibleArea.minX, y: target.minY - Harness.visibleArea.minY)
-        for _ in 0..<60 {
-            if harness.panel.frame == target && harness.services.preferences.placement?.relativeOrigin == relativeOrigin { break }
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertEqual(harness.panel.frame.size, CGSize(width: 364, height: 382))
-        XCTAssertEqual(harness.panel.frame.midX, Harness.visibleArea.midX, accuracy: 0.5)
-        XCTAssertEqual(harness.panel.frame.midY, Harness.visibleArea.midY, accuracy: 0.5)
-        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: harness.panel.frame.minX - Harness.visibleArea.minX, y: harness.panel.frame.minY - Harness.visibleArea.minY))
+        XCTAssertEqual(animator.starts.first?.end, target, "reset must animate to the centered default size")
+        XCTAssertEqual(harness.panel.frame, resized, "reset must transition smoothly instead of jumping to the target")
+        XCTAssertEqual(harness.services.preferences.placement?.size, target.size, "reset must replace the remembered placement with the default size")
+        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: target.minX - Harness.visibleArea.minX, y: target.minY - Harness.visibleArea.minY), "reset must replace the remembered placement with the centered origin")
+        harness.panel.setFrame(target, display: false)
+        animator.deliverCompletion()
+        XCTAssertEqual(harness.panel.frame, target)
+        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: harness.panel.frame.minX - Harness.visibleArea.minX, y: harness.panel.frame.minY - Harness.visibleArea.minY), "completion must remember the settled panel frame")
+        XCTAssertEqual(harness.services.preferences.placement?.size, target.size, "completion must keep the centered size")
     }
 
-    func testManualFrameAdjustmentInterruptsRepeatedResetsAndKeepsTheUserPlacement() async throws {
-        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+    func testManualFrameAdjustmentInterruptsRepeatedResetsAndKeepsTheUserPlacement() throws {
+        let animator = BoardFrameAnimatorDouble()
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", boardFrameAnimator: animator)
         defer { harness.tearDown() }
         harness.panel.setFrame(CGRect(x: 100, y: 100, width: 640, height: 470), display: false)
-        for _ in 0..<2 {
-            _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
-            try await Task.sleep(nanoseconds: 80_000_000)
-        }
+        _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
+        XCTAssertEqual(animator.starts.count, 1)
+        _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
+        XCTAssertEqual(animator.starts.count, 2, "a repeated reset must start a new animation")
+        XCTAssertEqual(animator.starts.map(\.isCancelled), [true, false], "a repeated reset must cancel the previous animation")
         harness.panel.isUserAdjustingFrame = true
         harness.panel.setFrame(Harness.draggedFrame, display: false)
         harness.panel.isUserAdjustingFrame = false
-        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(animator.starts.map(\.isCancelled), [true, true], "a user frame adjustment must cancel the in-flight reset animation")
         XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
         XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: 200, y: 120))
         XCTAssertEqual(harness.services.preferences.placement?.size, CGSize(width: 760, height: 518))
+        animator.deliverCompletion()
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame, "a cancelled animation's late completion must not move the board")
+        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: 200, y: 120), "a cancelled animation's late completion must not overwrite the user placement")
+        XCTAssertEqual(harness.services.preferences.placement?.size, CGSize(width: 760, height: 518), "a cancelled animation's late completion must not overwrite the user placement")
     }
 
     func testPermissionRequestFromNotDeterminedAsksSystemAndEmitsChange() async throws {
@@ -376,14 +384,14 @@ private final class Harness {
     static var visibleArea: CGRect { NSScreen.screens[0].visibleFrame }
     static var draggedFrame: CGRect { CGRect(x: visibleArea.minX + 200, y: visibleArea.minY + 120, width: 760, height: 518) }
 
-    init(initialPermission: String, requestedPermission: String, launchEnabled: Bool = false, tagPickerCursor: (any TagPickerCursor)? = nil) throws {
+    init(initialPermission: String, requestedPermission: String, launchEnabled: Bool = false, tagPickerCursor: (any TagPickerCursor)? = nil, boardFrameAnimator: (any BoardFrameAnimating)? = nil) throws {
         suite = "GboardSystemServicesTests." + UUID().uuidString
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defaults = UserDefaults(suiteName: suite)!
         notifications = NotificationDouble(initialStatus: initialPermission, requestedStatus: requestedPermission)
         launch = LaunchDouble(isEnabled: launchEnabled)
         panel = HarnessPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch, tagPickerCursor: tagPickerCursor)
+        services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch, tagPickerCursor: tagPickerCursor, boardFrameAnimator: boardFrameAnimator)
         services.onSummon = { self.summons += 1 }
         services.onReturnToDesktop = { self.returns += 1 }
     }
@@ -445,6 +453,32 @@ private final class LaunchDouble: BoardLaunchServicing {
     func setEnabled(_ enabled: Bool) throws {
         enabledWrite = enabled
     }
+}
+
+@MainActor
+private final class BoardFrameAnimatorDouble: BoardFrameAnimating {
+    struct Start {
+        let panel: NSPanel
+        let start: CGRect
+        let end: CGRect
+        var isCancelled: Bool
+    }
+
+    private(set) var starts: [Start] = []
+    private var completions: [() -> Void] = []
+
+    func animateFrame(of panel: NSPanel, from start: CGRect, to end: CGRect, completion: @escaping () -> Void) {
+        starts.append(Start(panel: panel, start: start, end: end, isCancelled: false))
+        completions.append(completion)
+    }
+
+    func cancelAnimation() {
+        if let current = starts.indices.last(where: { !starts[$0].isCancelled }) {
+            starts[current].isCancelled = true
+        }
+    }
+
+    func deliverCompletion() { completions.last?() }
 }
 
 final class NativeNotificationSyncPlanTests: XCTestCase {
