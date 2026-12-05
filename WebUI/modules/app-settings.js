@@ -27,10 +27,22 @@ function setReducedMotion(on) {
   renderInspectorOnly();
 }
 
+let themeApplied = false;
+let themeFadeTimer;
+
 function setTheme(id) {
   boardState.store.prefs.theme = id;
-  document.body.dataset.theme = id === 'system' ? (nativeState.systemAppearance || (systemLight.matches ? 'light' : 'dark')) : id;
+  const resolved = id === 'system' ? (nativeState.systemAppearance || (systemLight.matches ? 'light' : 'dark')) : id;
   document.getElementById('btnTheme').textContent = THEMES.find(([key]) => key === id)[1];
+  if (themeApplied && document.body.dataset.theme !== resolved) {
+    const root = document.documentElement;
+    root.classList.add('theme-fade');
+    void root.offsetWidth;
+    clearTimeout(themeFadeTimer);
+    themeFadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 340);
+  }
+  themeApplied = true;
+  document.body.dataset.theme = resolved;
 }
 
 systemLight.addEventListener('change', () => setTheme(boardState.store.prefs.theme));

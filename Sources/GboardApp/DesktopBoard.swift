@@ -90,7 +90,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         shell.layer?.cornerRadius = Self.cornerRadius
         shell.layer?.masksToBounds = true
         host.onEffectiveAppearanceChange = { [weak self] in
-            self?.refreshVeilShade()
+            self?.refreshVeilShade(animated: true)
             #if DEBUG
             self?.onEffectiveAppearanceChange?()
             #endif
@@ -121,19 +121,31 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         return material
     }
 
-    private func refreshVeilShade() {
+    private func refreshVeilShade(animated: Bool = false) {
         guard let veilLayer = veil?.layer else { return }
+        let color = resolvedVeilColor()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        applyVeilShade(to: veilLayer)
+        if animated, let previous = veilLayer.backgroundColor {
+            let fade = CABasicAnimation(keyPath: "backgroundColor")
+            fade.fromValue = previous
+            fade.toValue = color
+            fade.duration = 0.28
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            veilLayer.backgroundColor = color
+            veilLayer.add(fade, forKey: "veilFade")
+        } else {
+            veilLayer.removeAnimation(forKey: "veilFade")
+            veilLayer.backgroundColor = color
+        }
         CATransaction.commit()
     }
 
-    private func applyVeilShade(to veilLayer: CALayer) {
+    private func resolvedVeilColor() -> CGColor {
         let pair = usesDarkVeil ? darkVeil : lightVeil
         let shade = veilIsFocused ? pair.focused : pair.unfocused
         // alpha 写在背景色上，layer.opacity 保持 1，避免连同网页内容一起淡出
-        veilLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
+        return CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
     }
 
     override var canBecomeKey: Bool { true }

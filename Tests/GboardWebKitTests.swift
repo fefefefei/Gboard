@@ -68,7 +68,8 @@ final class GboardWebKitTests: XCTestCase {
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
         try await waitForVeilShade { veilShadeMatches(veilLayer, light.focused) }
-        try assertVeilLayer(veilLayer, equals: light.focused, "the light appearance must paint the light veil")
+        try assertVeilLayer(veilLayer, equals: light.focused, "the light appearance must stay clear")
+        XCTAssertNotNil(veilLayer.animation(forKey: "veilFade"), "changing appearance must fade the veil instead of jumping")
 
         board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
         try assertVeilLayer(veilLayer, equals: light.unfocused, "losing key must make the light board transparent again")
@@ -263,10 +264,10 @@ final class GboardWebKitTests: XCTestCase {
             const pill = label => [...document.querySelectorAll('.seg-pill')].find(button => button.textContent.trim() === label);
             const sample = () => ({ theme: document.body.dataset.theme, card: getComputedStyle(card).backgroundColor });
             pill('浅色').click();
-            await new Promise(resolve => setTimeout(resolve, 300));
+            await new Promise(resolve => setTimeout(resolve, 500));
             const light = sample();
             pill('深色').click();
-            await new Promise(resolve => setTimeout(resolve, 300));
+            await new Promise(resolve => setTimeout(resolve, 500));
             const dark = sample();
             card.remove();
             return { light, dark };
@@ -286,15 +287,16 @@ final class GboardWebKitTests: XCTestCase {
             probe.innerHTML = '<div class="ex-card overdue"><span class="card-time">late</span></div><div class="ex-card completed-card"><span class="card-title">done</span></div><div class="overdue-title">late</div><button class="sym-btn danger">delete</button><button class="weekday-pill on">day</button><button class="overdue-trigger-btn active"><span class="overdue-badge-num">3</span></button>';
             document.body.appendChild(probe);
             const sample = () => ({colors: [...probe.querySelectorAll('.card-time,.card-title,.overdue-title,.sym-btn,.weekday-pill,.overdue-badge-num')].map(node => getComputedStyle(node).color), selected: getComputedStyle(probe.querySelector('.weekday-pill')).backgroundColor, badge: getComputedStyle(probe.querySelector('.overdue-badge-num')).backgroundColor, card: getComputedStyle(document.querySelector('.ex-card:not(.overdue)') || probe.querySelector('.ex-card.completed-card')).backgroundColor});
-            document.body.dataset.theme = 'dark'; const dark = sample();
-            document.body.dataset.theme = 'light'; const light = sample();
-            document.body.dataset.theme = 'dark'; const again = sample();
+            const settle = () => new Promise(resolve => setTimeout(resolve, 250));
+            document.body.dataset.theme = 'dark'; await settle(); const dark = sample();
+            document.body.dataset.theme = 'light'; await settle(); const light = sample();
+            document.body.dataset.theme = 'dark'; await settle(); const again = sample();
             probe.remove(); return {dark, light, again};
             """) as? [String: [String: Any]]
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
             "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
-            "light": (["rgb(24, 24, 26)", "rgba(24, 24, 26, 0.56)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(247, 246, 243)", "rgb(217, 45, 32)"], "rgb(24, 24, 26)"),
+            "light": (["rgb(24, 24, 26)", "rgba(24, 24, 26, 0.56)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
             "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
         ]
         for (theme, expected) in expectations {

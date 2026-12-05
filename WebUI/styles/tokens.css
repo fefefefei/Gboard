@@ -45,16 +45,16 @@
 
 body[data-theme="light"] {
   --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
-  --board: rgba(247, 246, 243, 0.90);
+  --board: transparent;
   --vessel: rgba(24, 24, 26, 0.045);
   --card: #ffffff;
   --surface: #eceae5;
-  --popover: #f7f6f3;
+  --popover: #e9e6e0;
   --fill-1: rgba(24, 24, 26, 0.065);
   --fill-2: rgba(24, 24, 26, 0.11);
   --fill-3: rgba(24, 24, 26, 0.17);
-  --inverse: #18181a;
-  --on-inverse: #f7f6f3;
+  --inverse: #f7f6f3;
+  --on-inverse: #18181a;
   --btn-solid: #dcdbd8;
   --text: #18181a;
   --text-2: rgba(24, 24, 26, 0.74);
@@ -85,6 +85,12 @@ body {
   background: var(--stage-bg);
   overflow-x: hidden;
   transition: background 0.35s ease, color 0.25s ease;
+}
+/* 主题切换期间统一过渡颜色，结束后移除，避免影响常规动效 */
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease !important;
 }
 .tabular { font-variant-numeric: tabular-nums; }
 
