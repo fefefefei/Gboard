@@ -65,11 +65,6 @@ public final class BoardPreferences {
         set { defaults.set(newValue, forKey: "archivePurgeDays") }
     }
 
-    public var tagPaletteColors: [String] {
-        get { defaults.stringArray(forKey: "tagPaletteColors") ?? [] }
-        set { defaults.set(newValue, forKey: "tagPaletteColors") }
-    }
-
     private func decode<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = defaults.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)

@@ -21,6 +21,22 @@ final class GboardBridgeTests: XCTestCase {
         XCTAssertEqual(try GboardBridge.decode(["id": "one", "command": "bootstrap"]).payload.count, 0)
     }
 
+    func testTagGestureRequestsAndRelativeInputCancellationRoundTrip() throws {
+        for command in ["beginTagGesture", "endTagGesture"] {
+            let request = try GboardBridge.decode(["id": "gesture", "command": command, "payload": [:]])
+            XCTAssertEqual(request.command, command)
+            XCTAssertEqual(request.payload.count, 0)
+        }
+        let json = try GboardBridge.encode(["event": "tagGestureInput", "payload": ["kind": "move", "dx": -3.5, "dy": 8.0]])
+        let message = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        XCTAssertEqual(message["event"] as? String, "tagGestureInput")
+        let input = try XCTUnwrap(message["payload"] as? [String: Any])
+        XCTAssertEqual(input["dx"] as? Double, -3.5)
+        XCTAssertEqual(input["dy"] as? Double, 8)
+        let cancel = try GboardBridge.encode(["event": "tagGestureDidCancel", "payload": [:]])
+        XCTAssertEqual(cancel, "{\"event\":\"tagGestureDidCancel\",\"payload\":{}}")
+    }
+
     func testStateEventRoundTripsIndependentlyOfRequestReplies() throws {
         let json = try GboardBridge.encode(["event": "stateDidSync", "payload": ["events": [], "tags": [["id": "default"]]]])
         let message = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])

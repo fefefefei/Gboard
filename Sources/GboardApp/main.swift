@@ -47,6 +47,7 @@ final class GboardApp: NSObject, NSApplicationDelegate {
             }
             services.onEvent = { [weak self, weak board] event, payload in
                 board?.bridge.send(event: event, payload: payload)
+                if event.hasPrefix("tagGesture") { return }
                 self?.perform {
                     board?.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
                 }

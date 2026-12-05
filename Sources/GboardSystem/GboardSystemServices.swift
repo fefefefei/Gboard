@@ -32,6 +32,7 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     public var onError: ((Error) -> Void)?
     public let notifications: any BoardNotificationServicing
     public let preferences: BoardPreferences
+    private let tagPickerCursor: any TagPickerCursor
     private let panel: NSPanel
     private let dataDirectory: URL
     private let launch: any BoardLaunchServicing
@@ -44,8 +45,13 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     private var temporaryMouseFrame = false
     private var notificationPermission = "notDetermined"
     private var started = false
+    private var tagGesturePending = false
+    private var tagGestureLocked = false
+    private var tagGestureMonitor: Any?
+    private var tagGestureActivationTimeout: DispatchWorkItem?
 
-    public init(panel: NSPanel, dataDirectory: URL, preferences: BoardPreferences = BoardPreferences(), notifications: any BoardNotificationServicing = NativeNotificationClient(), launch: any BoardLaunchServicing = SMAppLaunchService()) {
+    public init(panel: NSPanel, dataDirectory: URL, preferences: BoardPreferences = BoardPreferences(), notifications: any BoardNotificationServicing = NativeNotificationClient(), launch: any BoardLaunchServicing = SMAppLaunchService(), tagPickerCursor: (any TagPickerCursor)? = nil) {
+        self.tagPickerCursor = tagPickerCursor ?? NativeTagPickerCursor()
         self.panel = panel
         self.dataDirectory = dataDirectory
         self.preferences = preferences
@@ -61,6 +67,12 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
         hotkey.onCaptureCancel = { [weak self] in self?.onEvent?("hotkeyCaptureDidCancel", [:]) }
         hotkey.onCaptureError = { [weak self] error in self?.onError?(error) }
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(tryLockTagGesture), name: NSWindow.didBecomeKeyNotification, object: panel)
+        center.addObserver(self, selector: #selector(tryLockTagGesture), name: NSApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(cancelTagGesture), name: NSWindow.didResignKeyNotification, object: panel)
+        center.addObserver(self, selector: #selector(cancelTagGesture), name: NSApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(cancelTagGesture), name: NSApplication.willTerminateNotification, object: nil)
+        center.addObserver(self, selector: #selector(cancelTagGesture), name: NSWindow.willCloseNotification, object: panel)
         center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didMoveNotification, object: panel)
         center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didResizeNotification, object: panel)
     }
@@ -100,11 +112,23 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     }
 
     public func snapshot() -> [String: Any] {
-        ["appearance": appearance, "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "notificationPermission": notificationPermission, "dataDirectory": dataDirectory.path, "prefs": ["hotkey": preferences.hotkey.label, "displayAnchor": preferences.displayAnchor.rawValue, "theme": preferences.theme.rawValue, "archivePurgeDays": preferences.archivePurgeDays, "launchAtLogin": launch.isEnabled, "tagPaletteColors": preferences.tagPaletteColors]]
+        ["appearance": appearance, "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "notificationPermission": notificationPermission, "dataDirectory": dataDirectory.path, "prefs": ["hotkey": preferences.hotkey.label, "displayAnchor": preferences.displayAnchor.rawValue, "theme": preferences.theme.rawValue, "archivePurgeDays": preferences.archivePurgeDays, "launchAtLogin": launch.isEnabled]]
     }
 
     public func handle(command: String, payload: [String: Any]) throws -> Any? {
         switch command {
+        case "beginTagGesture":
+            guard !tagGesturePending && !tagGestureLocked else { return snapshot() }
+            tagGesturePending = true
+            onSummon?()
+            tagPickerCursor.activate(panel)
+            tryLockTagGesture()
+            if tagGesturePending {
+                let timeout = DispatchWorkItem { [weak self] in self?.cancelTagGesture() }
+                tagGestureActivationTimeout = timeout
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: timeout)
+            }
+        case "endTagGesture": releaseTagGesture()
         case "startHotkeyCapture": hotkey.startCapture()
         case "cancelHotkeyCapture": hotkey.cancelCapture()
         case "resetBoardFrame":
@@ -153,6 +177,7 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     }
 
     public func stop() {
+        cancelTagGesture()
         cancelFrameAnimation()
         hotkey.stop()
         calendarScheduler.stop()
@@ -162,6 +187,46 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
         center.removeObserver(self, name: NSApplication.didBecomeActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         started = false
+    }
+
+    @objc private func tryLockTagGesture() {
+        guard tagGesturePending, tagPickerCursor.isFocused(panel) else { return }
+        tagGestureActivationTimeout?.cancel()
+        tagGestureActivationTimeout = nil
+        do { try tagPickerCursor.lock() }
+        catch { cancelTagGesture(); onError?(error); return }
+        tagGesturePending = false
+        tagGestureLocked = true
+        tagGestureMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .scrollWheel, .keyDown]) { [weak self] event in
+            guard let self, self.tagGestureLocked else { return event }
+            if event.type == .rightMouseDown || (event.type == .keyDown && event.keyCode == 53) {
+                self.cancelTagGesture()
+            } else if event.type == .leftMouseDown {
+                self.onEvent?("tagGestureInput", ["kind": "confirm"])
+            } else if event.type == .scrollWheel {
+                self.onEvent?("tagGestureInput", ["kind": "scroll", "dy": event.scrollingDeltaY])
+            } else if [.mouseMoved, .leftMouseDragged, .rightMouseDragged].contains(event.type) {
+                self.onEvent?("tagGestureInput", ["kind": "move", "dx": event.deltaX, "dy": event.deltaY])
+            } else if event.type == .keyDown { return event }
+            return nil
+        }
+        onEvent?("tagGestureDidBegin", [:])
+    }
+
+    @objc private func cancelTagGesture() {
+        let wasActive = tagGesturePending || tagGestureLocked
+        releaseTagGesture()
+        if wasActive { onEvent?("tagGestureDidCancel", [:]) }
+    }
+
+    private func releaseTagGesture() {
+        tagGestureActivationTimeout?.cancel()
+        tagGestureActivationTimeout = nil
+        tagGesturePending = false
+        if let monitor = tagGestureMonitor { NSEvent.removeMonitor(monitor) }
+        tagGestureMonitor = nil
+        tagPickerCursor.unlock()
+        tagGestureLocked = false
     }
 
     private var appearance: String {

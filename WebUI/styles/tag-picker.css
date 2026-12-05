@@ -13,8 +13,8 @@
 .tag-icon-pill {
   appearance: none;
   border: none;
-  width: 32px;
-  height: 32px;
+  width: var(--tag-picker-size);
+  height: var(--tag-picker-size);
   border-radius: 50%;
   color: #ffffff;
   cursor: grab;
@@ -23,7 +23,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 32px;
+  flex: 0 0 var(--tag-picker-size);
   position: relative;
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
 }
@@ -34,11 +34,6 @@
   transform: scale(1.06);
 }
 .tag-icon-pill.selected:focus-visible { box-shadow: inset 0 0 0 2px currentColor; }
-.tag-icon-pill.preview-tag,
-.tag-icon-pill.preview-tag:hover,
-.tag-icon-pill.preview-tag.selected { transform: none; }
-.preview-tag.orb-enter { animation: orbReveal 0.2s ease-out; }
-@keyframes orbReveal { from { opacity: 0; } to { opacity: 1; } }
 .tag-icon-pill.dragging-origin { opacity: 0.16; transform: scale(0.9); }
 .tag-icon-pill svg {
   width: 16px;
@@ -52,7 +47,6 @@
 }
 
 .tag-icon-pill.returning-origin { transition-property: transform; }
-.swatch-dot.returning-origin { transition-property: transform, box-shadow; }
 
 .tag-drag-ghost {
   position: fixed;
@@ -65,7 +59,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+
   transform: translate(-50%, -50%) scale(1.1);
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, filter 0.22s ease;
 }
@@ -85,11 +79,6 @@
   border-radius: 50%;
   transform: translate(-50%, -50%) scale(1.16);
 }
-.tag-drag-ghost.poof-out {
-  transform: translate(-50%, -50%) scale(1.48);
-  opacity: 0;
-  filter: blur(8px);
-}
 .tag-drag-ghost svg.glyph {
   width: 17px; height: 17px;
   fill: none; stroke: currentColor; stroke-width: 2;
@@ -104,146 +93,33 @@
   pointer-events: none;
 }
 
-.tag-creator-bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 8px;
-}
-.tag-creator-bar.recolor-only #compIcons,
-.tag-creator-bar.recolor-only #btnConfirmTagCreate {
-  display: none;
-}
-.compartment {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 42px;
-  background: var(--vessel);
-  border-radius: 12px;
-  padding: 0 8px 0 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.compartment-items {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 2px;
-  overflow: visible;
-}
-.swatch-dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  touch-action: none;
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.18s ease;
-}
-.swatch-dot:hover { transform: scale(1.1); }
-.swatch-dot.selected {
-  box-shadow: 0 0 0 2px var(--vessel), 0 0 0 3.6px var(--text);
-  transform: scale(1.12);
-}
-.swatch-dot.dragging-origin { opacity: 0.16; transform: scale(0.88); }
-.swatch-add-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: none;
-  background: var(--fill-2);
-  color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  transition: background 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.swatch-add-btn:hover { background: var(--fill-3); transform: scale(1.08); }
-.swatch-add-btn svg {
-  width: 13px;
-  height: 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.icon-choice-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.icon-choice-btn:hover { background: var(--fill-1); color: var(--text); }
-.icon-choice-btn.selected { background: var(--inverse); color: var(--on-inverse); }
-.icon-choice-btn svg {
-  width: 14px; height: 14px;
-  fill: none; stroke: currentColor; stroke-width: 1.9;
-  stroke-linecap: round; stroke-linejoin: round;
-}
-.expand-up-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  border: none;
-  background: var(--fill-1);
-  color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.15s ease, transform 0.2s ease;
-}
-.expand-up-btn:hover { background: var(--fill-2); transform: scale(1.06); }
-.expand-up-btn:active { transform: scale(0.88); }
-.expand-up-btn.open svg { transform: rotate(180deg); }
-.expand-up-btn svg {
-  width: 14px; height: 14px;
-  fill: none; stroke: currentColor; stroke-width: 2;
-  stroke-linecap: round; stroke-linejoin: round;
-  transition: transform 0.2s ease;
-}
 
-.picker-popover {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 80;
-  background: var(--popover);
-  border-radius: 16px;
-  padding: 10px;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
-  display: grid;
-  gap: 8px;
-  opacity: 0;
-  transform: translateY(8px) scale(0.94);
+.tag-gesture-active, .tag-gesture-active * { cursor: none !important; }
+.tag-icon-pill.tag-gesture-origin, .sym-btn.tag-gesture-origin { opacity: 0; }
+.tag-gesture {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 150;
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  color: white;
 }
-.picker-popover.open {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  pointer-events: auto;
+.tag-gesture-orb {
+  position: absolute;
+  width: var(--tag-orb-size);
+  height: var(--tag-orb-size);
+  border-radius: 50%;
 }
-.picker-popover.colors { grid-template-columns: repeat(6, 24px); }
-.picker-popover.icons { grid-template-columns: repeat(6, 30px); right: 0; left: auto; }
-
+.tag-membrane {
+  position: absolute;
+  width: var(--tag-membrane-size);
+  height: var(--tag-membrane-size);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(220, 223, 230, 0.19) 0%, rgba(220, 223, 230, 0.14) 22%, rgba(220, 223, 230, 0.06) 42%, rgba(220, 223, 230, 0.012) 58%, rgba(220, 223, 230, 0) 70%);
+}
+.tag-sphere-icons { position: absolute; inset: 0; }
+.tag-sphere-icons span { position: absolute; width: 18px; height: 18px; }
+.tag-sphere-icons svg {
+  width: 100%; height: 100%; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}

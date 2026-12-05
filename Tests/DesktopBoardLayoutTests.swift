@@ -14,7 +14,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testEveryViewHidesScrollbarsAndKeepsInternalScrolling() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         for view in Self.views {
             try await board.open(view)
@@ -38,6 +38,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
                 for (const el of [...document.querySelectorAll('*')].filter(visible).filter(isScroller)) {
                     if (el.scrollHeight <= el.clientHeight + 1) continue;
                     const start = el.scrollTop;
+                    // WKWebView 丢弃合成滚轮事件，scrollTop 才能检验滚动边界。
                     el.scrollTop = start + 24;
                     const moved = el.scrollTop - start;
                     el.scrollTop = start;
@@ -54,7 +55,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testEscapeCancelsHotkeyRecordingBeforeLeavingAppSettings() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size, hotkeyCapture: true)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("settings")
         let started = try await board.evaluate("""
@@ -76,8 +77,8 @@ final class DesktopBoardLayoutTests: XCTestCase {
         XCTAssertEqual(board.board.frame, frame)
     }
 
-    func testEscapeClosesTransientEditorPanelsBeforeDiscardingTheDraft() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+    func testEscapeClosesScheduleCardBeforeDiscardingTheDraft() async throws {
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("editor")
         let frame = board.board.frame
@@ -85,79 +86,25 @@ final class DesktopBoardLayoutTests: XCTestCase {
             const title = document.getElementById('edTitle');
             title.value = 'Unsaved draft';
             title.dispatchEvent(new Event('input', { bubbles: true }));
-            document.getElementById('btnToggleTagCreate').click();
-            await window.__layout.waitUntil(() => !document.getElementById('btnExpandColors') || document.getElementById('popColors'));
-            document.getElementById('btnExpandColors').click();
-            """)
-        XCTAssertEqual(opened["title"] as? String, "Unsaved draft")
-        XCTAssertEqual(opened["tagBar"] as? Bool, true)
-        XCTAssertEqual(opened["colorPopover"] as? Bool, true)
-        try await board.pressEscape()
-        var state = try await board.editorState()
-        XCTAssertEqual(state["colorPopover"] as? Bool, false, "Escape closes the newest transient panel first: \(state)")
-        XCTAssertEqual(state["tagBar"] as? Bool, true, "Escape leaves the panel underneath open: \(state)")
-        try await board.pressEscape()
-        state = try await board.editorState()
-        XCTAssertEqual(state["tagBar"] as? Bool, false, "the next Escape closes the next transient panel: \(state)")
-        XCTAssertEqual(state["module"] as? String, "event-editor", "transient panels absorb Escape before the editor closes")
-        XCTAssertEqual(state["title"] as? String, "Unsaved draft", "cancelling transient panels keeps the draft")
-
-        let card = try await board.editorState("""
-            document.getElementById('btnToggleTagCreate').click();
             document.getElementById('scheduleCalendar').click();
             await window.__layout.waitUntil(() => !document.querySelector('[data-schedule-card="due"]').inert);
             document.querySelector('[data-schedule-card="due"]').click();
             """)
-        XCTAssertEqual(card["scheduleCard"] as? Bool, true)
-        XCTAssertEqual(card["tagBar"] as? Bool, true)
-        try await board.pressEscape()
-        state = try await board.editorState()
-        XCTAssertEqual(state["scheduleCard"] as? Bool, false, "Escape closes the schedule card first: \(state)")
-        XCTAssertEqual(state["tagBar"] as? Bool, true, "Escape leaves the Tag bar open: \(state)")
-        try await board.pressEscape()
-        state = try await board.editorState()
-        XCTAssertEqual(state["tagBar"] as? Bool, false)
-        XCTAssertEqual(state["module"] as? String, "event-editor")
-        XCTAssertEqual(state["title"] as? String, "Unsaved draft")
-
-        try await board.pressEscape()
-        state = try await board.editorState()
-        XCTAssertEqual(state["module"] as? String, "overview", "Escape without a transient panel closes Event Editor")
-        try await board.open("editor")
-        state = try await board.editorState()
-        XCTAssertEqual(state["title"] as? String, "", "closing with Escape discards the unsaved draft")
-        XCTAssertEqual(board.board.frame, frame)
-    }
-
-    func testEscapeStillClosesTheTagBarAfterTheEditorRerendersInPlace() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
-        defer { board.close() }
-        try await board.open("editor")
-        let frame = board.board.frame
-        let opened = try await board.editorState("""
-            const title = document.getElementById('edTitle');
-            title.value = 'Unsaved draft';
-            title.dispatchEvent(new Event('input', { bubbles: true }));
-            document.getElementById('btnToggleTagCreate').click();
-            """)
-        XCTAssertEqual(opened["tagBar"] as? Bool, true)
-        let rerendered = try await board.editorState("""
-            const before = document.getElementById('edTitle');
-            document.getElementById('btnToggleOverdueDemo').click();
-            await window.__layout.waitUntil(() => !before.isConnected);
-            """)
-        XCTAssertEqual(rerendered["tagBar"] as? Bool, true, "an in-place rerender keeps the Tag bar open: \(rerendered)")
-        XCTAssertEqual(rerendered["title"] as? String, "Unsaved draft")
+        XCTAssertEqual(opened["scheduleCard"] as? Bool, true)
         try await board.pressEscape()
         let after = try await board.editorState()
-        XCTAssertEqual(after["tagBar"] as? Bool, false, "Escape must still close the Tag bar first after a rerender: \(after)")
-        XCTAssertEqual(after["module"] as? String, "event-editor", "Escape after a rerender must not close Event Editor: \(after)")
+        XCTAssertEqual(after["scheduleCard"] as? Bool, false)
+        XCTAssertEqual(after["module"] as? String, "event-editor")
         XCTAssertEqual(after["title"] as? String, "Unsaved draft")
+        try await board.pressEscape()
+        try await board.open("editor")
+        let reopened = try await board.editorState()
+        XCTAssertEqual(reopened["title"] as? String, "")
         XCTAssertEqual(board.board.frame, frame)
     }
 
     func testKeyboardFocusStaysVisibleOnTheSelectedTag() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("editor")
         let focus = try await board.evaluate("""
@@ -174,7 +121,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testEscapeClosesSecondaryViewsLikeTheirTopBarTrigger() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         let frame = board.board.frame
         try await board.assertView("overview", afterEscape: true, "Escape leaves a main view untouched")
@@ -203,7 +150,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testEventEditorStacksTitleNoteAndTagsWithoutShellsAtMinimumSize() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("editor")
         let layout = try await board.editorLayout()
@@ -212,6 +159,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
         for (key, expected) in [("title", [16.0, 332, 32]), ("note", [16.0, 332, 97]), ("tagZone", [16.0, 332, 44])] {
             let box = layout[key] as? [Double] ?? []
             XCTAssertEqual(box.count, 3, "\(key) box: \(box)")
+            // 视角弹簧残留约 0.005 pt 的缩放，几何使用 0.5 pt 容差。
             for (actual, wanted) in zip(box, expected) {
                 XCTAssertEqual(actual, wanted, accuracy: 0.5, "\(key) must match the accepted layout A box \(expected): \(box)")
             }
@@ -219,6 +167,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
         XCTAssertEqual(layout["aboveFooter"] as? Bool, true, "title, note and Tag Picker must stay visible above the Alert Switch")
         XCTAssertEqual(layout["noteKeepsControlBackground"] as? Bool, true, "the note keeps its control background")
 
+        // Swift 普通字符串中的 JavaScript 不能使用反斜杠正则转义。
         let preview = try await board.evaluate("""
             const note = document.getElementById('edNote');
             const before = note.getBoundingClientRect().height;
@@ -228,6 +177,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
             const shown = document.getElementById('edNotePreview');
             return { before, after: shown.getBoundingClientRect().height, rendered: shown.querySelector('strong')?.textContent, hidden: shown.hidden, textareaHidden: note.hidden };
             """) as? [String: Any]
+        // XCTest 自动闭包不支持 await，先绑定异步探针结果。
         XCTAssertEqual(preview?["rendered"] as? String, "重点", "the rendered note replaces the source after blur")
         XCTAssertEqual(preview?["hidden"] as? Bool, false)
         XCTAssertEqual(preview?["textareaHidden"] as? Bool, true)
@@ -235,7 +185,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testEventEditorScrollsInsideWhenItsTagsOverflowTheMinimumSize() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size, extraTags: 12)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 12)
         defer { board.close() }
         let frame = board.board.frame
         try await board.open("editor")
@@ -265,7 +215,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
 
     func testScheduleCardStaysAboveTheFooterAndInsideTheWidthAtEverySizePreset() async throws {
         for preset in BoardSizePreset.allCases {
-            let board = try await LayoutBoard.loaded(size: preset.size)
+            let board = try await DesktopBoardHarness.loaded(size: preset.size)
             defer { board.close() }
             try await board.open("editor")
             let card = try await board.evaluate("""
@@ -300,7 +250,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testAppSettingsStacksRowsWithoutShellsOrHeading() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("settings")
         let settings = try await board.evaluate("""
@@ -335,7 +285,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
         XCTAssertEqual(settings["lastRowVisible"] as? Bool, true, "the last setting row can be scrolled fully into view")
         XCTAssertEqual(settings["lightPressed"] as? String, "true", "setting rows stay operable")
 
-        let wide = try await LayoutBoard.loaded(size: BoardSizePreset.extraLarge.size)
+        let wide = try await DesktopBoardHarness.loaded(size: BoardSizePreset.extraLarge.size)
         defer { wide.close() }
         try await wide.open("settings")
         let columns = try await wide.evaluate("""
@@ -347,7 +297,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
 
     func testSixViewsStayInsideTheFrameAtEverySizePreset() async throws {
         for preset in BoardSizePreset.allCases {
-            let board = try await LayoutBoard.loaded(size: preset.size)
+            let board = try await DesktopBoardHarness.loaded(size: preset.size)
             defer { board.close() }
             let frame = board.board.frame
             XCTAssertEqual(frame.size, preset.size)
@@ -356,7 +306,13 @@ final class DesktopBoardLayoutTests: XCTestCase {
                 let name = "\(preset) \(view)"
                 try assertNoHorizontalOverflow(try await board.overflow(), name)
                 if ["overview", "plans", "overdue", "archive"].contains(view) {
-                    _ = try await board.evaluate("return await window.__layout.focusFirstCard();")
+                    _ = try await board.evaluate("""
+                        const card = [...window.__layout.shown().querySelectorAll('.ex-card:not(.rail-card)')].find(window.__layout.visible);
+                        card.querySelector('.ex-head').click();
+                        await window.__layout.waitUntil(() => card.classList.contains('expanded'));
+                        await window.__layout.pause(450);
+                        return card.dataset.cardId;
+                        """)
                     try assertNoHorizontalOverflow(try await board.overflow(), "\(name) with an expanded Focus Card")
                 }
                 XCTAssertEqual(board.board.frame, frame, "\(name) moved or resized the board")
@@ -373,7 +329,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
     }
 
     func testOverviewKeepsTwoColumnsAndPlansBreaksAtFiveHundredSeventy() async throws {
-        let board = try await LayoutBoard.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("overview")
         let columns = try await board.evaluate("""
@@ -405,7 +361,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
 
     func testIconRailFadesWholeTagsBeforeItsEdgesAndEndsOnAWholeTag() async throws {
         for preset in BoardSizePreset.allCases {
-            let board = try await LayoutBoard.loaded(size: preset.size)
+            let board = try await DesktopBoardHarness.loaded(size: preset.size)
             defer { board.close() }
             try await board.open("overview")
             let name = "\(preset)"
@@ -449,63 +405,9 @@ final class DesktopBoardLayoutTests: XCTestCase {
     private func number(_ value: Any?) -> Double { (value as? NSNumber)?.doubleValue ?? .nan }
 }
 
+
 @MainActor
-private final class LayoutBoard {
-    let board = DesktopBoard()
-    private var engine: BoardEngine?
-    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    private let suite = "DesktopBoardLayoutTests.\(UUID().uuidString)"
-    private let defaults: UserDefaults
-
-    private var services: GboardSystemServices?
-
-    private init(size: CGSize, hotkeyCapture: Bool, extraTags: Int) throws {
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
-        try Self.seed(XCTUnwrap(engine), extraTags: extraTags)
-        board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
-        if hotkeyCapture {
-            let services = GboardSystemServices(panel: board, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: LayoutNotifications(), launch: LayoutLaunch())
-            services.onEvent = { [board] event, payload in board.bridge.send(event: event, payload: payload) }
-            self.services = services
-        }
-        board.bridge.bootstrapProvider = { ["state": try XCTUnwrap(self.engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
-        board.bridge.commandHandler = { command, payload in
-            if try self.services?.handle(command: command, payload: payload) == nil { return try XCTUnwrap(self.engine).execute(command: command, payload: payload) }
-            return [:]
-        }
-    }
-
-    static func loaded(size: CGSize, hotkeyCapture: Bool = false, extraTags: Int = 0) async throws -> LayoutBoard {
-        let instance = try LayoutBoard(size: size, hotkeyCapture: hotkeyCapture, extraTags: extraTags)
-        instance.board.load()
-        instance.board.showFront()
-        _ = instance.board.makeFirstResponder(instance.board.webView)
-        for _ in 0..<200 {
-            let ready = (try? await instance.board.webView.evaluateJavaScript("Boolean(document.querySelector('.overview-detail [data-card-id=\"today11\"]'))")) as? Bool
-            if ready == true { break }
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
-        _ = try await instance.board.webView.callAsyncJavaScript(helpers, arguments: [:], in: nil, contentWorld: .page)
-        return instance
-    }
-
-    func open(_ view: String) async throws {
-        _ = try await evaluate("await window.__layout.open(view);", ["view": view])
-    }
-
-    func editorState(_ script: String = "") async throws -> [String: Any] {
-        try await evaluate("\(script)\nreturn window.__layout.editorState();") as? [String: Any] ?? [:]
-    }
-
-    func resize(width: CGFloat, height: CGFloat) {
-        board.setFrame(CGRect(origin: board.frame.origin, size: CGSize(width: width, height: height)), display: false)
-    }
-
-    func overflow() async throws -> [String: Any] {
-        try await evaluate("return window.__layout.overflow();") as? [String: Any] ?? [:]
-    }
-
+private extension DesktopBoardHarness {
     func railSweep() async throws -> [String: Any] {
         try await evaluate("""
             const scroll = document.querySelector('.col-pane.compressed .ex-list-scroll');
@@ -554,12 +456,6 @@ private final class LayoutBoard {
             """) as? [String: Any] ?? [:]
     }
 
-    func assertView(_ expected: String, afterEscape: Bool, _ message: String) async throws {
-        if afterEscape { try await pressEscape() }
-        let actual = try await evaluate("return window.__layout.viewName();") as? String
-        XCTAssertEqual(actual, expected, message)
-    }
-
     func settingsState() async throws -> [String: Any] {
         try await evaluate("""
             const recorder = document.getElementById('recordHotkey');
@@ -568,130 +464,12 @@ private final class LayoutBoard {
             """) as? [String: Any] ?? [:]
     }
 
-    func pressEscape() async throws {
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-            NSApp.sendEvent(event)
-        }
-        try await Task.sleep(nanoseconds: 450_000_000)
+    func editorState(_ script: String = "") async throws -> [String: Any] {
+        try await evaluate("""
+            \(script)
+            return { module: window.__layout.shown()?.firstElementChild?.dataset.module, title: document.getElementById('edTitle')?.value ?? null,
+                scheduleCard: document.getElementById('scheduleCard')?.hidden === false,
+                tagGesture: Boolean(document.querySelector('[data-tag-gesture]')) };
+            """) as? [String: Any] ?? [:]
     }
-
-    func evaluate(_ script: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
-        try await board.webView.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .page)
-    }
-
-    func objects(_ script: String) async throws -> [[String: Any]] {
-        try await evaluate(script) as? [[String: Any]] ?? []
-    }
-
-    func close() {
-        board.bridge.bootstrapProvider = nil
-        board.bridge.commandHandler = nil
-        services?.stop()
-        board.close()
-        engine = nil
-        defaults.removePersistentDomain(forName: suite)
-        try? FileManager.default.removeItem(at: directory)
-    }
-
-    private static func seed(_ engine: BoardEngine, extraTags: Int) throws {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let day = { (offset: Int) in formatter.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date())!) }
-        let palette = ["#7C5CFF", "#FF6B9A", "#3DDC97", "#FFB020"]
-        for index in 0..<extraTags {
-            _ = try engine.execute(command: "upsertTag", payload: ["tag": ["id": "extra\(index)", "color": palette[index % palette.count], "icon": "circle"]])
-        }
-        for index in 0..<10 {
-            _ = try engine.execute(command: "saveEvent", payload: ["id": "done\(index)", "title": "Done \(index)", "dueAt": day(0)])
-            _ = try engine.execute(command: "completeEvent", payload: ["id": "done\(index)"])
-        }
-        for index in 0..<12 { _ = try engine.execute(command: "saveEvent", payload: ["id": "today\(index)", "title": "Today \(index)", "dueAt": day(0)]) }
-        for index in 0..<4 { _ = try engine.execute(command: "saveEvent", payload: ["id": "late\(index)", "title": "Late \(index)", "dueAt": day(-2)]) }
-        for index in 0..<4 { _ = try engine.execute(command: "saveEvent", payload: ["id": "future\(index)", "title": "Future \(index)", "dueAt": day(4)]) }
-        for index in 0..<3 { _ = try engine.execute(command: "saveRule", payload: ["id": "rule\(index)", "title": "Rule \(index)", "schedule": ["kind": "daily", "time": "08:00"]]) }
-        for index in 0..<5 {
-            _ = try engine.execute(command: "saveEvent", payload: ["id": "dropped\(index)", "title": "Dropped \(index)"])
-            _ = try engine.execute(command: "archiveRecord", payload: ["id": "dropped\(index)", "kind": "event"])
-        }
-    }
-
-    private static let helpers = #"""
-        window.__layout = (() => {
-            const MODULES = { overview: 'overview', plans: 'plans', overdue: 'overdue-board', archive: 'archive-box', editor: 'event-editor', settings: 'app-settings' };
-            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-            const shown = () => document.querySelector('.view-pane:not([inert])');
-            const visible = el => el.getClientRects().length > 0 && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
-            const isScroller = el => ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) || ['auto', 'scroll'].includes(getComputedStyle(el).overflowX);
-            const describe = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + [...el.classList].slice(0, 2).map(name => '.' + name).join('');
-            async function waitUntil(check) {
-                for (let i = 0; i < 200 && !check(); i++) await pause(25);
-                if (!check()) throw new Error(`Timed out: ${check}`);
-            }
-            function overflow() {
-                const pane = shown();
-                const frame = document.getElementById('windowViewport').getBoundingClientRect();
-                const inside = el => { const r = el.getBoundingClientRect(); return r.left >= frame.left - 0.5 && r.right <= frame.right + 0.5; };
-                const controls = [...pane.querySelectorAll('button, input, textarea, [role="button"], [role="tab"], a[href]')]
-                    .filter(visible).filter(el => !inside(el))
-                    .map(el => describe(el) + ' ' + Math.round(el.getBoundingClientRect().left) + '..' + Math.round(el.getBoundingClientRect().right));
-                const clipped = [...document.querySelectorAll('*')].filter(visible).filter(isScroller)
-                    .filter(el => el.scrollWidth > el.clientWidth + 1).map(describe);
-                const page = document.scrollingElement;
-                return { controls, clipped, page: page.scrollWidth - page.clientWidth,
-                    board: document.getElementById('boardWindow').scrollWidth - document.getElementById('boardWindow').clientWidth,
-                    pane: pane.scrollWidth - pane.clientWidth };
-            }
-            async function focusFirstCard() {
-                const card = [...shown().querySelectorAll('.ex-card:not(.rail-card)')].find(visible);
-                card.querySelector('.ex-head').click();
-                await waitUntil(() => card.classList.contains('expanded'));
-                await pause(450);
-                return card.dataset.cardId;
-            }
-            function editorState() {
-                return { module: shown()?.firstElementChild?.dataset.module, title: document.getElementById('edTitle')?.value ?? null,
-                    scheduleCard: document.getElementById('scheduleCard')?.hidden === false,
-                    tagBar: document.getElementById('tagCreatorCollapse')?.classList.contains('open') ?? false,
-                    colorPopover: document.getElementById('popColors')?.classList.contains('open') ?? false };
-            }
-            async function settle(module) {
-                for (let i = 0; i < 200; i++) {
-                    const pane = shown();
-                    if (document.querySelectorAll('.view-pane').length === 1 && pane?.firstElementChild?.dataset.module === module) return;
-                    await pause(25);
-                }
-                throw new Error(`${module} did not settle; shown: ${shown()?.firstElementChild?.dataset.module}`);
-            }
-            async function open(name) {
-                const dock = document.getElementById('viewDock');
-                const label = { overview: '今日', plans: '计划', archive: '归档' }[name];
-                const secondary = document.getElementById('btnToolNew').classList.contains('active-tool')
-                    || document.getElementById('btnToolSettings').classList.contains('active-tool')
-                    || document.getElementById('btnOverdueToggle').classList.contains('active');
-                if (label) {
-                    if (secondary) { dock.querySelector('[aria-selected="true"]').click(); await pause(80); }
-                    if (!dock.classList.contains('expanded')) { dock.querySelector('[aria-selected="true"]').click(); await pause(80); }
-                    dock.querySelector(`[aria-label="${label}"]`).click();
-                } else if (name === 'overdue') document.getElementById('btnOverdueToggle').click();
-                else if (name === 'editor') document.getElementById('btnToolNew').click();
-                else document.getElementById('btnToolSettings').click();
-                await settle(MODULES[name]);
-            }
-            const viewName = () => Object.keys(MODULES).find(name => MODULES[name] === shown()?.firstElementChild?.dataset.module);
-            return { pause, waitUntil, shown, visible, isScroller, describe, open, overflow, focusFirstCard, editorState, viewName };
-        })();
-        """#
-}
-
-private final class LayoutNotifications: BoardNotificationServicing {
-    var onAction: (@Sendable (String, String) -> Void)?
-    var onError: (@Sendable (Error) -> Void)?
-    func replacePending(_ notifications: [EventNotification]) {}
-    func refreshPermission(requestIfNeeded: Bool, completion: @escaping @Sendable (String) -> Void) { completion("notDetermined") }
-}
-
-private final class LayoutLaunch: BoardLaunchServicing {
-    let isEnabled = false
-    func setEnabled(_ enabled: Bool) throws {}
 }

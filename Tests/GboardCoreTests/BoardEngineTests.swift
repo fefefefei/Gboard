@@ -3,6 +3,24 @@ import XCTest
 @testable import Gboard
 
 final class BoardEngineTests: XCTestCase {
+    func testLegacyTagPaletteIsIgnoredAndCannotBeEdited() throws {
+        let suite = "BoardEngineTests.LegacyPalette." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        defaults.set(["obsolete", "#123456"], forKey: "tagPaletteColors")
+        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let state = try engine.snapshot()
+        XCTAssertNil(state["tagColors"])
+        XCTAssertNil((state["prefs"] as? [String: Any])?["tagPaletteColors"])
+        XCTAssertThrowsError(try engine.execute(command: "upsertTagPaletteColor", payload: ["color": "#ABCDEF"]))
+        XCTAssertThrowsError(try engine.execute(command: "deleteTagPaletteColor", payload: ["color": "#123456"]))
+        XCTAssertEqual(defaults.stringArray(forKey: "tagPaletteColors"), ["obsolete", "#123456"])
+    }
+
     func testEventAndTagSurviveReopeningDatabase() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
@@ -63,7 +81,7 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual((buckets["plansEvents"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["future"])
     }
 
-    func testTagMigrationAndPaletteSurviveEngineReopening() throws {
+    func testTagMigrationSurvivesEngineReopening() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let suite = "GboardCoreTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -78,8 +96,6 @@ final class BoardEngineTests: XCTestCase {
             _ = try engine.execute(command: "upsertTag", payload: ["id": "reading", "color": "#34C759", "icon": "book"])
             _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Read", "tagId": "reading"])
             _ = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Daily", "tagId": "reading", "schedule": ["kind": "daily"]])
-            _ = try engine.execute(command: "upsertTagPaletteColor", payload: ["color": "#123456"])
-            _ = try engine.execute(command: "deleteTagPaletteColor", payload: ["color": "#34C759"])
             _ = try engine.execute(command: "deleteTag", payload: ["id": "reading"])
             XCTAssertThrowsError(try engine.execute(command: "deleteTag", payload: ["id": "default"]))
         }
@@ -91,8 +107,6 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(tags.first?["icon"] as? String, "circle")
         XCTAssertTrue((state["events"] as? [[String: Any]] ?? []).allSatisfy { $0["tagId"] as? String == "default" })
         XCTAssertEqual((state["rules"] as? [[String: Any]])?.first?["tagId"] as? String, "default")
-        XCTAssertTrue((state["tagColors"] as? [String] ?? []).contains("#123456"))
-        XCTAssertFalse((state["tagColors"] as? [String] ?? []).contains("#34C759"))
         XCTAssertThrowsError(try reopened.execute(command: "updatePref", payload: ["key": "archivePurgeDays", "value": -1]))
     }
 

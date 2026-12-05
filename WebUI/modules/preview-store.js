@@ -1,5 +1,4 @@
 import { isNative } from './environment.js';
-import { DEFAULT_TAG_COLORS } from './icons.js';
 
 const SIM_NOW_BASE = new Date('2026-12-02T15:40:00').getTime();
 const SIM_LOAD_TS = Date.now();
@@ -13,7 +12,6 @@ function createSeedStore() {
       { id: 'writing', color: '#3898FF', icon: 'pen' },
       { id: 'daily', color: '#E5A910', icon: 'home' }
     ],
-    tagColors: [...DEFAULT_TAG_COLORS],
     rules: [
       {
         id: 'r0', title: '晨间补水与维生素', tagId: 'health',

@@ -20,9 +20,6 @@ function connectEventEditor({ switchWindowView }) {
 function openUnifiedEditor({ ruleId, eventId } = {}) {
   if (ui.view !== 'editor' && ui.view !== 'settings') ui.prevView = ui.view;
   ui.focusedId = null;
-  ui.tagBarMode = null;
-  ui.newTagIcon = 'circle';
-  ui.openTagPopover = null;
   const rule = boardState.store.rules.find(item => item.id === ruleId);
   const event = boardState.store.events.find(item => item.id === eventId);
   const instance = event?.kind === 'scheduled';

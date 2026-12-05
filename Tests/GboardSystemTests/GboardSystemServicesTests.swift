@@ -5,6 +5,65 @@ import XCTest
 
 @MainActor
 final class GboardSystemServicesTests: XCTestCase {
+    func testTagGestureActivatesBeforeLockingAndCancelsOnEveryLifecycleExit() async throws {
+        let cursor = TagPickerCursorDouble()
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", tagPickerCursor: cursor)
+        defer { harness.tearDown() }
+        let services = harness.services
+        var events: [String] = []
+        services.onEvent = { name, _ in events.append(name) }
+        let exits: [(Notification.Name, Any?)] = [
+            (NSWindow.didResignKeyNotification, harness.panel),
+            (NSApplication.willResignActiveNotification, NSApp),
+            (NSApplication.willTerminateNotification, NSApp)
+        ]
+        for (name, object) in exits {
+            events = []
+            XCTAssertNotNil(try services.handle(command: "beginTagGesture", payload: [:]))
+            for _ in 0..<40 where !events.contains("tagGestureDidBegin") { try await Task.sleep(nanoseconds: 25_000_000) }
+            XCTAssertTrue(events.contains("tagGestureDidBegin"), "a focused board must acknowledge the lock")
+            XCTAssertEqual(cursor.operations.suffix(2), ["activate", "lock"])
+            XCTAssertTrue(cursor.isLocked)
+            NotificationCenter.default.post(name: name, object: object)
+            XCTAssertEqual(events.last, "tagGestureDidCancel")
+            XCTAssertFalse(cursor.isLocked)
+            XCTAssertEqual(cursor.operations.last, "unlock")
+            let cancellations = events.filter { $0 == "tagGestureDidCancel" }.count
+            _ = try services.handle(command: "endTagGesture", payload: [:])
+            XCTAssertEqual(events.filter { $0 == "tagGestureDidCancel" }.count, cancellations, "release is idempotent")
+        }
+        harness.defaults.set(["obsolete"], forKey: "tagPaletteColors")
+        XCTAssertNil((harness.services.snapshot()["prefs"] as? [String: Any])?["tagPaletteColors"])
+    }
+
+    func testTagGestureWaitsForFocusAndRecoversFromFailedLock() throws {
+        let cursor = TagPickerCursorDouble()
+        cursor.focused = false
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized", tagPickerCursor: cursor)
+        defer { harness.tearDown() }
+        var events: [String] = []
+        var errors: [Error] = []
+        harness.services.onEvent = { name, _ in events.append(name) }
+        harness.services.onError = { errors.append($0) }
+        _ = try harness.services.handle(command: "beginTagGesture", payload: [:])
+        XCTAssertEqual(cursor.operations, ["activate"])
+        XCTAssertFalse(cursor.isLocked)
+        XCTAssertTrue(events.isEmpty)
+        cursor.focused = true
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: harness.panel)
+        XCTAssertEqual(cursor.operations, ["activate", "lock"])
+        XCTAssertEqual(events.last, "tagGestureDidBegin")
+        harness.services.stop()
+        XCTAssertFalse(cursor.isLocked)
+        XCTAssertEqual(events.last, "tagGestureDidCancel")
+        cursor.failsLock = true
+        _ = try harness.services.handle(command: "beginTagGesture", payload: [:])
+        XCTAssertFalse(cursor.isLocked)
+        XCTAssertEqual(events.last, "tagGestureDidCancel")
+        XCTAssertEqual(errors.count, 1)
+        XCTAssertEqual(cursor.operations.suffix(3), ["activate", "lock", "unlock"])
+    }
+
     func testHotkeyToggleBringsToFrontFromDesktopAndReturnsToDesktopWhenFront() throws {
         let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
         defer { harness.tearDown() }
@@ -317,19 +376,20 @@ private final class Harness {
     static var visibleArea: CGRect { NSScreen.screens[0].visibleFrame }
     static var draggedFrame: CGRect { CGRect(x: visibleArea.minX + 200, y: visibleArea.minY + 120, width: 760, height: 518) }
 
-    init(initialPermission: String, requestedPermission: String, launchEnabled: Bool = false) throws {
+    init(initialPermission: String, requestedPermission: String, launchEnabled: Bool = false, tagPickerCursor: (any TagPickerCursor)? = nil) throws {
         suite = "GboardSystemServicesTests." + UUID().uuidString
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defaults = UserDefaults(suiteName: suite)!
         notifications = NotificationDouble(initialStatus: initialPermission, requestedStatus: requestedPermission)
         launch = LaunchDouble(isEnabled: launchEnabled)
         panel = HarnessPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch)
+        services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch, tagPickerCursor: tagPickerCursor)
         services.onSummon = { self.summons += 1 }
         services.onReturnToDesktop = { self.returns += 1 }
     }
 
     func tearDown() {
+        services.stop()
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
         panel.close()

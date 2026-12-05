@@ -8,8 +8,7 @@ import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
-import { setTagPopover } from './tag-picker.js';
-import { DEFAULT_TAG_COLORS, ICONS } from './icons.js';
+import { ICONS } from './icons.js';
 import { formatYMD, getBuckets, localTimestamp, syncCalendar, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
 import { connectAppSettings, THEMES, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
@@ -82,9 +81,6 @@ engine.frameHooks.add(() => {
 document.addEventListener('click', e => {
   if (perspectiveDock.isExpanded() && !e.target.closest('#viewDock')) {
     perspectiveDock.setExpanded(false);
-  }
-  if (ui.openTagPopover && !e.target.closest('#tagCreatorBar') && e.target.id !== 'nativeColorInput') {
-    setTagPopover(null);
   }
   if (ui.focusedId && !e.target.closest('.ex-card.expanded')) {
     focusDeck.setFocused(null);
@@ -188,7 +184,6 @@ document.getElementById('btnReset').addEventListener('click', () => {
   railPress.x = railPress.t = 1; railPress.v = 0;
 
   ui.editorDraft = null;
-  ui.tagBarMode = null; ui.newTagIcon = 'circle'; ui.newTagColor = DEFAULT_TAG_COLORS[3]; ui.openTagPopover = null;
   ui.lastAction = 'reset-seed';
   if (ui.view === 'overview') renderCurrentView();
   else perspectiveDock.selectKey('overview', false);

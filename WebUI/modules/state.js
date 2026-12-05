@@ -1,4 +1,3 @@
-import { DEFAULT_TAG_COLORS } from './icons.js';
 import { TOKENS, mk } from './motion.js';
 import { isNative } from './environment.js';
 import { createSeedStore } from './preview-store.js';
@@ -10,10 +9,6 @@ const ui = {
   inspectorOpen: false,
   focusedId: null,
   editorDraft: null,
-  tagBarMode: null,
-  newTagColor: DEFAULT_TAG_COLORS[3],
-  newTagIcon: 'circle',
-  openTagPopover: null,
   lastAction: 'init'
 };
 
@@ -26,7 +21,7 @@ const viewState = { pendingConfirmations: 0, deferredView: null, deferredColumn:
 
 const boardState = { store: isNative ? {
   tags: [{ id: 'default', color: '#8E8E93', icon: 'circle', isDefault: true }],
-  rules: [], events: [], tagColors: [...DEFAULT_TAG_COLORS],
+  rules: [], events: [],
   prefs: { hotkey: '', displayAnchor: '常驻显示器', archivePurgeDays: 0, theme: 'system', launchAtLogin: false }
 } : createSeedStore() };
 

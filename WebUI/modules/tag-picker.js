@@ -1,378 +1,299 @@
 import { boardState, ui } from './state.js';
-import { getTag, getTagIconSvg, makeOrbBackground } from './tag.js';
+import { getTag, getTagIconSvg, makeOrbBackground, hexToHsl } from './tag.js';
 import { ICONS, TAG_ICON_KEYS } from './icons.js';
-import { runFlip, syncTransient } from './view-effects.js';
-import { isNative } from './environment.js';
+import { runFlip, syncTransient, viewDisposers } from './view-effects.js';
+import { bridge, isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
 import { TOKENS, clamp, engine, mk } from './motion.js';
 
+const TAG_PICKER = {
+  size: 32, scale: 1.3, radius: 46, lightness: 58,
+  huePerPoint: 1, saturationPerPoint: 0.4, snap: 10, release: 20,
+  openGuard: 0.24, phaseGuard: 0.22, iconStep: 18, iconRest: 0.12
+};
+let gesture = null;
+
 function renderTagPickerSection(d) {
-    const tpRoot = document.getElementById('tagPickerRoot');
-    if (!tpRoot) return;
-    const activeColor = ui.tagBarMode === 'recolor-default' ? getTag(boardState.store.tags[0].id).color : ui.newTagColor;
-    const isOpen = Boolean(ui.tagBarMode);
+  const root = document.getElementById('tagPickerRoot');
+  if (!root) return;
+  root.innerHTML = `<div class="tag-zone" id="edTagZone">
+    <button type="button" class="sym-btn sm" id="btnToggleTagCreate" aria-label="新建 Tag">${ICONS.plus}</button>
+  </div>`;
+  const zone = root.firstElementChild;
+  const add = zone.firstElementChild;
+  zone.style.setProperty('--tag-picker-size', `${TAG_PICKER.size}px`);
 
-    tpRoot.innerHTML = `
-      <div class="tag-zone" id="edTagZone">
-        ${boardState.store.tags.map(t => `
-          <button type="button" class="tag-icon-pill orb-surface ${ui.tagBarMode !== 'create' && d.tagId === t.id ? 'selected' : ''}" data-tag-id="${t.id}" style="background:${makeOrbBackground(t.color)};">
-            ${getTagIconSvg(t.icon)}
-          </button>
-        `).join('')}
-        <button type="button" class="sym-btn sm ${ui.tagBarMode === 'create' ? 'rotate-open' : ''}" id="btnToggleTagCreate" aria-label="新建 Tag">${ICONS.plus}</button>
-      </div>
-
-      <div class="editor-collapse ${isOpen ? 'open open-overflow' : ''}" id="tagCreatorCollapse">
-        <div class="editor-collapse-inner">
-          <div class="tag-creator-bar ${ui.tagBarMode === 'recolor-default' ? 'recolor-only' : ''}" id="tagCreatorBar">
-            <div class="compartment" id="compColors">
-              <div class="compartment-items" id="quickColorsRow">
-                ${boardState.store.tagColors.slice(0, 4).map(c => `<button type="button" class="swatch-dot orb-surface ${activeColor === c ? 'selected' : ''}" data-pick-color="${c}" style="background:${makeOrbBackground(c)};"></button>`).join('')}
-              </div>
-              <button type="button" class="expand-up-btn ${ui.openTagPopover === 'colors' ? 'open' : ''}" id="btnExpandColors" aria-label="展开颜色">${ICONS.chevronU}</button>
-              <div class="picker-popover colors ${ui.openTagPopover === 'colors' ? 'open' : ''}" id="popColors">
-                ${boardState.store.tagColors.map(c => `<button type="button" class="swatch-dot orb-surface ${activeColor === c ? 'selected' : ''}" data-pop-color="${c}" style="background:${makeOrbBackground(c)};width:24px;height:24px;"></button>`).join('')}
-                <button type="button" class="swatch-add-btn" id="btnAddColor" aria-label="新建颜色">${ICONS.plus}</button>
-                <input type="color" id="nativeColorInput" value="${activeColor}" style="position:absolute;left:0;top:0;opacity:0;pointer-events:none;" />
-              </div>
-            </div>
-
-            <div class="compartment" id="compIcons">
-              <div class="compartment-items">
-                ${TAG_ICON_KEYS.slice(0, 4).map(k => `<button type="button" class="icon-choice-btn ${ui.newTagIcon === k ? 'selected' : ''}" data-pick-icon="${k}">${getTagIconSvg(k)}</button>`).join('')}
-              </div>
-              <button type="button" class="expand-up-btn ${ui.openTagPopover === 'icons' ? 'open' : ''}" id="btnExpandIcons" aria-label="展开图标">${ICONS.chevronU}</button>
-              <div class="picker-popover icons ${ui.openTagPopover === 'icons' ? 'open' : ''}" id="popIcons">
-                ${TAG_ICON_KEYS.map(k => `<button type="button" class="icon-choice-btn ${ui.newTagIcon === k ? 'selected' : ''}" data-pick-icon="${k}" style="width:30px;height:30px;">${getTagIconSvg(k)}</button>`).join('')}
-              </div>
-            </div>
-
-            <button type="button" class="sym-btn sm primary" id="btnConfirmTagCreate" aria-label="确认">${ICONS.check}</button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const zone = document.getElementById('edTagZone');
-    const colEl = document.getElementById('tagCreatorCollapse');
-    const barEl = document.getElementById('tagCreatorBar');
-    const toggleBtn = document.getElementById('btnToggleTagCreate');
-    const popColorsEl = document.getElementById('popColors');
-    const quickColorsRow = document.getElementById('quickColorsRow');
-    const nativeColorInput = document.getElementById('nativeColorInput');
-    let overflowTimer = null;
-
-    ui.syncTagPicker = () => {
-      if (!boardState.store.tags.some(tag => tag.id === d.tagId)) d.tagId = boardState.store.tags[0].id;
-      runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => {
-        zone.querySelectorAll('[data-tag-id]').forEach(pill => {
-          if (!boardState.store.tags.some(tag => tag.id === pill.dataset.tagId)) pill.remove();
-        });
-        boardState.store.tags.forEach(tag => {
-          let pill = [...zone.querySelectorAll('[data-tag-id]')].find(el => el.dataset.tagId === tag.id);
-          if (!pill) {
-            pill = ui.pendingTagId === tag.id ? document.getElementById('previewTagPill') : null;
-            if (pill) {
-              pill.removeAttribute('id');
-              pill.classList.remove('preview-tag', 'orb-enter');
-              d.tagId = tag.id;
-            } else {
-              pill = document.createElement('button');
-              pill.type = 'button';
-              pill.className = 'tag-icon-pill orb-surface orb-enter';
-              zone.insertBefore(pill, toggleBtn);
-            }
-            pill.dataset.tagId = tag.id;
-            bindTagPill(pill);
-          }
-          pill.style.background = makeOrbBackground(tag.color);
-          pill.innerHTML = getTagIconSvg(tag.icon);
-          pill.classList.toggle('selected', d.tagId === tag.id && (!ui.tagBarMode || ui.pendingTagId === tag.id));
-        });
+  ui.syncTagPicker = () => {
+    if (!boardState.store.tags.some(tag => tag.id === d.tagId)) d.tagId = 'default';
+    runFlip(zone, '[data-tag-id], #btnToggleTagCreate', () => {
+      zone.querySelectorAll('[data-tag-id]').forEach(pill => {
+        if (!boardState.store.tags.some(tag => tag.id === pill.dataset.tagId)) pill.remove();
       });
-      runFlip(popColorsEl, '.swatch-dot, #btnAddColor', () => {
-        popColorsEl.querySelectorAll('[data-pop-color]').forEach(swatch => {
-          if (!boardState.store.tagColors.includes(swatch.dataset.popColor)) swatch.remove();
-        });
-        boardState.store.tagColors.forEach(color => {
-          if ([...popColorsEl.querySelectorAll('[data-pop-color]')].some(el => el.dataset.popColor === color)) return;
-          const swatch = document.createElement('button');
-          swatch.type = 'button';
-          swatch.className = 'swatch-dot orb-surface orb-enter';
-          swatch.dataset.popColor = color;
-          swatch.style.cssText = 'width:24px;height:24px;';
-          swatch.style.background = makeOrbBackground(color);
-          popColorsEl.insertBefore(swatch, document.getElementById('btnAddColor'));
-          bindColorSwatch(swatch);
-        });
-      });
-      rebuildQuickColors();
-      syncColorSelection();
-    };
-
-    function getTargetColor() {
-      return ui.tagBarMode === 'recolor-default' ? getTag(boardState.store.tags[0].id).color : ui.newTagColor;
-    }
-
-    function syncColorSelection() {
-      const cur = getTargetColor();
-      tpRoot.querySelectorAll('[data-pick-color]').forEach(b => b.classList.toggle('selected', b.dataset.pickColor === cur));
-      tpRoot.querySelectorAll('[data-pop-color]').forEach(b => b.classList.toggle('selected', b.dataset.popColor === cur));
-      if (nativeColorInput && /^#[0-9A-Fa-f]{6}$/.test(cur)) nativeColorInput.value = cur;
-    }
-
-    function rebuildQuickColors() {
-      const cur = getTargetColor();
-      quickColorsRow.innerHTML = boardState.store.tagColors.slice(0, 4).map(c =>
-        `<button type="button" class="swatch-dot orb-surface ${cur === c ? 'selected' : ''}" data-pick-color="${c}" style="background:${makeOrbBackground(c)};"></button>`
-      ).join('');
-      quickColorsRow.querySelectorAll('[data-pick-color]').forEach(btn => {
-        btn.addEventListener('click', e => {
-          e.stopPropagation();
-          applyPickedColor(btn.dataset.pickColor);
-        });
-      });
-    }
-
-    function applyPickedColor(hex) {
-      if (ui.tagBarMode === 'recolor-default') {
-        const defTag = boardState.store.tags[0];
-        if (isNative) {
-          nativeCommand('upsertTag', { tag: { ...defTag, color: hex } }).catch(reportNativeError);
-          return;
+      boardState.store.tags.forEach(tag => {
+        let pill = [...zone.querySelectorAll('[data-tag-id]')].find(el => el.dataset.tagId === tag.id);
+        if (!pill) {
+          pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'tag-icon-pill orb-surface';
+          pill.dataset.tagId = tag.id;
+          pill.setAttribute('aria-label', tag.id === 'default' ? '默认 Tag' : 'Tag');
+          zone.insertBefore(pill, add);
+          bindOrbDragDeleteItem(pill, {
+            zoneEl: zone, outThreshold: 38,
+            getBg: el => makeOrbBackground(getTag(el.dataset.tagId).color),
+            getGlyphSvg: el => getTagIconSvg(getTag(el.dataset.tagId).icon),
+            canDelete: el => el.dataset.tagId !== 'default',
+            onClick: el => select(el),
+            onDelete: el => deleteTag(el)
+          });
+          pill.addEventListener('click', e => { if (e.detail === 0 || (gesture?.source === pill && gesture.closing)) select(pill); });
         }
-        defTag.color = hex;
-        const defPill = zone.querySelector(`[data-tag-id="${defTag.id}"]`);
-        if (defPill) defPill.style.background = makeOrbBackground(hex);
-        ui.lastAction = `recolor-default-tag:${hex}`;
-      } else {
-        ui.newTagColor = hex;
-        const pv = document.getElementById('previewTagPill');
-        if (pv) pv.style.background = makeOrbBackground(hex);
-        ui.lastAction = `pick-tag-color:${hex}`;
-      }
-      syncColorSelection();
+        pill.style.background = makeOrbBackground(tag.color);
+        pill.innerHTML = getTagIconSvg(tag.icon);
+        pill.classList.toggle('selected', d.tagId === tag.id);
+        pill.setAttribute('aria-pressed', String(d.tagId === tag.id));
+      });
+    });
+  };
+
+  function select(pill) {
+    if (d.tagId === pill.dataset.tagId) beginTagGesture(pill, getTag(d.tagId), commit);
+    else {
+      d.tagId = pill.dataset.tagId;
+      ui.syncTagPicker();
       renderInspectorOnly();
     }
-
-    const cancelTagBar = () => setBarMode(null);
-    function setBarMode(nextMode) {
-      if (overflowTimer) { clearTimeout(overflowTimer); overflowTimer = null; }
-      const prevMode = ui.tagBarMode;
-      ui.tagBarMode = nextMode;
-      syncTransient(cancelTagBar, Boolean(nextMode));
-      toggleBtn.classList.toggle('rotate-open', nextMode === 'create');
-      barEl.classList.toggle('recolor-only', nextMode === 'recolor-default');
-
-      if (nextMode === 'create' && prevMode !== 'create') {
-        ui.newTagIcon = 'circle';
-        tpRoot.querySelectorAll('[data-pick-icon]').forEach(b => b.classList.toggle('selected', b.dataset.pickIcon === ui.newTagIcon));
-        zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.remove('selected'));
-        runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => {
-          if (!document.getElementById('previewTagPill')) {
-            const pv = document.createElement('button');
-            pv.type = 'button';
-            pv.id = 'previewTagPill';
-            pv.className = 'tag-icon-pill orb-surface preview-tag selected orb-enter';
-            pv.style.background = makeOrbBackground(ui.newTagColor);
-            pv.innerHTML = getTagIconSvg(ui.newTagIcon);
-            zone.insertBefore(pv, toggleBtn);
-          }
-        });
-      } else if (nextMode !== 'create') {
-        const existingPv = document.getElementById('previewTagPill');
-        if (existingPv) {
-          runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => existingPv.remove());
-        }
-        zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.toggle('selected', p.dataset.tagId === d.tagId));
-      }
-
-      if (nextMode) {
-        syncColorSelection();
-        colEl.classList.add('open');
-        overflowTimer = setTimeout(() => {
-          if (ui.tagBarMode) colEl.classList.add('open-overflow');
-        }, 280 / engine.timeScale);
-      } else {
-        setTagPopover(null);
-        colEl.classList.remove('open-overflow');
-        colEl.classList.remove('open');
-      }
-      renderInspectorOnly();
-    }
-
-    function bindTagPill(pill) {
-      bindOrbDragDeleteItem(pill, {
-        zoneEl: zone,
-        outThreshold: 38,
-        getBg: el => makeOrbBackground(getTag(el.dataset.tagId).color),
-        getGlyphSvg: el => getTagIconSvg(getTag(el.dataset.tagId).icon),
-        canDelete: el => !getTag(el.dataset.tagId).isDefault,
-        onClick: el => {
-          const tagId = el.dataset.tagId;
-          const isDef = Boolean(getTag(tagId).isDefault);
-          if (isDef && d.tagId === tagId) {
-            setBarMode(ui.tagBarMode === 'recolor-default' ? null : 'recolor-default');
-            return;
-          }
-          d.tagId = tagId;
-          ui.lastAction = `select-tag:${d.tagId}`;
-          if (ui.tagBarMode) setBarMode(null);
-          else {
-            zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.toggle('selected', p.dataset.tagId === d.tagId));
-            renderInspectorOnly();
-          }
-        },
-        onDelete: el => {
-          const delId = el.dataset.tagId;
-          const fallbackId = boardState.store.tags[0].id;
-          if (isNative) {
-            nativeCommand('deleteTag', { id: delId }).catch(reportNativeError);
-            return;
-          }
-          boardState.store.tags = boardState.store.tags.filter(t => t.id !== delId);
-          boardState.store.rules.forEach(r => { if (r.tagId === delId) r.tagId = fallbackId; });
-          boardState.store.events.forEach(ev => { if (ev.tagId === delId) ev.tagId = fallbackId; });
-          if (d.tagId === delId) d.tagId = fallbackId;
-          runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => el.remove());
-          zone.querySelectorAll('.tag-icon-pill').forEach(p => p.classList.toggle('selected', p.dataset.tagId === d.tagId));
-          ui.lastAction = `drag-delete-tag:${delId}`;
-          renderInspectorOnly();
-        }
-      });
-    }
-
-    function bindColorSwatch(btn) {
-      bindOrbDragDeleteItem(btn, {
-        zoneEl: popColorsEl,
-        outThreshold: 26,
-        getBg: el => makeOrbBackground(el.dataset.popColor),
-        getGlyphSvg: () => '',
-        canDelete: () => boardState.store.tagColors.length > 1,
-        onClick: el => applyPickedColor(el.dataset.popColor),
-        onDelete: el => {
-          const delColor = el.dataset.popColor;
-          if (isNative) {
-            nativeCommand('deleteTagPaletteColor', { color: delColor }).then(() => {
-              if (getTargetColor() === delColor) applyPickedColor(boardState.store.tagColors[0]);
-            }).catch(reportNativeError);
-            return;
-          }
-          boardState.store.tagColors = boardState.store.tagColors.filter(c => c !== delColor);
-          runFlip(popColorsEl, '.swatch-dot, #btnAddColor', () => el.remove());
-          if (getTargetColor() === delColor) applyPickedColor(boardState.store.tagColors[0]);
-          else syncColorSelection();
-          rebuildQuickColors();
-          ui.lastAction = `drag-delete-color:${delColor}`;
-          renderInspectorOnly();
-        }
-      });
-    }
-
-    zone.querySelectorAll('.tag-icon-pill').forEach(bindTagPill);
-    popColorsEl.querySelectorAll('[data-pop-color]').forEach(bindColorSwatch);
-
-    toggleBtn.addEventListener('click', () => {
-      setBarMode(ui.tagBarMode === 'create' ? null : 'create');
-    });
-
-    document.getElementById('btnExpandColors').addEventListener('click', e => {
-      e.stopPropagation();
-      setTagPopover(ui.openTagPopover === 'colors' ? null : 'colors');
-    });
-    document.getElementById('btnExpandIcons').addEventListener('click', e => {
-      e.stopPropagation();
-      setTagPopover(ui.openTagPopover === 'icons' ? null : 'icons');
-    });
-
-    quickColorsRow.querySelectorAll('[data-pick-color]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        applyPickedColor(btn.dataset.pickColor);
-      });
-    });
-
-    tpRoot.querySelectorAll('[data-pick-icon]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        ui.newTagIcon = btn.dataset.pickIcon;
-        tpRoot.querySelectorAll('[data-pick-icon]').forEach(b => b.classList.toggle('selected', b.dataset.pickIcon === ui.newTagIcon));
-        const pv = document.getElementById('previewTagPill');
-        if (pv) pv.innerHTML = getTagIconSvg(ui.newTagIcon);
-      });
-    });
-
-    document.getElementById('btnAddColor').addEventListener('click', e => {
-      e.stopPropagation();
-      anchorNativeColorInput();
-      nativeColorInput.click();
-    });
-    nativeColorInput.addEventListener('change', e => {
-      const hex = String(e.target.value || '').toUpperCase();
-      if (!hex) return;
-      if (isNative) {
-        nativeCommand('upsertTagPaletteColor', { color: hex }).then(() => applyPickedColor(hex)).catch(reportNativeError);
-        return;
-      }
-      if (!boardState.store.tagColors.includes(hex)) {
-        boardState.store.tagColors.push(hex);
-        const addBtn = document.getElementById('btnAddColor');
-        runFlip(popColorsEl, '.swatch-dot, #btnAddColor', () => {
-          const sw = document.createElement('button');
-          sw.type = 'button';
-          sw.className = 'swatch-dot orb-surface orb-enter';
-          sw.dataset.popColor = hex;
-          sw.style.background = makeOrbBackground(hex);
-          sw.style.width = '24px';
-          sw.style.height = '24px';
-          popColorsEl.insertBefore(sw, addBtn);
-          bindColorSwatch(sw);
-        });
-        rebuildQuickColors();
-      }
-      applyPickedColor(hex);
-    });
-
-    document.getElementById('btnConfirmTagCreate').addEventListener('click', () => {
-      const id = 'tag_' + Date.now();
-      const created = { id, color: ui.newTagColor, icon: ui.newTagIcon };
-      if (isNative) {
-        ui.pendingTagId = id;
-        nativeCommand('upsertTag', { tag: created }).then(() => {
-          d.tagId = id;
-          ui.pendingTagId = null;
-          setBarMode(null);
-        }).catch(reportNativeError);
-        return;
-      }
-      boardState.store.tags.push(created);
-      d.tagId = id;
-      ui.lastAction = `create-tag:${ui.newTagIcon}`;
-      const pv = document.getElementById('previewTagPill');
-      if (pv) {
-        pv.removeAttribute('id');
-        pv.classList.remove('preview-tag', 'orb-enter');
-
-        pv.dataset.tagId = id;
-        bindTagPill(pv);
-      } else {
-        const newPill = document.createElement('button');
-        newPill.type = 'button';
-        newPill.className = 'tag-icon-pill orb-surface selected orb-enter';
-        newPill.dataset.tagId = id;
-        newPill.style.background = makeOrbBackground(created.color);
-        newPill.innerHTML = getTagIconSvg(created.icon);
-        runFlip(zone, '.tag-icon-pill, #btnToggleTagCreate', () => zone.insertBefore(newPill, toggleBtn));
-        bindTagPill(newPill);
-      }
-      setBarMode(null);
-    });
-
-    // 重渲染会清空临时态栈，而开关状态留在 ui 里，需按当前状态重新登记
-    syncTransient(cancelTagBar, isOpen);
-    syncTransient(cancelTagPopover, ui.openTagPopover !== null);
   }
+
+  async function commit(tag) {
+    if (!root.isConnected) return;
+    if (isNative) {
+      await nativeCommand('upsertTag', { tag });
+      d.tagId = tag.id;
+    } else {
+      const existing = boardState.store.tags.find(t => t.id === tag.id);
+      if (existing) Object.assign(existing, tag);
+      else boardState.store.tags.push(tag);
+      d.tagId = tag.id;
+    }
+    ui.syncTagPicker?.();
+    renderInspectorOnly();
+  }
+
+  async function deleteTag(el) {
+    const id = el.dataset.tagId;
+    if (isNative) {
+      try { await nativeCommand('deleteTag', { id }); }
+      catch (error) { el.classList.remove('dragging-origin'); reportNativeError(error); }
+    } else {
+      boardState.store.tags = boardState.store.tags.filter(tag => tag.id !== id);
+      boardState.store.rules.forEach(rule => { if (rule.tagId === id) rule.tagId = 'default'; });
+      boardState.store.events.forEach(event => { if (event.tagId === id) event.tagId = 'default'; });
+      ui.syncTagPicker?.();
+      renderInspectorOnly();
+    }
+  }
+
+  add.addEventListener('click', () => beginTagGesture(add, null, commit));
+  ui.syncTagPicker();
+  viewDisposers.push(() => gesture?.cancel());
+}
+
+function hslColor(h, s) {
+  const l = TAG_PICKER.lightness / 100;
+  const a = s / 100 * Math.min(l, 1 - l);
+  const channel = n => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`.toUpperCase();
+}
+
+function beginTagGesture(source, tag, commit) {
+  if (gesture) {
+    if (gesture.source === source && gesture.closing) gesture.reopen();
+    return;
+  }
+  const origin = source.getBoundingClientRect();
+  const start = { x: origin.x + origin.width / 2, y: origin.y + origin.height / 2 };
+  const board = document.getElementById('boardWindow').getBoundingClientRect();
+  const safe = { x: clamp(start.x, board.left + TAG_PICKER.radius, board.right - TAG_PICKER.radius),
+    y: clamp(start.y, board.top + TAG_PICKER.radius, board.bottom - TAG_PICKER.radius) };
+  const overlay = document.createElement('div');
+  overlay.className = 'tag-gesture';
+  overlay.dataset.tagGesture = 'color';
+  overlay.setAttribute('role', 'img');
+  overlay.setAttribute('aria-label', 'Tag Picker');
+  overlay.style.setProperty('--tag-membrane-size', `${TAG_PICKER.radius * 2}px`);
+  overlay.style.setProperty('--tag-orb-size', `${TAG_PICKER.size}px`);
+  overlay.innerHTML = `<div class="tag-membrane" data-tag-membrane></div><div class="tag-gesture-orb orb-surface" data-tag-orb></div>
+    <div class="tag-sphere-icons">${TAG_ICON_KEYS.map(key => `<span data-tag-icon="${key}">${getTagIconSvg(key)}</span>`).join('')}</div>`;
+  document.body.appendChild(overlay);
+  source.classList.add('tag-gesture-origin');
+  const orb = overlay.querySelector('[data-tag-orb]');
+  const membrane = overlay.querySelector('[data-tag-membrane]');
+  const icons = [...overlay.querySelectorAll('[data-tag-icon]')];
+  const expand = mk(0, TOKENS.tagOrb);
+  const film = mk(0, TOKENS.tagOrb);
+  const iconScroll = mk(Math.max(0, TAG_ICON_KEYS.indexOf(tag?.icon || 'circle')), TOKENS.tagIcon);
+  expand.t = 1;
+  let phase = 'color', ready = !isNative, confirmed = false;
+  let began = engine.clock, changed = engine.clock, moved = engine.clock;
+  let [hue, saturation] = hexToHsl(tag?.color || '#BF5AF2');
+  let color = tag?.color || hslColor(hue, saturation);
+  let snapped = tag?.color || null;
+  let iconOffset = iconScroll.x;
+  let pointer = null;
+  const unsubscribe = isNative ? bridge.subscribe((event, payload) => {
+    if (event === 'tagGestureDidBegin') {
+      if (phase === 'closing') unlock();
+      else ready = true;
+    }
+    if (event === 'tagGestureDidCancel') cancel();
+    if (event === 'tagGestureInput') input(payload);
+  }) : () => {};
+
+  function unlock() {
+    ready = false;
+    if (isNative) bridge.request('endTagGesture').catch(reportNativeError);
+    document.documentElement.classList.remove('tag-gesture-active');
+  }
+
+  function lock() {
+    document.documentElement.classList.add('tag-gesture-active');
+    if (isNative) bridge.request('beginTagGesture').catch(error => { cancel(); reportNativeError(error); });
+  }
+
+  function close(save) {
+    confirmed = save;
+    phase = 'closing';
+    overlay.dataset.tagGesture = phase;
+    expand.t = 0;
+    film.t = 0;
+    unlock();
+    syncTransient(cancel, false);
+  }
+  function cancel() { close(false); }
+
+  function distance(hex) {
+    const [h, s] = hexToHsl(hex);
+    const dh = Math.min(Math.abs(h - hue), 360 - Math.abs(h - hue));
+    return Math.hypot(dh / TAG_PICKER.huePerPoint, (s - saturation) / TAG_PICKER.saturationPerPoint);
+  }
+
+  function pickColor() {
+    if (snapped && distance(snapped) > TAG_PICKER.release) snapped = null;
+    if (!snapped) {
+      const nearest = boardState.store.tags.map(t => t.color).sort((a, b) => distance(a) - distance(b))[0];
+      if (nearest && distance(nearest) <= TAG_PICKER.snap) snapped = nearest;
+    }
+    color = snapped || hslColor(hue, saturation);
+  }
+
+  function input({ kind, dx = 0, dy = 0 }) {
+    if (!ready || phase === 'closing') return;
+    if (kind === 'confirm') {
+      if (engine.clock - began < TAG_PICKER.openGuard || expand.x <= 0.9 || engine.clock - changed < TAG_PICKER.phaseGuard) return;
+      if (phase === 'color' && tag?.id !== 'default') {
+        phase = 'icons';
+        overlay.dataset.tagGesture = phase;
+        film.t = 1;
+        changed = engine.clock;
+      } else close(true);
+    } else if (phase === 'color') {
+      if (kind === 'move') hue = ((hue + (Math.abs(dx) >= Math.abs(dy) ? dx : dy) * TAG_PICKER.huePerPoint) % 360 + 360) % 360;
+      if (kind === 'scroll') saturation = clamp(saturation + dy * TAG_PICKER.saturationPerPoint, 0, 100);
+      pickColor();
+    } else if (kind === 'move') {
+      iconOffset += (Math.abs(dx) >= Math.abs(dy) ? dx : dy) / TAG_PICKER.iconStep;
+      iconScroll.t = iconOffset;
+      moved = engine.clock;
+    }
+  }
+
+  function confirm(e) {
+    if (e.button !== 0 || !ready) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!isNative) input({ kind: 'confirm' });
+  }
+  function cancelContext(e) { e.preventDefault(); e.stopImmediatePropagation(); cancel(); }
+  function move(e) {
+    if (isNative) return;
+    const dx = e.movementX || (pointer ? e.clientX - pointer.x : 0);
+    const dy = e.movementY || (pointer ? e.clientY - pointer.y : 0);
+    pointer = { x: e.clientX, y: e.clientY };
+    input({ kind: 'move', dx, dy });
+  }
+  function scroll(e) {
+    e.preventDefault();
+    if (!isNative) input({ kind: 'scroll', dy: -e.deltaY });
+  }
+
+  function finish() {
+    const selected = ((Math.round(iconScroll.x) % TAG_ICON_KEYS.length) + TAG_ICON_KEYS.length) % TAG_ICON_KEYS.length;
+    const result = { id: tag?.id || `tag_${crypto.randomUUID()}`, color, icon: tag?.id === 'default' ? 'circle' : TAG_ICON_KEYS[selected] };
+    overlay.remove();
+    source.classList.remove('tag-gesture-origin');
+    [expand, film, iconScroll].forEach(s => engine.springs.delete(s));
+    engine.frameHooks.delete(draw);
+    unsubscribe();
+    document.removeEventListener('pointerdown', confirm, true);
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('wheel', scroll, true);
+    document.removeEventListener('contextmenu', cancelContext, true);
+    window.removeEventListener('blur', cancel);
+    window.removeEventListener('pagehide', cancel);
+    syncTransient(cancel, false);
+    gesture = null;
+    if (confirmed) Promise.resolve(commit(result)).catch(reportNativeError);
+  }
+
+  function draw() {
+    const p = expand.x;
+    overlay.style.left = `${start.x + (safe.x - start.x) * p}px`;
+    overlay.style.top = `${start.y + (safe.y - start.y) * p}px`;
+    const scale = 1 + (TAG_PICKER.scale - 1) * p;
+    orb.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    orb.style.background = makeOrbBackground(color);
+    membrane.style.opacity = String(clamp(film.x, 0, 1));
+    membrane.style.transform = `translate(-50%, -50%) scale(${0.7 + 0.3 * film.x})`;
+    if (engine.clock - moved >= TAG_PICKER.iconRest) iconScroll.t = Math.round(iconOffset);
+    icons.forEach((el, index) => {
+      let offset = ((index - iconScroll.x) % icons.length + icons.length * 1.5) % icons.length - icons.length / 2;
+      const angle = offset * 0.72;
+      const depth = Math.max(0, Math.cos(angle));
+      const visible = Math.abs(angle) < Math.PI / 2 && tag?.id !== 'default';
+      el.style.transform = `translate(-50%, -50%) translate(${Math.sin(angle) * TAG_PICKER.radius * 0.72}px, ${Math.sin(angle) * TAG_PICKER.radius * 0.24}px) scale(${depth})`;
+      el.style.opacity = String(visible ? depth ** 3 * clamp(film.x, 0, 1) : 0);
+      el.setAttribute('aria-hidden', String(!visible || film.x < 0.01));
+    });
+    if (phase === 'closing' && Math.abs(expand.x) < 0.002 && Math.abs(expand.v) < 0.04 && Math.abs(film.x) < 0.002 && Math.abs(film.v) < 0.04) finish();
+  }
+
+  gesture = { source, cancel, get closing() { return phase === 'closing'; }, reopen() {
+    phase = film.x > 0.5 ? 'icons' : 'color';
+    overlay.dataset.tagGesture = phase;
+    confirmed = false;
+    expand.t = 1;
+    film.t = phase === 'icons' ? 1 : 0;
+    began = changed = engine.clock;
+    syncTransient(cancel, true);
+    lock();
+  } };
+  syncTransient(cancel, true);
+  document.addEventListener('pointerdown', confirm, true);
+  document.addEventListener('pointermove', move, true);
+  document.addEventListener('wheel', scroll, { capture: true, passive: false });
+  document.addEventListener('contextmenu', cancelContext, true);
+  window.addEventListener('blur', cancel);
+  window.addEventListener('pagehide', cancel);
+  lock();
+  draw();
+  engine.frameHooks.add(draw);
+}
+
 function returnDraggedOrb(origin, ghost) {
   const from = ghost.getBoundingClientRect();
   const initialOpacity = Number(getComputedStyle(origin).opacity);
@@ -417,10 +338,32 @@ function returnDraggedOrb(origin, ghost) {
   return finish;
 }
 
+function dismissDraggedOrb(origin, ghost, onDelete) {
+  const progress = mk(1, TOKENS.tagOrb);
+  progress.t = 0;
+  ghost.style.transition = 'none';
+  origin.inert = true;
+  const draw = () => {
+    const p = clamp(progress.x, 0, 1);
+    ghost.style.opacity = String(p);
+    ghost.style.transform = `translate(-50%, -50%) scale(${1.16 + (1 - p) * 0.32})`;
+    origin.style.opacity = String(p * 0.16);
+    if (Math.abs(progress.x) < 0.002 && Math.abs(progress.v) < 0.04) {
+      engine.springs.delete(progress);
+      engine.frameHooks.delete(draw);
+      ghost.remove();
+      Promise.resolve(onDelete(origin)).finally(() => { origin.style.removeProperty('opacity'); origin.inert = false; });
+    }
+  };
+  engine.frameHooks.add(draw);
+}
+
 function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphSvg, canDelete, onClick, onDelete }) {
   let finishReturn;
+  let cancelDrag;
+  viewDisposers.push(() => { cancelDrag?.(); finishReturn?.(); });
   el.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || gesture) return;
     e.stopPropagation();
     const startX = e.clientX, startY = e.clientY;
     let dragging = false;
@@ -508,6 +451,9 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', abort);
+      syncTransient(abort, false);
+      cancelDrag = null;
     }
 
     function onUp(ev) {
@@ -520,9 +466,7 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
         return;
       }
       if (!cancelled && armed && ghost && canDelete(el)) {
-        ghost.classList.add('poof-out');
-        setTimeout(() => ghost && ghost.remove(), 240);
-        if (onDelete) onDelete(el);
+        dismissDraggedOrb(el, ghost, onDelete);
       } else if (ghost) {
         if (armed) {
           ghost.classList.remove('armed');
@@ -533,31 +477,14 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
       }
     }
 
+    function abort() { onUp({ pointerId: e.pointerId, type: 'pointercancel' }); }
+    cancelDrag = abort;
+    syncTransient(abort, true);
+    window.addEventListener('blur', abort);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   });
 }
 
-function anchorNativeColorInput() {
-  const addBtn = document.getElementById('btnAddColor');
-  const origin = document.getElementById('popColors').getBoundingClientRect();
-  const rect = addBtn.getBoundingClientRect();
-  const input = document.getElementById('nativeColorInput');
-  input.style.left = `${Math.round(rect.left - origin.left)}px`;
-  input.style.top = `${Math.round(rect.top - origin.top)}px`;
-}
-
-const cancelTagPopover = () => setTagPopover(null);
-
-function setTagPopover(which) {
-  ui.openTagPopover = which;
-  syncTransient(cancelTagPopover, which !== null);
-  document.getElementById('popColors')?.classList.toggle('open', which === 'colors');
-  document.getElementById('popIcons')?.classList.toggle('open', which === 'icons');
-  document.getElementById('btnExpandColors')?.classList.toggle('open', which === 'colors');
-  document.getElementById('btnExpandIcons')?.classList.toggle('open', which === 'icons');
-  if (which === 'colors') anchorNativeColorInput();
-}
-
-export { renderTagPickerSection, setTagPopover };
+export { renderTagPickerSection };

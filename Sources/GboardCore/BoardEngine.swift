@@ -30,7 +30,6 @@ public final class BoardEngine {
     private let calendar: Calendar
     private let notificationClient: NotificationClient?
     private let lock = NSRecursiveLock()
-    private static let palette = ["#34C759", "#3898FF", "#E5A910", "#FF5A5F", "#BF5AF2", "#FF9F0A", "#30B0C7", "#FF375F", "#64D2FF", "#5E5CE6", "#8E8E93"]
     private static let columns: [String: [(String, String)]] = [
         "tags": [("id", "id"), ("color", "color"), ("icon", "icon")],
         "rules": [("id", "id"), ("title", "title"), ("tagId", "tag_id"), ("defaultNote", "default_note"), ("reminderLevel", "reminder_level"), ("status", "status"), ("skippedDays", "skipped_days"), ("createdAt", "created_at"), ("archivedAt", "archived_at")],
@@ -102,7 +101,7 @@ public final class BoardEngine {
             try db.execute(sql: "CREATE TABLE board_state (id INTEGER PRIMARY KEY CHECK(id=1), last_sync_day TEXT NOT NULL)")
         }
         try migrator.migrate(database)
-        defaults.register(defaults: ["hotkey": "⌃⌥ Space", "displayAnchor": "常驻显示器", "archivePurgeDays": 0, "theme": "system", "launchAtLogin": false, "tagPaletteColors": Self.palette])
+        defaults.register(defaults: ["hotkey": "⌃⌥ Space", "displayAnchor": "常驻显示器", "archivePurgeDays": 0, "theme": "system", "launchAtLogin": false])
         try syncCalendar()
     }
 
@@ -241,13 +240,6 @@ public final class BoardEngine {
             guard let key = payload["key"] as? String, let value = payload["value"] else { throw failure("A preference key and value are required") }
             try updatePreference(key, value: value)
             if key == "archivePurgeDays" { try syncCalendar() }
-        case "upsertTagPaletteColor", "deleteTagPaletteColor":
-            let color = try color(payload["color"])
-            var colors = defaults.stringArray(forKey: "tagPaletteColors") ?? Self.palette
-            if command == "upsertTagPaletteColor" {
-                if !colors.contains(color) { colors.append(color) }
-            } else { colors.removeAll { $0 == color } }
-            defaults.set(colors, forKey: "tagPaletteColors")
         case "syncCalendar": try syncCalendar()
         default: throw failure("Unknown command: \(command)")
         }
@@ -262,7 +254,7 @@ public final class BoardEngine {
             let tags = try records(db, table: "tags")
             let rules = try records(db, table: "rules")
             let events = try records(db, table: "events")
-            return ["tags": tags, "rules": rules, "events": events, "prefs": preferences(), "tagColors": defaults.stringArray(forKey: "tagPaletteColors") ?? Self.palette, "buckets": buckets(rules: rules, events: events, now: clock())]
+            return ["tags": tags, "rules": rules, "events": events, "prefs": preferences(), "buckets": buckets(rules: rules, events: events, now: clock())]
         }
     }
 

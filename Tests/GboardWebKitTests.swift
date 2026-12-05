@@ -353,60 +353,7 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(after?["pendingCards"] as? Int, 0)
     }
 
-    func testNativeColorInputSitsNextToAddColorButtonInsideViewportAtBoardSizePreset() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let suite = "GboardWebKitTests." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
-        let board = DesktopBoard()
-        board.setFrame(CGRect(origin: board.frame.origin, size: BoardSizePreset.board.size), display: false)
-        defer {
-            board.bridge.bootstrapProvider = nil
-            board.close()
-            engine = nil
-            defaults.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: directory)
-        }
-        let bootstrap = expectation(description: "native bootstrap")
-        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
-        board.load()
-        board.showFront()
-        await fulfillment(of: [bootstrap], timeout: 15)
-        let geometry = try await board.webView.callAsyncJavaScript("""
-            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
-            await waitUntil(() => document.querySelector('#btnToolNew'));
-            document.querySelector('#btnToolNew').click();
-            await waitUntil(() => document.querySelector('#btnToggleTagCreate'));
-            document.querySelector('#btnToggleTagCreate').click();
-            await waitUntil(() => document.querySelector('#btnExpandColors'));
-            document.querySelector('#btnExpandColors').click();
-            await waitUntil(() => document.getElementById('popColors').classList.contains('open'));
-            await new Promise(resolve => setTimeout(resolve, 450));
-            const input = document.getElementById('nativeColorInput');
-            const button = document.getElementById('btnAddColor');
-            const round = rect => ({ left: Math.round(rect.left), top: Math.round(rect.top), right: Math.round(rect.right), bottom: Math.round(rect.bottom), width: Math.round(rect.width), height: Math.round(rect.height) });
-            return { viewWidth: window.innerWidth, viewHeight: window.innerHeight, input: round(input.getBoundingClientRect()), button: round(button.getBoundingClientRect()), interactive: !input.disabled && getComputedStyle(input).pointerEvents !== 'none', hidden: getComputedStyle(input).opacity === '0' };
-            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
-        let result = try XCTUnwrap(geometry)
-        let viewWidth = try XCTUnwrap(result["viewWidth"] as? Int)
-        let viewHeight = try XCTUnwrap(result["viewHeight"] as? Int)
-        let inputRect = try XCTUnwrap(result["input"] as? [String: Int])
-        let buttonRect = try XCTUnwrap(result["button"] as? [String: Int])
-        XCTAssertGreaterThan(inputRect["width"] ?? 0, 0)
-        XCTAssertGreaterThan(inputRect["height"] ?? 0, 0)
-        XCTAssertGreaterThanOrEqual(inputRect["left"] ?? -1, 0)
-        XCTAssertGreaterThanOrEqual(inputRect["top"] ?? -1, 0)
-        XCTAssertLessThanOrEqual(inputRect["right"] ?? viewWidth + 1, viewWidth)
-        XCTAssertLessThanOrEqual(inputRect["bottom"] ?? viewHeight + 1, viewHeight)
-        let inputCenterX = ((inputRect["left"] ?? 0) + (inputRect["right"] ?? 0)) / 2
-        let inputCenterY = ((inputRect["top"] ?? 0) + (inputRect["bottom"] ?? 0)) / 2
-        let buttonCenterX = ((buttonRect["left"] ?? 0) + (buttonRect["right"] ?? 0)) / 2
-        let buttonCenterY = ((buttonRect["top"] ?? 0) + (buttonRect["bottom"] ?? 0)) / 2
-        XCTAssertLessThanOrEqual(abs(inputCenterX - buttonCenterX), 32, "color input center \(inputCenterX) strays from add-color button center \(buttonCenterX)")
-        XCTAssertLessThanOrEqual(abs(inputCenterY - buttonCenterY), 32, "color input center \(inputCenterY) strays from add-color button center \(buttonCenterY)")
-        XCTAssertEqual(result["hidden"] as? Bool, true)
-        XCTAssertEqual(result["interactive"] as? Bool, false)
-    }
+
 
     func testEditorSavesThroughNativeBridgeAndReopensFromDatabase() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

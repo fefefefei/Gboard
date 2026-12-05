@@ -47,4 +47,4 @@ function renderTagBadgeHtml(tag, cls = 'tag-badge') {
 
 const getTagIconSvg = key => TAG_ICONS[key === 'pill' ? 'activity' : key] || TAG_ICONS.circle;
 
-export { getTag, makeOrbBackground, renderTagBadgeHtml, getTagIconSvg };
+export { hexToHsl, getTag, makeOrbBackground, renderTagBadgeHtml, getTagIconSvg };

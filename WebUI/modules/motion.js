@@ -4,6 +4,8 @@ const f2 = n => n.toFixed(2);
 const S = (x, k = 400, c = 30) => ({ x, v: 0, t: x, k, c });
 
 const TOKENS = {
+  tagOrb:         [360, 24],
+  tagIcon:        [420, 32],
   fade:           [420, 32],
   soft:           [260, 24],
   cardPosition:   [300, 30],
