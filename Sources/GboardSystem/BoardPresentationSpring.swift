@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-public struct BoardPlateShade: Equatable {
+public struct BoardVeilShade: Equatable {
     public let red: CGFloat
     public let green: CGFloat
     public let blue: CGFloat
@@ -22,8 +22,9 @@ public struct BoardPresentationSpring {
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
-    public static let frontShade = BoardPlateShade(red: 0.045, green: 0.05, blue: 0.065, opacity: 1)
-    public static let desktopShade = BoardPlateShade(red: 0.07, green: 0.08, blue: 0.10, opacity: 0.96)
+    // 黑纱画在玻璃内容层，alpha 决定玻璃透出多少；颜色接近黑，只保留玻璃高光
+    public static let frontShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8)
+    public static let desktopShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.6)
 
     public private(set) var progress: CGFloat = 0
     public private(set) var velocity: CGFloat = 0
@@ -34,10 +35,10 @@ public struct BoardPresentationSpring {
     private var stepTime: TimeInterval?
 
     public var scale: CGFloat { Self.desktopScale + (1 - Self.desktopScale) * progress }
-    public func plateShade(front: BoardPlateShade = Self.frontShade, desktop: BoardPlateShade = Self.desktopShade) -> BoardPlateShade {
+    public func veilShade(front: BoardVeilShade = Self.frontShade, desktop: BoardVeilShade = Self.desktopShade) -> BoardVeilShade {
         let amount = min(1, max(0, progress))
         func channel(_ summoned: CGFloat, _ resting: CGFloat) -> CGFloat { resting + (summoned - resting) * amount }
-        return BoardPlateShade(
+        return BoardVeilShade(
             red: channel(front.red, desktop.red),
             green: channel(front.green, desktop.green),
             blue: channel(front.blue, desktop.blue),

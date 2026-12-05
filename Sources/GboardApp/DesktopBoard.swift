@@ -14,9 +14,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
-    private weak var plate: NSView?
-    var frontPlateShade = BoardPresentationSpring.frontShade { didSet { refreshPlateShade() } }
-    var desktopPlateShade = BoardPresentationSpring.desktopShade { didSet { refreshPlateShade() } }
+    private weak var veil: NSView?
+    var frontVeilShade = BoardPresentationSpring.frontShade { didSet { refreshVeilShade() } }
+    var desktopVeilShade = BoardPresentationSpring.desktopShade { didSet { refreshVeilShade() } }
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
@@ -56,24 +56,20 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
         webView.autoresizingMask = [.width, .height]
         webView.wantsLayer = true
-        webView.layer?.cornerRadius = Self.cornerRadius
-        webView.layer?.masksToBounds = true
         let host = BoardShellHostView(frame: NSRect(origin: .zero, size: frame.size))
-        var plateView: NSView?
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            // 系统在窗口非 key 时丢弃 NSGlassEffectView 的 tintColor，深色底板改垫在玻璃之下
-            let backing = NSView(frame: host.bounds)
-            backing.wantsLayer = true
-            backing.autoresizingMask = [.width, .height]
-            backing.layer?.cornerRadius = Self.cornerRadius
-            backing.layer?.masksToBounds = true
-            plateView = backing
-            plate = backing
+            // 深色垫在玻璃之下会被 clear 玻璃提亮成灰，黑纱改画在玻璃内容层之上
             let glass = NSGlassEffectView(frame: host.bounds)
             glass.cornerRadius = Self.cornerRadius
             glass.style = .clear
-            glass.contentView = webView
+            let content = NSView(frame: glass.bounds)
+            content.wantsLayer = true
+            content.autoresizingMask = [.width, .height]
+            webView.frame = content.bounds
+            content.addSubview(webView)
+            glass.contentView = content
+            veil = content
             shell = glass
         } else {
             shell = makeFallbackShell(in: host.bounds)
@@ -82,26 +78,26 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         shell = makeFallbackShell(in: host.bounds)
         #endif
         shell.autoresizingMask = [.width, .height]
+        // NSGlassEffectView 默认不建 layer；缩放、圆角裁切与投影裁剪都依赖它
         shell.wantsLayer = true
         // 玻璃投影由私有子层画在视图边界外，裁进圆角避免桌面态露边距时被窗口边界切平出硬边
         shell.layer?.cornerRadius = Self.cornerRadius
         shell.layer?.masksToBounds = true
         host.onEffectiveAppearanceChange = { [weak self] in
-            self?.refreshPlateShade()
+            self?.refreshVeilShade()
             #if DEBUG
             self?.onEffectiveAppearanceChange?()
             #endif
         }
         host.addSubview(shell)
-        if let plateView { host.addSubview(plateView, positioned: .below, relativeTo: shell) }
         let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
         resize.frame = host.bounds
         resize.autoresizingMask = [.width, .height]
         host.addSubview(resize)
         resizeOverlay = resize
         contentView = host
-        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始底板浓淡需显式刷新
-        refreshPlateShade()
+        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始黑纱浓淡需显式刷新
+        refreshVeilShade()
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
@@ -119,18 +115,18 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         return material
     }
 
-    private func refreshPlateShade() {
-        guard let plateLayer = plate?.layer else { return }
+    private func refreshVeilShade() {
+        guard let veilLayer = veil?.layer else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        applyPlateShade(to: plateLayer)
+        applyVeilShade(to: veilLayer)
         CATransaction.commit()
     }
 
-    private func applyPlateShade(to plateLayer: CALayer) {
-        let shade = presentationSpring.plateShade(front: frontPlateShade, desktop: desktopPlateShade)
-        plateLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: 1)
-        plateLayer.opacity = Float(shade.opacity)
+    private func applyVeilShade(to veilLayer: CALayer) {
+        let shade = presentationSpring.veilShade(front: frontVeilShade, desktop: desktopVeilShade)
+        // alpha 写在背景色上，layer.opacity 保持 1，避免连同网页内容一起淡出
+        veilLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
     }
 
     override var canBecomeKey: Bool { true }
@@ -141,6 +137,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         case .leftMouseDown:
             lastMouseDown = event
             isUserAdjustingFrame = false
+            #if DEBUG
+            if event.modifierFlags.contains(.option) { reportHitChain(at: event.locationInWindow) }
+            #endif
         case .leftMouseUp where isUserAdjustingFrame:
             // 松开鼠标后 Window Server 可能再补发一帧位置，下一轮 run loop 才结束标记
             DispatchQueue.main.async { [weak self] in self?.isUserAdjustingFrame = false }
@@ -148,6 +147,20 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         }
         super.sendEvent(event)
     }
+
+    #if DEBUG
+    // ⌥ 点一下打印命中链与热区判定，用来区分按钮被热区抢走还是网页没收到点击
+    private func reportHitChain(at point: NSPoint) {
+        var names: [String] = []
+        var node = contentView?.superview?.hitTest(point)
+        while let view = node {
+            names.append(String(describing: type(of: view)))
+            node = view.superview
+        }
+        let edge = resizeEdge(atWindowPoint: point).map { String(describing: $0) } ?? "none"
+        print("[Gboard hit] edge=\(edge) hit=\(names.first ?? "nil") chain=\(names.joined(separator: "<"))")
+    }
+    #endif
 
     func load() {
         webView.load(URLRequest(url: URL(string: "gboard://app/index.html")!))
@@ -202,8 +215,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shell.layer?.setAffineTransform(transform)
-        plate?.layer?.setAffineTransform(transform)
-        if let plateLayer = plate?.layer { applyPlateShade(to: plateLayer) }
+        if let veilLayer = veil?.layer { applyVeilShade(to: veilLayer) }
         CATransaction.commit()
     }
 

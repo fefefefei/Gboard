@@ -11,11 +11,14 @@ final class GboardWebKitTests: XCTestCase {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             let glass = try XCTUnwrap(board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first)
-            let plate = try XCTUnwrap(board.contentView?.subviews.first)
-            XCTAssertTrue(plate !== glass, "the native plate must sit below the glass shell")
             XCTAssertEqual(glass.cornerRadius, 28)
             XCTAssertEqual(glass.style, .clear, "the native glass shell must use the clear style")
-            XCTAssertTrue(glass.contentView === board.webView)
+            let veil = try XCTUnwrap(glass.contentView)
+            XCTAssertTrue(board.webView.superview === veil, "the veil must host the page above the glass")
+            XCTAssertFalse(veil === board.webView, "the veil must be a separate layer above the glass")
+            XCTAssertEqual(board.contentView?.subviews.count, 2, "the board must hold only the glass and the resize overlay")
+            XCTAssertEqual(glass.layer?.cornerRadius, 28)
+            XCTAssertTrue(glass.layer?.masksToBounds == true, "the glass layer must clip the page to the board corners")
         } else {
             XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
         }
@@ -39,12 +42,11 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
     }
 
-    func testPlateShadeFollowsEffectiveAppearance() async throws {
+    func testVeilShadeIgnoresEffectiveAppearance() async throws {
         guard #available(macOS 26.0, *) else { return }
         let board = DesktopBoard()
         defer { board.close() }
-        let plate = try XCTUnwrap(board.contentView?.subviews.first)
-        let plateLayer = try XCTUnwrap(plate.layer)
+        let veilLayer = try XCTUnwrap(veilLayer(of: board))
         let boardAppearance = board.appearance
         let appAppearance = NSApp.appearance
         addTeardownBlock { board.appearance = boardAppearance }
@@ -53,47 +55,38 @@ final class GboardWebKitTests: XCTestCase {
         let light = try XCTUnwrap(NSAppearance(named: .aqua))
 
         board.appearance = dark
-        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
-        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "explicit dark appearance should paint the desktop plate shade while the board rests at the desktop state")
-
-        board.appearance = light
-        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
-        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "light appearance should keep the dark plate")
+        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) }
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.desktopShade, "the desktop veil must paint under the dark appearance")
 
         board.appearance = nil
-        NSApp.appearance = dark
-        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
-        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "following the app under dark appearance should paint the desktop plate shade")
-
         NSApp.appearance = light
-        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
-        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "following light appearance should keep the dark plate")
+        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) }
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.desktopShade, "following the light appearance must keep the same veil")
     }
 
-    func testPresentationPlateSettlesAtFrontAndDesktopShades() async throws {
+    func testPresentationVeilSettlesAtFrontAndDesktopShades() async throws {
         guard #available(macOS 26.0, *) else { return }
         let board = DesktopBoard(reduceMotion: { false })
         defer { board.close() }
-        let plate = try XCTUnwrap(board.contentView?.subviews.first)
-        let plateLayer = try XCTUnwrap(plate.layer)
+        let veilLayer = try XCTUnwrap(veilLayer(of: board))
         let boardAppearance = board.appearance
         addTeardownBlock { board.appearance = boardAppearance }
         board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
-        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
+        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) }
         board.showFront()
         let frontDeadline = CACurrentMediaTime() + 3
         while CACurrentMediaTime() < frontDeadline {
-            if plateShadeMatches(plateLayer, BoardPresentationSpring.frontShade) { break }
+            if veilShadeMatches(veilLayer, BoardPresentationSpring.frontShade) { break }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.frontShade, "summon must settle the plate at the front shade")
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.frontShade, "summon must settle the veil at the front shade")
         board.returnToDesktop()
         let desktopDeadline = CACurrentMediaTime() + 3
         while CACurrentMediaTime() < desktopDeadline {
-            if plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) { break }
+            if veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) { break }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "return must settle the plate at the desktop shade")
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.desktopShade, "return must settle the veil at the desktop shade")
     }
 
     func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
@@ -109,25 +102,31 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertFalse(board.isFront, "with stay-front off, resigning key must return the board to the desktop")
     }
 
-    private func plateShadeMatches(_ layer: CALayer, _ expected: BoardPlateShade) -> Bool {
+    private func veilLayer(of board: DesktopBoard) -> CALayer? {
+        guard #available(macOS 26.0, *) else { return nil }
+        return board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView?.layer
+    }
+
+    private func veilShadeMatches(_ layer: CALayer, _ expected: BoardVeilShade) -> Bool {
         guard let color = layer.backgroundColor, let components = color.components, components.count >= 4 else { return false }
         return abs(components[0] - expected.red) < 0.0001
             && abs(components[1] - expected.green) < 0.0001
             && abs(components[2] - expected.blue) < 0.0001
-            && abs(CGFloat(layer.opacity) - expected.opacity) < 0.0001
+            && abs(CGFloat(components[3]) - expected.opacity) < 0.0001
     }
 
-    private func assertPlateLayer(_ layer: CALayer, equals expected: BoardPlateShade, _ message: String) throws {
+    private func assertVeilLayer(_ layer: CALayer, equals expected: BoardVeilShade, _ message: String) throws {
         let color = try XCTUnwrap(layer.backgroundColor, message)
         let components = try XCTUnwrap(color.components, message)
         XCTAssertEqual(components.count, 4, message)
         XCTAssertEqual(components[0], expected.red, accuracy: 0.0001, "\(message) (red)")
         XCTAssertEqual(components[1], expected.green, accuracy: 0.0001, "\(message) (green)")
         XCTAssertEqual(components[2], expected.blue, accuracy: 0.0001, "\(message) (blue)")
-        XCTAssertEqual(CGFloat(layer.opacity), expected.opacity, accuracy: 0.0001, "\(message) (opacity)")
+        XCTAssertEqual(CGFloat(components[3]), expected.opacity, accuracy: 0.0001, "\(message) (opacity)")
+        XCTAssertEqual(CGFloat(layer.opacity), 1, accuracy: 0.0001, "\(message) (layer opacity must stay 1 so the page does not fade)")
     }
 
-    private func waitForPlateShade(_ condition: () -> Bool) async throws {
+    private func waitForVeilShade(_ condition: () -> Bool) async throws {
         // 外观与弹簧落点可能晚一轮 run loop 才写进 layer，只能有界轮询等待
         for _ in 0..<300 {
             if condition() { return }
@@ -155,22 +154,27 @@ final class GboardWebKitTests: XCTestCase {
         harness.board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: harness.board))
         XCTAssertTrue(harness.board.isFront)
     }
-    func testPaletteWaitsForBoardThemeBeforeReading() async throws {
+    func testPaletteReadsTheCurrentThemeWithoutTouchingOverrides() async throws {
         let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
         defer { harness.close() }
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         _ = try await harness.evaluate("document.body.dataset.theme = 'dark';")
         let palette = BoardPaletteController(board: harness.board)
         defer { palette.stop() }
-        _ = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"], "backgrounds": ["--card"]])
+        _ = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"]])
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--text", "value": "#ABCDEF"])
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
-        _ = try await harness.evaluate("setTimeout(() => document.body.dataset.theme = 'light', 150);")
-        let result = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"], "backgrounds": ["--card"]])
+        _ = try await harness.evaluate("document.body.dataset.theme = 'light';")
+        var result: [String: Any] = [:]
+        for _ in 0..<100 {
+            result = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"]])
+            if result["theme"] as? String == "light" { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         let colors = try XCTUnwrap(result["tokens"] as? [String: String])
         XCTAssertEqual(result["theme"] as? String, "light")
-        XCTAssertEqual(colors["--card"], "rgba(37, 37, 41, 1)", "the palette must read the new theme after clearing background overrides")
+        XCTAssertEqual(colors["--card"], "rgba(18, 52, 86, 1)", "the light theme must keep the same colors, so overrides must survive")
         XCTAssertEqual(colors["--text"], "rgba(171, 205, 239, 1)", "foreground overrides must survive the theme change")
     }
 
@@ -201,7 +205,7 @@ final class GboardWebKitTests: XCTestCase {
         var status: [String: Any] = [:]
         for _ in 0..<200 {
             status = (try? await palette.webView.evaluateJavaScript("""
-                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, backdropEnabled: !document.querySelector('[data-name="backdrop.front"] input').disabled })
+                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, veilEnabled: !document.querySelector('[data-name="veil.front"] input').disabled })
                 """) as? [String: Any]) ?? [:]
             if status["theme"] as? String == "浅色" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
@@ -209,15 +213,15 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(status["theme"] as? String, "浅色")
         XCTAssertEqual(status["foreground"] as? String, "#ABCDEF")
         XCTAssertEqual(status["changed"] as? Bool, true, "the foreground edit must remain marked against the original default")
-        XCTAssertEqual(status["background"] as? String, "#252529")
-        XCTAssertEqual(status["backdropEnabled"] as? Bool, true)
+        XCTAssertEqual(status["background"] as? String, "#123456", "the light theme shares the dark palette, so background edits must survive")
+        XCTAssertEqual(status["veilEnabled"] as? Bool, true)
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
         for _ in 0..<100 {
             if (try? await harness.evaluate("return document.body.style.getPropertyValue('--text');") as? String) == "" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--text').trim();") as? String
-        XCTAssertEqual(reset, "#ffffff", "reset must restore the code default rather than the edited color")
+        XCTAssertEqual(reset, "#f3f2ee", "reset must restore the code default rather than the edited color")
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
@@ -232,7 +236,7 @@ final class GboardWebKitTests: XCTestCase {
             if count == 27 { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(count, 27, "the palette must display both backdrops and every catalog token")
+        XCTAssertEqual(count, 27, "the palette must display both veils and every catalog token")
         let overflow = try await palette.webView.evaluateJavaScript("document.documentElement.scrollWidth - document.documentElement.clientWidth") as? Int
         XCTAssertEqual(overflow, 0, "the palette must fit its window without horizontal overflow")
         _ = try await palette.webView.evaluateJavaScript("""
@@ -263,7 +267,7 @@ final class GboardWebKitTests: XCTestCase {
     }
     #endif
 
-    func testForegroundAndSelectedButtonsStayWhiteAcrossThemes() async throws {
+    func testForegroundsStayWarmOffWhiteAndSelectedControlsUseWhiteFillAcrossThemes() async throws {
         let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
         defer { harness.close() }
         let result = try await harness.evaluate("""
@@ -279,9 +283,9 @@ final class GboardWebKitTests: XCTestCase {
         let samples = try XCTUnwrap(result)
         for theme in ["dark", "light", "again"] {
             let sample = try XCTUnwrap(samples[theme])
-            XCTAssertEqual(sample["colors"] as? [String], ["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.54)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(255, 255, 255)"], "ordinary and status foregrounds must be white in \(theme)")
-            XCTAssertEqual(sample["selected"] as? String, "rgb(24, 24, 26)", "selected controls must keep a dark background in \(theme)")
-            XCTAssertEqual(sample["badge"] as? String, "rgb(24, 24, 26)", "the selected overdue badge must keep a dark background in \(theme)")
+            XCTAssertEqual(sample["colors"] as? [String], ["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(20, 20, 22)", "rgb(255, 77, 66)"], "ordinary and status foregrounds must stay warm off-white in \(theme)")
+            XCTAssertEqual(sample["selected"] as? String, "rgb(243, 242, 238)", "selected controls must use the warm white fill in \(theme)")
+            XCTAssertEqual(sample["badge"] as? String, "rgb(255, 255, 255)", "the badge on the active red trigger must invert to keep the count readable in \(theme)")
         }
     }
 

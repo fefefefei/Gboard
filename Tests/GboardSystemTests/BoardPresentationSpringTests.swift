@@ -184,7 +184,7 @@ final class BoardPresentationSpringTests: XCTestCase {
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
             }
             XCTAssertTrue(spring.isSettled, "summon must settle at \(fps) Hz")
-            XCTAssertEqual(spring.plateShade(), BoardPresentationSpring.frontShade, "the summoned plate must settle exactly at the front shade at \(fps) Hz")
+            XCTAssertEqual(spring.veilShade(), BoardPresentationSpring.frontShade, "the summoned veil must settle exactly at the front shade at \(fps) Hz")
         }
     }
 
@@ -204,13 +204,13 @@ final class BoardPresentationSpringTests: XCTestCase {
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
             }
             XCTAssertTrue(spring.isSettled, "the return must settle at \(fps) Hz")
-            XCTAssertEqual(spring.plateShade(), BoardPresentationSpring.desktopShade, "the returned plate must settle exactly at the desktop shade at \(fps) Hz")
+            XCTAssertEqual(spring.veilShade(), BoardPresentationSpring.desktopShade, "the returned veil must settle exactly at the desktop shade at \(fps) Hz")
         }
     }
 
     func testCustomShadePairInterpolatesBetweenItsOwnEnds() {
-        let summoned = BoardPlateShade(red: 0.2, green: 0.2, blue: 0.2, opacity: 0.5)
-        let resting = BoardPlateShade(red: 0.1, green: 0.1, blue: 0.1, opacity: 1)
+        let summoned = BoardVeilShade(red: 0.2, green: 0.2, blue: 0.2, opacity: 0.5)
+        let resting = BoardVeilShade(red: 0.1, green: 0.1, blue: 0.1, opacity: 1)
         for fps in [120.0, 60.0] {
             let dt = 1 / fps
             var time = 0.0
@@ -220,33 +220,33 @@ final class BoardPresentationSpringTests: XCTestCase {
                 time += dt
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
             }
-            XCTAssertEqual(spring.plateShade(front: summoned, desktop: resting), summoned, "the custom pair must settle exactly at its own front shade at \(fps) Hz")
+            XCTAssertEqual(spring.veilShade(front: summoned, desktop: resting), summoned, "the custom pair must settle exactly at its own front shade at \(fps) Hz")
             spring.returnToDesktop(at: time)
             while !spring.isSettled && time < 5 {
                 time += dt
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-                let shade = spring.plateShade(front: summoned, desktop: resting)
+                let shade = spring.veilShade(front: summoned, desktop: resting)
                 XCTAssertLessThanOrEqual(shade.red, summoned.red, "custom pair interpolation must stay within its own front red at \(fps) Hz")
                 XCTAssertGreaterThanOrEqual(shade.red, resting.red, "custom pair interpolation must stay within its own desktop red at \(fps) Hz")
                 XCTAssertGreaterThanOrEqual(shade.opacity, summoned.opacity, "custom pair interpolation must stay within its own front opacity at \(fps) Hz")
                 XCTAssertLessThanOrEqual(shade.opacity, resting.opacity, "custom pair interpolation must stay within its own desktop opacity at \(fps) Hz")
             }
-            XCTAssertEqual(spring.plateShade(front: summoned, desktop: resting), resting, "the custom pair must settle exactly at its own desktop shade at \(fps) Hz")
+            XCTAssertEqual(spring.veilShade(front: summoned, desktop: resting), resting, "the custom pair must settle exactly at its own desktop shade at \(fps) Hz")
         }
     }
 
-    func testFrontShadeIsDarkerAndMoreOpaqueThanTheDesktopShade() {
-        XCTAssertEqual(BoardPresentationSpring.frontShade, BoardPlateShade(red: 0.045, green: 0.05, blue: 0.065, opacity: 1))
-        XCTAssertEqual(BoardPresentationSpring.desktopShade, BoardPlateShade(red: 0.07, green: 0.08, blue: 0.10, opacity: 0.96))
+    func testFrontVeilIsDenserThanTheDesktopVeil() {
+        XCTAssertEqual(BoardPresentationSpring.frontShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8))
+        XCTAssertEqual(BoardPresentationSpring.desktopShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.6))
         let front = BoardPresentationSpring.frontShade
         let desktop = BoardPresentationSpring.desktopShade
-        XCTAssertGreaterThanOrEqual(desktop.red, front.red, "the desktop plate must not be darker in red")
-        XCTAssertGreaterThanOrEqual(desktop.green, front.green, "the desktop plate must not be darker in green")
-        XCTAssertGreaterThanOrEqual(desktop.blue, front.blue, "the desktop plate must not be darker in blue")
-        XCTAssertLessThanOrEqual(desktop.opacity, front.opacity, "the desktop plate must not be more opaque")
+        XCTAssertEqual(front.red, desktop.red, "both veils must share one color")
+        XCTAssertEqual(front.green, desktop.green, "both veils must share one color")
+        XCTAssertEqual(front.blue, desktop.blue, "both veils must share one color")
+        XCTAssertGreaterThan(front.opacity, desktop.opacity, "the front veil must be denser than the desktop veil")
     }
 
-    func testReturnLightensThePlateShadeMonotonicallyPerStep() {
+    func testReturnLowersTheVeilOpacityMonotonicallyPerStep() {
         for fps in [120.0, 60.0] {
             let dt = 1 / fps
             var time = 0.0
@@ -257,19 +257,16 @@ final class BoardPresentationSpringTests: XCTestCase {
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
             }
             spring.returnToDesktop(at: time)
-            var previous = spring.plateShade()
+            var previous = spring.veilShade()
             while !spring.isSettled && time < 5 {
                 time += dt
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-                let shade = spring.plateShade()
-                XCTAssertGreaterThanOrEqual(shade.red, previous.red, "the plate must not darken in red while returning at \(fps) Hz")
-                XCTAssertGreaterThanOrEqual(shade.green, previous.green, "the plate must not darken in green while returning at \(fps) Hz")
-                XCTAssertGreaterThanOrEqual(shade.blue, previous.blue, "the plate must not darken in blue while returning at \(fps) Hz")
-                XCTAssertLessThanOrEqual(shade.opacity, previous.opacity, "the plate must not turn opaque while returning at \(fps) Hz")
+                let shade = spring.veilShade()
+                XCTAssertLessThanOrEqual(shade.opacity, previous.opacity, "the veil must not turn denser while returning at \(fps) Hz")
                 previous = shade
             }
             XCTAssertTrue(spring.isSettled, "the return must settle at \(fps) Hz")
-            XCTAssertEqual(spring.plateShade(), BoardPresentationSpring.desktopShade, "the returned plate must settle exactly at the desktop shade at \(fps) Hz")
+            XCTAssertEqual(spring.veilShade(), BoardPresentationSpring.desktopShade, "the returned veil must settle exactly at the desktop shade at \(fps) Hz")
         }
     }
 

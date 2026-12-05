@@ -24,8 +24,6 @@
   user-select: none;
 }
 .board-window[hidden], .proto-chip[hidden] { display: none; }
-body[data-theme="light"] { color-scheme: light; }
-body[data-theme="light"] .macos-menubar { background: rgba(255, 255, 255, 0.36); }
 .menubar-left { display: flex; align-items: center; gap: 10px; }
 
 .stage {

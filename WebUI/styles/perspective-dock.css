@@ -161,7 +161,7 @@
   text-align: center;
 }
 .overdue-trigger-btn.active .overdue-badge-num {
-  background: var(--inverse);
-  color: var(--text);
+  background: var(--on-accent);
+  color: var(--overdue);
 }
 

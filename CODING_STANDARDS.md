@@ -7,7 +7,7 @@
 - **领域与组件命名**：代码标识符、UI 模块标识（如 `data-module`）与文档术语必须直接对齐 [GLOSSARY.md](GLOSSARY.md)，不引入 `_Avoid_` 列表中的同义词。
 - **共享编辑与状态**：同一领域对象的创建与修改复用同一个单窗口组件（如 **Event Editor** 统一承担新建与编辑），同一物理参数只定义一次；动效与视觉物理参数以产品源码内的单一常量定义（`TOKENS` 等）为唯一真源。
 - **图标唯一来源**：全局常规 UI 图标与 **Tag** 图标统一使用 **Lucide Icons**（以 [Animate UI Lucide Icons](https://animate-ui.com/docs/icons/lucide-icons) 几何规范为唯一来源，仅按需替换已用到的图标），保持静态几何呈现与原有点击交互动效不变，不额外引入图标悬停动效；单独引入的独立定制物理动效组件（如 **Alert Switch** 内的物理铃铛与日历轮廓动效）明确豁免。
-- **全局按钮交互真源**：全应用所有圆形操作钮（含 `.bell-btn` 与 `.goo-pull-btn`）统一收口到 `.sym-btn` 尺寸与 `:hover` / `:active` 物理反馈；激活/主按钮保持深色 `--inverse` 背景与白色 `--on-inverse` 图标，悬停不变暗、不降透明度。
+- **全局按钮交互真源**：全应用所有圆形操作钮（含 `.bell-btn` 与 `.goo-pull-btn`）统一收口到 `.sym-btn` 尺寸与 `:hover` / `:active` 物理反馈；激活/主按钮保持暖白 `--inverse` 背景与近黑 `--on-inverse` 图标，悬停不变暗、不降透明度。
 - **核验门禁**：diff 中新增的每个类型、视图或交互模块都能在 [GLOSSARY.md](GLOSSARY.md) 找到唯一对应词条；新增或修改领域概念时同步更新词表。
 
 ## 2. 极简 Why 注释源码与纯业务界面文案
