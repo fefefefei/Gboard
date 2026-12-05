@@ -220,7 +220,7 @@ final class GboardWebKitTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--text').trim();") as? String
-        XCTAssertEqual(reset, "rgba(24, 24, 26, 0.6)", "reset must restore the current theme default rather than the edited color")
+        XCTAssertEqual(reset, "#18181a", "reset must restore the current theme default rather than the edited color")
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
@@ -308,15 +308,15 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: Any]]
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
-            "dark": (["rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(23, 23, 26, 0.6)", "rgba(255, 77, 66, 0.6)"], "rgba(222, 220, 214, 0.6)"),
-            "light": (["rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(217, 45, 32, 0.6)"], "rgba(247, 246, 243, 0.6)"),
-            "again": (["rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(23, 23, 26, 0.6)", "rgba(255, 77, 66, 0.6)"], "rgba(222, 220, 214, 0.6)")
+            "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
+            "light": (["rgb(24, 24, 26)", "rgba(24, 24, 26, 0.56)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
+            "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
         ]
         for (theme, expected) in expectations {
             let sample = try XCTUnwrap(samples[theme])
             XCTAssertEqual(sample["colors"] as? [String], expected.colors, "foregrounds must follow the \(theme) palette")
             XCTAssertEqual(sample["selected"] as? String, expected.selected, "selected controls must use the \(theme) inverse fill")
-            XCTAssertEqual(sample["badge"] as? String, "rgba(255, 255, 255, 0.6)", "the badge on the active red trigger must invert to keep the count readable in \(theme)")
+            XCTAssertEqual(sample["badge"] as? String, "rgb(255, 255, 255)", "the badge on the active red trigger must invert to keep the count readable in \(theme)")
         }
     }
 
