@@ -61,18 +61,18 @@ final class GboardWebKitTests: XCTestCase {
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         try await waitForVeilShade { veilShadeMatches(veilLayer, dark.unfocused) }
-        try assertVeilLayer(veilLayer, equals: dark.unfocused, "a board that never took focus must stay transparent in the dark appearance")
+        try assertVeilLayer(veilLayer, equals: dark.unfocused, "a board that never took focus must use the unfocused dark veil")
 
         board.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: board))
-        try assertVeilLayer(veilLayer, equals: dark.focused, "gaining key must make the dark board solid")
+        try assertVeilLayer(veilLayer, equals: dark.focused, "gaining key must use the focused dark veil")
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
         try await waitForVeilShade { veilShadeMatches(veilLayer, light.focused) }
-        try assertVeilLayer(veilLayer, equals: light.focused, "the light appearance must stay clear")
+        try assertVeilLayer(veilLayer, equals: light.focused, "the light appearance must paint its own veil")
         XCTAssertNotNil(veilLayer.animation(forKey: "veilFade"), "changing appearance must fade the veil instead of jumping")
 
         board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
-        try assertVeilLayer(veilLayer, equals: light.unfocused, "losing key must make the light board transparent again")
+        try assertVeilLayer(veilLayer, equals: light.unfocused, "losing key must use the unfocused light veil")
     }
 
     func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
@@ -120,6 +120,21 @@ final class GboardWebKitTests: XCTestCase {
         }
     }
 
+    private func applyLightAppearance(_ harness: DesktopBoardHarness) async throws {
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        // matchMedia 监听会把“跟随系统”解析回启动时的暗色，等它跑完再写测试用的浅色
+        _ = try await harness.evaluate("""
+            await new Promise(resolve => {
+                const light = matchMedia('(prefers-color-scheme: light)');
+                const apply = () => requestAnimationFrame(() => { document.body.dataset.theme = 'light'; resolve(); });
+                if (light.matches) apply();
+                else light.addEventListener('change', apply, { once: true });
+            });
+            """)
+        let theme = try await harness.evaluate("return document.body.dataset.theme;") as? String
+        XCTAssertEqual(theme, "light", "the test must land on the light palette before checking persistence")
+    }
+
     #if DEBUG
     func testPaletteReadsWritesAndResetsBoardTokens() async throws {
         let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
@@ -129,13 +144,13 @@ final class GboardWebKitTests: XCTestCase {
         defer { palette.stop() }
         let original = try await palette.perform(command: "read", payload: ["names": ["--card"]])
         let tokens = try XCTUnwrap(original["tokens"] as? [String: String])
-        XCTAssertEqual(tokens["--card"], "rgba(31, 31, 34, 1)")
+        XCTAssertEqual(tokens["--card"], "rgba(31, 31, 34, 0.6)")
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
         let written = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String
         XCTAssertEqual(written, "#123456")
         _ = try await palette.perform(command: "resetAll", payload: [:])
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String
-        XCTAssertEqual(reset, "#1f1f22")
+        XCTAssertEqual(reset, "rgba(31, 31, 34, 0.6)")
         _ = try await palette.perform(command: "setPreview", payload: ["preview": "front"])
         harness.board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: harness.board))
         XCTAssertTrue(harness.board.isFront)
@@ -150,8 +165,7 @@ final class GboardWebKitTests: XCTestCase {
         _ = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"]])
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--text", "value": "#ABCDEF"])
-        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
-        _ = try await harness.evaluate("document.body.dataset.theme = 'light';")
+        try await applyLightAppearance(harness)
         var result: [String: Any] = [:]
         for _ in 0..<100 {
             result = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"]])
@@ -186,8 +200,7 @@ final class GboardWebKitTests: XCTestCase {
             if value == "#123456" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
-        _ = try await harness.evaluate("document.body.dataset.theme = 'light';")
+        try await applyLightAppearance(harness)
         var status: [String: Any] = [:]
         for _ in 0..<200 {
             status = (try? await palette.webView.evaluateJavaScript("""
@@ -207,7 +220,7 @@ final class GboardWebKitTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--text').trim();") as? String
-        XCTAssertEqual(reset, "#18181a", "reset must restore the current theme default rather than the edited color")
+        XCTAssertEqual(reset, "rgba(24, 24, 26, 0.6)", "reset must restore the current theme default rather than the edited color")
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
@@ -239,10 +252,10 @@ final class GboardWebKitTests: XCTestCase {
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
         for _ in 0..<100 {
             value = (try? await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String) ?? ""
-            if value == "#1f1f22" { break }
+            if value == "rgba(31, 31, 34, 0.6)" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(value, "#1f1f22", "reset must restore the board color")
+        XCTAssertEqual(value, "rgba(31, 31, 34, 0.6)", "reset must restore the board color")
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('front').click()")
         for _ in 0..<100 {
             if harness.board.keepsFrontOnResignKey { break }
@@ -274,9 +287,9 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: String]]
         let samples = try XCTUnwrap(result)
         XCTAssertEqual(samples["light"]?["theme"], "light", "the theme pill must switch the page to the light palette")
-        XCTAssertEqual(samples["light"]?["card"], "rgb(255, 255, 255)", "the light card must paint its own color")
+        XCTAssertEqual(samples["light"]?["card"], "rgba(255, 255, 255, 0.6)", "the light card must paint its own color")
         XCTAssertEqual(samples["dark"]?["theme"], "dark", "the theme pill must switch the page back to the dark palette")
-        XCTAssertEqual(samples["dark"]?["card"], "rgb(31, 31, 34)", "the dark card must paint its own color")
+        XCTAssertEqual(samples["dark"]?["card"], "rgba(31, 31, 34, 0.6)", "the dark card must paint its own color")
     }
 
     func testForegroundsStayWarmOffWhiteAndSelectedControlsUseWhiteFillAcrossThemes() async throws {
@@ -295,15 +308,15 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: Any]]
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
-            "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
-            "light": (["rgb(24, 24, 26)", "rgba(24, 24, 26, 0.56)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
-            "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
+            "dark": (["rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(23, 23, 26, 0.6)", "rgba(255, 77, 66, 0.6)"], "rgba(222, 220, 214, 0.6)"),
+            "light": (["rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(24, 24, 26, 0.6)", "rgba(217, 45, 32, 0.6)"], "rgba(247, 246, 243, 0.6)"),
+            "again": (["rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(243, 242, 238, 0.6)", "rgba(23, 23, 26, 0.6)", "rgba(255, 77, 66, 0.6)"], "rgba(222, 220, 214, 0.6)")
         ]
         for (theme, expected) in expectations {
             let sample = try XCTUnwrap(samples[theme])
             XCTAssertEqual(sample["colors"] as? [String], expected.colors, "foregrounds must follow the \(theme) palette")
             XCTAssertEqual(sample["selected"] as? String, expected.selected, "selected controls must use the \(theme) inverse fill")
-            XCTAssertEqual(sample["badge"] as? String, "rgb(255, 255, 255)", "the badge on the active red trigger must invert to keep the count readable in \(theme)")
+            XCTAssertEqual(sample["badge"] as? String, "rgba(255, 255, 255, 0.6)", "the badge on the active red trigger must invert to keep the count readable in \(theme)")
         }
     }
 

@@ -173,24 +173,22 @@ final class BoardPresentationSpringTests: XCTestCase {
         }
     }
 
-    func testDarkVeilFollowsFocusWhileTheLightAppearanceStaysClear() {
+    func testBothVeilsFollowFocusWithTheirAppearanceColors() {
         XCTAssertEqual(BoardPresentationSpring.darkVeil, BoardVeilPair(
-            focused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92),
-            unfocused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
+            focused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8),
+            unfocused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.7)
         ))
         XCTAssertEqual(BoardPresentationSpring.lightVeil, BoardVeilPair(
-            focused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0),
-            unfocused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0)
+            focused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.8),
+            unfocused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.7)
         ))
-        let dark = BoardPresentationSpring.darkVeil
-        XCTAssertEqual(dark.focused.red, dark.unfocused.red, "both dark veils must share one color")
-        XCTAssertEqual(dark.focused.green, dark.unfocused.green, "both dark veils must share one color")
-        XCTAssertEqual(dark.focused.blue, dark.unfocused.blue, "both dark veils must share one color")
-        XCTAssertGreaterThan(dark.focused.opacity, dark.unfocused.opacity, "the focused dark veil must be denser than the unfocused veil")
-        for shade in [BoardPresentationSpring.lightVeil.focused, BoardPresentationSpring.lightVeil.unfocused] {
-            XCTAssertEqual(shade.opacity, 0, "the light appearance must not paint a veil")
+        for pair in [BoardPresentationSpring.darkVeil, BoardPresentationSpring.lightVeil] {
+            XCTAssertEqual(pair.focused.red, pair.unfocused.red, "both veils in one appearance must share one color")
+            XCTAssertEqual(pair.focused.green, pair.unfocused.green, "both veils in one appearance must share one color")
+            XCTAssertEqual(pair.focused.blue, pair.unfocused.blue, "both veils in one appearance must share one color")
+            XCTAssertGreaterThan(pair.focused.opacity, pair.unfocused.opacity, "the focused veil must be denser than the unfocused veil")
         }
-        XCTAssertLessThan(dark.focused.red, BoardPresentationSpring.lightVeil.focused.red, "the light veil color must stay lighter than the dark veil")
+        XCTAssertLessThan(BoardPresentationSpring.darkVeil.focused.red, BoardPresentationSpring.lightVeil.focused.red, "the dark veil must be darker than the light veil")
     }
 
     func testReducedMotionIsMonotonicWithinTheUnitRangeAndReachesBothTargets() {
