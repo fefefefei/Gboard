@@ -10,15 +10,22 @@ final class GboardWebKitTests: XCTestCase {
         defer { board.bridge.bootstrapProvider = nil; board.close() }
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let glass = try XCTUnwrap(board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            let glass = try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first)
             XCTAssertEqual(glass.cornerRadius, 28)
             XCTAssertEqual(glass.style, .clear, "the native glass shell must use the clear style")
-            let veil = try XCTUnwrap(glass.contentView)
-            XCTAssertTrue(board.webView.superview === veil, "the veil must host the page above the glass")
-            XCTAssertFalse(veil === board.webView, "the veil must be a separate layer above the glass")
-            XCTAssertEqual(board.contentView?.subviews.count, 2, "the board must hold only the glass and the resize overlay")
-            XCTAssertEqual(glass.layer?.cornerRadius, 28)
-            XCTAssertTrue(glass.layer?.masksToBounds == true, "the glass layer must clip the page to the board corners")
+            let veil = try XCTUnwrap(board.veil)
+            XCTAssertTrue(veil.superview === shell, "the veil must sit in the shell above the glass")
+            XCTAssertTrue(board.webView.superview === shell, "the page must sit in the shell above the glass")
+            let order = shell.subviews
+            let glassIndex = try XCTUnwrap(order.firstIndex(of: glass))
+            let veilIndex = try XCTUnwrap(order.firstIndex(of: veil))
+            let pageIndex = try XCTUnwrap(order.firstIndex(of: board.webView))
+            XCTAssertLessThan(glassIndex, veilIndex, "the glass must sit below the veil")
+            XCTAssertLessThan(veilIndex, pageIndex, "the veil must sit below the page")
+            XCTAssertEqual(board.contentView?.subviews.count, 2, "the board must hold only the shell and the resize overlay")
+            XCTAssertEqual(shell.layer?.cornerRadius, 28)
+            XCTAssertTrue(shell.layer?.masksToBounds == true, "the shell layer must clip the page to the board corners")
         } else {
             XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
         }
@@ -104,7 +111,7 @@ final class GboardWebKitTests: XCTestCase {
 
     private func veilLayer(of board: DesktopBoard) -> CALayer? {
         guard #available(macOS 26.0, *) else { return nil }
-        return board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView?.layer
+        return board.veil?.layer
     }
 
     private func veilShadeMatches(_ layer: CALayer, _ expected: BoardVeilShade) -> Bool {

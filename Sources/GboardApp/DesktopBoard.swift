@@ -14,7 +14,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
-    private weak var veil: NSView?
+    private(set) weak var veil: NSView?
     var frontVeilShade = BoardPresentationSpring.frontShade { didSet { refreshVeilShade() } }
     var desktopVeilShade = BoardPresentationSpring.desktopShade { didSet { refreshVeilShade() } }
     #if DEBUG
@@ -59,18 +59,22 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         let host = BoardShellHostView(frame: NSRect(origin: .zero, size: frame.size))
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            // 深色垫在玻璃之下会被 clear 玻璃提亮成灰，黑纱改画在玻璃内容层之上
-            let glass = NSGlassEffectView(frame: host.bounds)
+            // 玻璃的 contentView 仍会被材质提亮，黑纱与网页必须放在玻璃之上的自有容器里
+            let container = NSView(frame: host.bounds)
+            container.wantsLayer = true
+            let glass = NSGlassEffectView(frame: container.bounds)
             glass.cornerRadius = Self.cornerRadius
             glass.style = .clear
-            let content = NSView(frame: glass.bounds)
-            content.wantsLayer = true
-            content.autoresizingMask = [.width, .height]
-            webView.frame = content.bounds
-            content.addSubview(webView)
-            glass.contentView = content
-            veil = content
-            shell = glass
+            glass.autoresizingMask = [.width, .height]
+            container.addSubview(glass)
+            let veilView = NSView(frame: container.bounds)
+            veilView.wantsLayer = true
+            veilView.autoresizingMask = [.width, .height]
+            container.addSubview(veilView)
+            webView.frame = container.bounds
+            container.addSubview(webView)
+            veil = veilView
+            shell = container
         } else {
             shell = makeFallbackShell(in: host.bounds)
         }

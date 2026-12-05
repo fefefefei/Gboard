@@ -128,12 +128,7 @@ final class DesktopBoardResizeTests: XCTestCase {
     }
 
     private func shellLayer(of board: DesktopBoard) throws -> CALayer {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            return try XCTUnwrap(board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first?.layer)
-        }
-        #endif
-        return try XCTUnwrap(board.contentView?.subviews.first?.layer)
+        try XCTUnwrap(board.contentView?.subviews.first?.layer, "the shell must keep one layer for the spring transform")
     }
 
     func testPresentationTransitionKeepsTheFrameAndSettlesAtBothTargets() async throws {
