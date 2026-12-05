@@ -64,6 +64,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         #endif
         shell.autoresizingMask = [.width, .height]
         shell.wantsLayer = true
+        // 玻璃投影由私有子层画在视图边界外，裁进圆角避免桌面态露边距时被窗口边界切平出硬边
+        shell.layer?.cornerRadius = Self.cornerRadius
+        shell.layer?.masksToBounds = true
         host.addSubview(shell)
         let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
         resize.frame = host.bounds
@@ -83,8 +86,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         material.blendingMode = .behindWindow
         material.state = .active
         material.wantsLayer = true
-        material.layer?.cornerRadius = Self.cornerRadius
-        material.layer?.masksToBounds = true
         material.addSubview(webView)
         return material
     }
