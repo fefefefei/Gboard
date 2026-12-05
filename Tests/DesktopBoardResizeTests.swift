@@ -43,12 +43,11 @@ final class DesktopBoardResizeTests: XCTestCase {
 
     func testDraggingJustInsideVisibleDesktopEdgesResizesEverySizePreset() throws {
         try withBoard { board in
-            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            let layer = try shellLayer(of: board)
             for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
                 for side in [-1, 1] {
                     let start = CGRect(origin: board.frame.origin, size: size)
                     board.setFrame(start, display: false)
-                    let layer = try XCTUnwrap(shell.layer)
                     let visible = layer.convert(layer.bounds, to: layer.superlayer)
                     let point = board.convertPoint(toScreen: CGPoint(x: side < 0 ? visible.minX + 4 : visible.maxX - 4, y: visible.midY))
                     drag(board, from: point, to: point.offset(by: CGPoint(x: side * 30, y: 0)), modifiers: .option)
@@ -128,33 +127,42 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
+    // 玻璃分支的外壳之上垫了底板，降级分支里材质仍占首位
+    private func shellLayer(of board: DesktopBoard) throws -> CALayer {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            return try XCTUnwrap(board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first?.layer)
+        }
+        #endif
+        return try XCTUnwrap(board.contentView?.subviews.first?.layer)
+    }
+
     func testPresentationTransitionKeepsTheFrameAndSettlesAtBothTargets() async throws {
         let board = DesktopBoard(reduceMotion: { false })
         defer { board.close() }
         let frame = board.frame
-        let shell = try XCTUnwrap(board.contentView?.subviews.first)
+        let shellLayer = try shellLayer(of: board)
         board.showFront()
         XCTAssertEqual(board.level, .floating, "showFront must raise the level immediately")
         var frontDeadline = CACurrentMediaTime() + 3
         while CACurrentMediaTime() < frontDeadline {
             XCTAssertEqual(board.frame, frame, "the presentation transition must never touch the frame")
-            if shell.layer?.affineTransform().a == 1 { break }
+            if shellLayer.affineTransform().a == 1 { break }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 1, accuracy: 0.0001, "summon must settle the shell at full scale")
+        XCTAssertEqual(shellLayer.affineTransform().a, 1, accuracy: 0.0001, "summon must settle the shell at full scale")
         XCTAssertEqual(board.level, .floating, "summon must keep the board floating")
         board.returnToDesktop()
         var desktopDeadline = CACurrentMediaTime() + 3
         while CACurrentMediaTime() < desktopDeadline {
             XCTAssertEqual(board.frame, frame, "the presentation transition must never touch the frame")
             let lowered = board.level.rawValue < NSWindow.Level.normal.rawValue
-            let contracted = abs((shell.layer?.affineTransform().a ?? 0) - 0.94) < 0.0001
-            if lowered && contracted && shell.alphaValue < 1 { break }
+            let contracted = abs(shellLayer.affineTransform().a - 0.94) < 0.0001
+            if lowered && contracted { break }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue, "return must lower the board below the normal window level")
-        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 0.94, accuracy: 0.0001, "return must settle the shell at the desktop scale")
-        XCTAssertLessThan(shell.alphaValue, 1, "the desktop state must stay translucent")
+        XCTAssertEqual(shellLayer.affineTransform().a, 0.94, accuracy: 0.0001, "return must settle the shell at the desktop scale")
         XCTAssertEqual(board.frame, frame, "the presentation transition must never touch the frame")
     }
 
@@ -218,11 +226,10 @@ final class DesktopBoardResizeTests: XCTestCase {
 
     func testContentScalePreservesVisibleCenterAtEachSizePreset() throws {
         try withBoard { board in
-            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            let layer = try shellLayer(of: board)
             for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
                 board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
                 board.contentView?.layoutSubtreeIfNeeded()
-                let layer = try XCTUnwrap(shell.layer)
                 let center = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: layer.superlayer)
                 XCTAssertEqual(center.x, size.width / 2, accuracy: 0.001, "anchor \(layer.anchorPoint), position \(layer.position)")
                 XCTAssertEqual(center.y, size.height / 2, accuracy: 0.001, "anchor \(layer.anchorPoint), position \(layer.position)")

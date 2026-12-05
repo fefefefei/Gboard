@@ -10,7 +10,9 @@ final class GboardWebKitTests: XCTestCase {
         defer { board.bridge.bootstrapProvider = nil; board.close() }
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let glass = try XCTUnwrap(board.contentView?.subviews.first as? NSGlassEffectView)
+            let glass = try XCTUnwrap(board.contentView?.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+            let plate = try XCTUnwrap(board.contentView?.subviews.first)
+            XCTAssertTrue(plate !== glass, "the native plate must sit below the glass shell")
             XCTAssertEqual(glass.cornerRadius, 28)
             XCTAssertTrue(glass.contentView === board.webView)
         } else {
@@ -36,11 +38,12 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
     }
 
-    func testGlassTintFollowsEffectiveAppearance() async throws {
+    func testPlateShadeFollowsEffectiveAppearance() async throws {
         guard #available(macOS 26.0, *) else { return }
         let board = DesktopBoard()
         defer { board.close() }
-        let glass = try XCTUnwrap(board.contentView?.subviews.first as? NSGlassEffectView)
+        let plate = try XCTUnwrap(board.contentView?.subviews.first)
+        let plateLayer = try XCTUnwrap(plate.layer)
         let boardAppearance = board.appearance
         let appAppearance = NSApp.appearance
         addTeardownBlock { board.appearance = boardAppearance }
@@ -49,33 +52,85 @@ final class GboardWebKitTests: XCTestCase {
         let light = try XCTUnwrap(NSAppearance(named: .aqua))
 
         board.appearance = dark
-        try await waitForGlassTint { glass.tintColor != nil }
-        XCTAssertNotNil(glass.tintColor, "dark appearance should tint the glass shell")
-        guard let tint = glass.tintColor else { return }
-        XCTAssertLessThan(tint.brightnessComponent, 0.2, "the dark glass tint should be dark")
-        XCTAssertEqual(tint.alphaComponent, DesktopBoard.glassTintAlpha, accuracy: 0.0001, "the dark glass tint alpha should match the tuning knob")
+        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
+        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "explicit dark appearance should paint the desktop plate shade while the board rests at the desktop state")
 
         board.appearance = light
-        try await waitForGlassTint { glass.tintColor == nil }
-        XCTAssertNil(glass.tintColor, "light appearance should clear the glass tint")
+        try await waitForPlateShade { plateLayer.opacity == 0 }
+        XCTAssertEqual(plateLayer.opacity, 0, accuracy: 0.0001, "light appearance should hide the native plate")
 
         board.appearance = nil
         NSApp.appearance = dark
-        try await waitForGlassTint { glass.tintColor != nil }
-        XCTAssertNotNil(glass.tintColor, "following the app under dark appearance should restore the glass tint")
-        guard let restored = glass.tintColor else { return }
-        XCTAssertLessThan(restored.brightnessComponent, 0.2, "the restored glass tint should be dark")
+        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
+        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "following the app under dark appearance should paint the desktop plate shade")
 
         NSApp.appearance = light
-        try await waitForGlassTint { glass.tintColor == nil }
-        XCTAssertNil(glass.tintColor, "following the app under light appearance should clear the glass tint")
+        try await waitForPlateShade { plateLayer.opacity == 0 }
+        XCTAssertEqual(plateLayer.opacity, 0, accuracy: 0.0001, "following the app under light appearance should hide the native plate")
     }
 
-    private func waitForGlassTint(_ condition: () -> Bool) async throws {
-        // 外观变化可能晚一轮 run loop 才投递到视图，只能有界轮询等待
-        for _ in 0..<100 {
+    func testPresentationPlateSettlesAtFrontAndDesktopShades() async throws {
+        guard #available(macOS 26.0, *) else { return }
+        let board = DesktopBoard(reduceMotion: { false })
+        defer { board.close() }
+        let plate = try XCTUnwrap(board.contentView?.subviews.first)
+        let plateLayer = try XCTUnwrap(plate.layer)
+        let boardAppearance = board.appearance
+        addTeardownBlock { board.appearance = boardAppearance }
+        board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
+        board.showFront()
+        let frontDeadline = CACurrentMediaTime() + 3
+        while CACurrentMediaTime() < frontDeadline {
+            if plateShadeMatches(plateLayer, BoardPresentationSpring.frontShade) { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.frontShade, "summon must settle the plate at the front shade")
+        board.returnToDesktop()
+        let desktopDeadline = CACurrentMediaTime() + 3
+        while CACurrentMediaTime() < desktopDeadline {
+            if plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "return must settle the plate at the desktop shade")
+    }
+
+    func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
+        let board = DesktopBoard(reduceMotion: { true })
+        defer { board.close() }
+        board.showFront()
+        XCTAssertTrue(board.isFront, "showFront must summon the board before the toggle can be exercised")
+        board.keepsFrontOnResignKey = true
+        board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
+        XCTAssertTrue(board.isFront, "stay-front must keep the board summoned when the window resigns key")
+        board.keepsFrontOnResignKey = false
+        board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
+        XCTAssertFalse(board.isFront, "with stay-front off, resigning key must return the board to the desktop")
+    }
+
+    private func plateShadeMatches(_ layer: CALayer, _ expected: BoardPlateShade) -> Bool {
+        guard let color = layer.backgroundColor, let components = color.components, components.count >= 4 else { return false }
+        return abs(components[0] - expected.red) < 0.0001
+            && abs(components[1] - expected.green) < 0.0001
+            && abs(components[2] - expected.blue) < 0.0001
+            && abs(CGFloat(layer.opacity) - expected.opacity) < 0.0001
+    }
+
+    private func assertPlateLayer(_ layer: CALayer, equals expected: BoardPlateShade, _ message: String) throws {
+        let color = try XCTUnwrap(layer.backgroundColor, message)
+        let components = try XCTUnwrap(color.components, message)
+        XCTAssertEqual(components.count, 4, message)
+        XCTAssertEqual(components[0], expected.red, accuracy: 0.0001, "\(message) (red)")
+        XCTAssertEqual(components[1], expected.green, accuracy: 0.0001, "\(message) (green)")
+        XCTAssertEqual(components[2], expected.blue, accuracy: 0.0001, "\(message) (blue)")
+        XCTAssertEqual(CGFloat(layer.opacity), expected.opacity, accuracy: 0.0001, "\(message) (opacity)")
+    }
+
+    private func waitForPlateShade(_ condition: () -> Bool) async throws {
+        // 外观与弹簧落点可能晚一轮 run loop 才写进 layer，只能有界轮询等待
+        for _ in 0..<300 {
             if condition() { return }
-            try await Task.sleep(nanoseconds: 20_000_000)
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
     }
 

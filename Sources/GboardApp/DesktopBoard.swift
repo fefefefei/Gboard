@@ -14,7 +14,13 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
-    private weak var glassShell: NSView?
+    private weak var plate: NSView?
+    var frontPlateShade = BoardPresentationSpring.frontShade
+    var desktopPlateShade = BoardPresentationSpring.desktopShade
+    #if DEBUG
+    // 调色盘预览呼出态时需压住失焦退回
+    var keepsFrontOnResignKey = false
+    #endif
     private weak var resizeOverlay: BoardResizeView?
 
     init(hapticFeedback: @escaping () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }, reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
@@ -51,14 +57,22 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         webView.layer?.cornerRadius = Self.cornerRadius
         webView.layer?.masksToBounds = true
         let host = BoardShellHostView(frame: NSRect(origin: .zero, size: frame.size))
+        var plateView: NSView?
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
+            // 系统在窗口非 key 时丢弃 NSGlassEffectView 的 tintColor，深色底板改垫在玻璃之下
+            let backing = NSView(frame: host.bounds)
+            backing.wantsLayer = true
+            backing.autoresizingMask = [.width, .height]
+            backing.layer?.cornerRadius = Self.cornerRadius
+            backing.layer?.masksToBounds = true
+            plateView = backing
+            plate = backing
             let glass = NSGlassEffectView(frame: host.bounds)
             glass.cornerRadius = Self.cornerRadius
             glass.style = .regular
             glass.contentView = webView
             shell = glass
-            glassShell = glass
         } else {
             shell = makeFallbackShell(in: host.bounds)
         }
@@ -70,16 +84,17 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         // 玻璃投影由私有子层画在视图边界外，裁进圆角避免桌面态露边距时被窗口边界切平出硬边
         shell.layer?.cornerRadius = Self.cornerRadius
         shell.layer?.masksToBounds = true
-        host.onEffectiveAppearanceChange = { [weak self] in self?.refreshGlassTint() }
+        host.onEffectiveAppearanceChange = { [weak self] in self?.refreshPlateShade() }
         host.addSubview(shell)
+        if let plateView { host.addSubview(plateView, positioned: .below, relativeTo: shell) }
         let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
         resize.frame = host.bounds
         resize.autoresizingMask = [.width, .height]
         host.addSubview(resize)
         resizeOverlay = resize
         contentView = host
-        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始着色需显式刷新
-        refreshGlassTint()
+        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始底板浓淡需显式刷新
+        refreshPlateShade()
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
@@ -97,12 +112,19 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         return material
     }
 
-    static let glassTintAlpha: CGFloat = 0.6
+    private func refreshPlateShade() {
+        guard let plateLayer = plate?.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        applyPlateShade(to: plateLayer)
+        CATransaction.commit()
+    }
 
-    private func refreshGlassTint() {
-        guard #available(macOS 26.0, *), let glass = glassShell as? NSGlassEffectView else { return }
+    private func applyPlateShade(to plateLayer: CALayer) {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        glass.tintColor = dark ? NSColor(srgbRed: 0.07, green: 0.08, blue: 0.10, alpha: Self.glassTintAlpha) : nil
+        let shade = presentationSpring.plateShade(front: frontPlateShade, desktop: desktopPlateShade)
+        plateLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: 1)
+        plateLayer.opacity = dark ? Float(shade.opacity) : 0
     }
 
     override var canBecomeKey: Bool { true }
@@ -170,10 +192,12 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private func applyPresentation() {
         let scale = presentationSpring.scale
         let center = CGPoint(x: shell.bounds.midX, y: shell.bounds.midY)
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        shell.layer?.setAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale)))
-        shell.alphaValue = presentationSpring.opacity
+        shell.layer?.setAffineTransform(transform)
+        plate?.layer?.setAffineTransform(transform)
+        if let plateLayer = plate?.layer { applyPlateShade(to: plateLayer) }
         CATransaction.commit()
     }
 
@@ -200,6 +224,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        #if DEBUG
+        if keepsFrontOnResignKey { return }
+        #endif
         if isFront { returnToDesktop() }
     }
 
