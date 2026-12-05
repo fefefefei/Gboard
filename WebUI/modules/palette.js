@@ -8,6 +8,7 @@
   let veilDefaults;
   let operation = Promise.resolve();
   let generation = 0;
+  let focusPreview = 'unfocused';
   const names = catalog.map(item => item.name);
   const clone = value => JSON.parse(JSON.stringify(value));
   const message = text => { document.getElementById('message').textContent = text; };
@@ -43,6 +44,7 @@
     if (event.type === 'opened') {
       if (state) { state.preview = event.preview; render(); }
       else enqueue(read);
+      enqueue(() => request('setVeilFocusPreview', { focused: focusPreview === 'focused' }));
     }
   };
   function addRow(group, label, name, value, baseline, onChange) {
@@ -126,5 +128,16 @@
   document.getElementById('reset').addEventListener('click', () => enqueue(async () => {
     await request('resetAll'); state.tokens = clone(defaults); state.veil = clone(veilDefaults); render();
   }));
+  const focusButton = focus => document.getElementById(focus === 'focused' ? 'veilFocused' : 'veilUnfocused');
+  function renderFocusPreview() {
+    for (const focus of ['unfocused', 'focused']) focusButton(focus).classList.toggle('selected', focusPreview === focus);
+  }
+  for (const focus of ['unfocused', 'focused']) focusButton(focus).addEventListener('click', () => {
+    focusPreview = focus;
+    renderFocusPreview();
+    enqueue(() => request('setVeilFocusPreview', { focused: focus === 'focused' }));
+  });
+  renderFocusPreview();
   enqueue(read);
+  enqueue(() => request('setVeilFocusPreview', { focused: focusPreview === 'focused' }));
 })();

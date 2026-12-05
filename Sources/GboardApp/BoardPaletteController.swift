@@ -37,19 +37,25 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
         board.onEffectiveAppearanceChange = nil
         board.onClose = nil
         board.keepsFrontOnResignKey = false
+        board.previewVeilFocus = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "GboardPalette")
         window.close()
     }
 
     func toggle() {
-        if window.isVisible { window.orderOut(nil) }
-        else {
+        if window.isVisible {
+            board.previewVeilFocus = nil
+            window.orderOut(nil)
+        } else {
             window.makeKeyAndOrderFront(nil)
             webView.evaluateJavaScript("window.__paletteEvent?.({type:'opened',preview:'\(preview)'})", completionHandler: nil)
         }
     }
 
-    func windowWillClose(_ notification: Notification) { window.orderOut(nil) }
+    func windowWillClose(_ notification: Notification) {
+        board.previewVeilFocus = nil
+        window.orderOut(nil)
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(navigationAction.request.url?.absoluteString == "gboard://app/palette.html" ? .allow : .cancel)
@@ -127,6 +133,9 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
             board.keepsFrontOnResignKey = requested == "front"
             if requested == "front" { board.showFront(); window.makeKeyAndOrderFront(nil) }
             else if board.isFront { board.returnToDesktop() }
+        case "setVeilFocusPreview":
+            guard let focused = payload["focused"] as? Bool else { throw failure("黑纱预览状态无效") }
+            board.previewVeilFocus = focused
         case "copy":
             guard let text = payload["text"] as? String else { throw failure("参数无效") }
             NSPasteboard.general.clearContents()

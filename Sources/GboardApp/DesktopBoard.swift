@@ -22,6 +22,10 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
+    // 调色盘是 key 窗口时看板必然失焦，预览聚焦黑纱需要覆盖真实 key 状态
+    var previewVeilFocus: Bool? {
+        didSet { refreshVeilShade() }
+    }
     var onEffectiveAppearanceChange: (() -> Void)?
     var onClose: (() -> Void)?
     #endif
@@ -143,7 +147,12 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     private func resolvedVeilColor() -> CGColor {
         let pair = usesDarkVeil ? darkVeil : lightVeil
-        let shade = veilIsFocused ? pair.focused : pair.unfocused
+        #if DEBUG
+        let focused = previewVeilFocus ?? veilIsFocused
+        #else
+        let focused = veilIsFocused
+        #endif
+        let shade = focused ? pair.focused : pair.unfocused
         // alpha 写在背景色上，layer.opacity 保持 1，避免连同网页内容一起淡出
         return CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
     }

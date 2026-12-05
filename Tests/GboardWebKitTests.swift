@@ -73,6 +73,11 @@ final class GboardWebKitTests: XCTestCase {
 
         board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
         try assertVeilLayer(veilLayer, equals: light.unfocused, "losing key must use the unfocused light veil")
+
+        board.previewVeilFocus = true
+        try assertVeilLayer(veilLayer, equals: light.focused, "the palette preview must force the focused shade without key")
+        board.previewVeilFocus = nil
+        try assertVeilLayer(veilLayer, equals: light.unfocused, "clearing the palette preview must return to the real focus state")
     }
 
     func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
@@ -256,6 +261,18 @@ final class GboardWebKitTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(value, "rgba(31, 31, 34, 0.6)", "reset must restore the board color")
+        _ = try await palette.webView.evaluateJavaScript("document.getElementById('veilFocused').click()")
+        for _ in 0..<100 {
+            if harness.board.previewVeilFocus == true { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(harness.board.previewVeilFocus == true, "the focused preview button must force the focused veil")
+        _ = try await palette.webView.evaluateJavaScript("document.getElementById('veilUnfocused').click()")
+        for _ in 0..<100 {
+            if harness.board.previewVeilFocus == false { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(harness.board.previewVeilFocus == false, "the unfocused preview button must release the focused veil")
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('front').click()")
         for _ in 0..<100 {
             if harness.board.keepsFrontOnResignKey { break }
