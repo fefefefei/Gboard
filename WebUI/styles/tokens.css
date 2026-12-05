@@ -45,6 +45,11 @@
 
 body[data-theme="light"] {
   --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
+  --board: rgba(49, 49, 51, 0.90);
+  --vessel: rgba(255, 255, 255, 0.075);
+  --card: #252529;
+  --surface: #2a2a2f;
+  --popover: #313133;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

@@ -112,5 +112,5 @@ Desktop Board 复位 frame 动画的系统接口边界，默认实现 `NativeBoa
 _Avoid_: 窗口动画类、复位动画管理器
 
 **Board Palette（调色盘）**:
-仅开发版提供的独立窗口，用于临时调整 **Desktop Board** 的颜色 token 和两档 **Board Veil** 黑纱；调整留在内存，复制参数后可用于更新代码。切换主题不清除任何调整，因为两种外观共用同一套颜色；`BoardPaletteController` 连接窗口与看板，页面和颜色目录共同构成调色盘。
+仅开发版提供的独立窗口，用于临时调整 **Desktop Board** 的颜色 token 和两档 **Board Veil** 黑纱；调整留在内存，复制参数后可用于更新代码。切换主题不清除任何调整，前景与背景都保留；`BoardPaletteController` 连接窗口与看板，页面和颜色目录共同构成调色盘。
 _Avoid_: 产品设置、持久化主题
