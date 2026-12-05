@@ -20,4 +20,6 @@ status: accepted
 - 2026-12-05 桌面层级升到 `desktopIcon + 3`：实测原生 Widgets 的投影与内容分别占 `desktopIcon + 1` 和 `+2`，旧层级会让看板沉到小组件内容之下，重叠处小组件还会吃掉点击；遮挡测试现在断言遮挡窗口必须真的盖住看板。常规窗口压在看板之上、点击壁纸显示桌面、Stage Manager、呼出与退回的层级切换仍待实机验证。
 - 2026-12-05 `collectionBehavior` 的 `.stationary` 改为 `.transient`，预期 Mission Control 里看板随桌面一起隐去，尚未实机验证；优先级是显示桌面时看板必须可见，若 `.transient` 连「点击壁纸显示桌面」也把看板藏掉，需要回退或改方案。
 - 2026-12-05 缩放热区内的光标更新不再进入网页视图：实测 `WKWebView` 的 tracking area 覆盖整个视图并订阅 `cursorUpdate`，AppKit 默认实现会在热区内把光标重置成箭头，这条路径有自动红灯并已修复。合成 `mouseMoved` 在测试宿主里被 WebKit 丢弃，页面悬停经 IPC 改光标的路径没有自动红灯，拦截 `mouseMoved` / `mouseEntered` 依赖 tracking area 不理会兄弟视图遮挡的机制推断；真实鼠标在边缘拖拽时的光标稳定性仍待实机验收。
+- 2026-12-05 用户反馈亮色壁纸下圆角玻璃外侧有一圈浅色矩形残边。逐像素量图否定了「缩放采样边」的猜测：桌面态 `0.94` 缩放给窗口边界留出边距，玻璃投影在这段边距里露出半截，被窗口边界切平成矩形硬边；呼出态玻璃铺满窗口，投影整个被裁掉，所以看不到。`NSGlassEffectView` 没有投影开关，投影由私有子层画在视图边界之外，因此两个外壳分支统一把 `shell.layer` 裁进圆角边界（`cornerRadius` 加 `masksToBounds`）。自动化测试看不到 Window Server 像素，残边是否消失、玻璃边缘 1–2 px 的高光是否被裁掉，仍待用户在亮色壁纸下截图验证。
+- 2026-12-05 用户要求深色外观下看板玻璃接近原生桌面小组件的深色。深色外观时给 `NSGlassEffectView` 设深色 `tintColor`（sRGB `(0.07, 0.08, 0.10)`），浅色外观设回 `nil`；着色跟随窗口的有效外观，显式主题与跟随系统两条路径都由宿主视图的 `viewDidChangeEffectiveAppearance` 回调刷新，初始着色在 `init` 末尾显式刷新一次。不叠加 CSS 暗底，macOS 15 降级材质不变。alpha 是唯一的调节旋钮 `DesktopBoard.glassTintAlpha`，从 `0.6` 起；`tintColor` 的 alpha 到实际着色强度没有查到公开映射，起始值由亮度估算，需实机调整，卡片与底色的明度差可能要随之调整 `tokens.css`。
 - WebUI 模块化拆分仍需规划；领域引擎、存储与系统服务边界沿用现有决策。
