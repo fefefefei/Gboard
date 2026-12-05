@@ -516,18 +516,23 @@ final class GboardWebKitTests: XCTestCase {
 
     func testPageStaysVisibleWhileTheBoardWindowIsOccluded() async throws {
         let board = DesktopBoard()
-        let cover = NSWindow(contentRect: board.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        var cover: NSWindow?
         defer {
             board.bridge.bootstrapProvider = nil
-            cover.close()
+            cover?.close()
             board.close()
         }
-        cover.isReleasedWhenClosed = false
-        cover.backgroundColor = .black
-        cover.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
-        cover.orderFrontRegardless()
         board.load()
+        for _ in 0..<40 where !board.occlusionState.contains(.visible) { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertTrue(board.occlusionState.contains(.visible), "the board must be reported visible before the cover can prove occlusion")
+        let occluder = NSWindow(contentRect: board.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        cover = occluder
+        occluder.isReleasedWhenClosed = false
+        occluder.backgroundColor = .black
+        occluder.level = NSWindow.Level(rawValue: DesktopBoard.desktopLevel.rawValue + 1)
+        occluder.orderFrontRegardless()
         for _ in 0..<40 where board.occlusionState.contains(.visible) { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertFalse(board.occlusionState.contains(.visible), "the occluding window must actually cover the board, otherwise the visibility check proves nothing")
         for _ in 0..<200 where board.webView.url?.scheme != "gboard" || board.webView.isLoading { try await Task.sleep(nanoseconds: 50_000_000) }
         let samples = try await board.webView.callAsyncJavaScript("""
             const samples = [];

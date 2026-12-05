@@ -67,7 +67,7 @@ final class GboardSystemServicesTests: XCTestCase {
     func testHotkeyToggleBringsToFrontFromDesktopAndReturnsToDesktopWhenFront() throws {
         let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
         defer { harness.tearDown() }
-        harness.panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        harness.panel.level = DesktopBoard.desktopLevel
         harness.services.toggleSummon()
         XCTAssertEqual(harness.summons, 1)
         XCTAssertEqual(harness.returns, 0)

@@ -123,8 +123,11 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
+    // 实测原生 Widgets 的投影与内容分别在 desktopIcon+1 和 +2，看板要压在两者之上
+    static let desktopLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 3)
+
     private func lowerToDesktop() {
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        level = Self.desktopLevel
         orderFrontRegardless()
     }
 
