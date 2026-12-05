@@ -13,7 +13,7 @@
 | `Sources/` | 原生代码：`GboardApp`（`NSPanel` 桌面壳、`WKWebView` 宿主与 `GboardBridge`）、`GboardCore`（`BoardEngine` 领域引擎）、`GboardSystem`（全局快捷键、多屏定位、通知与偏好） |
 | `WebUI/` | 生产界面源码：`index.html`（入口）、`modules/`（ES Modules）、`styles/`（样式）、`GboardBridge.js`（原生消息适配）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
 | `Tests/` | XCTest：领域引擎、系统服务、多屏定位、桥接编解码，以及加载打包后 WebUI 的 `WKWebView` 集成测试 |
-| `scripts/` | `preview.py`（本地预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源打包）、`build-core.sh`（共享内核）、`build-install.sh`（本机签名安装）、`package-release.sh`（对外打包）与它们的测试 `test_build_scripts.sh` |
+| `scripts/` | `run-dev.sh`（开发进程）、`preview.py`（浏览器预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源复制）、`build-core.sh`（共享内核）、`build-install.sh`（本机签名安装）、`package-release.sh`（对外打包）与对应测试 |
 | `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`research/` 历史调研、`release-notes-template.md` 发布说明模板、`mvp-verification.md` 验证记录 |
 | `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
 
@@ -28,6 +28,7 @@ xcodegen generate --spec project.yml
 xcodebuild -project Gboard.xcodeproj -scheme Gboard -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test
 python3 scripts/verify-source.py
 python3 scripts/test_verify_source.py
+python3 scripts/test_run_dev.py
 node --test WebUI/GboardBridge.test.cjs
 bash scripts/test_build_scripts.sh
 ```
@@ -47,6 +48,22 @@ python3 scripts/verify-source.py build/DerivedData/Build/Products/Debug/Gboard.a
 ```
 
 ## 本机安装与运行数据
+
+日常开发在 Finder 中双击根目录的 [`启动开发版.command`](启动开发版.command)，自动增量构建并启动最新代码。也可在终端直接启动构建目录中的进程：
+
+```sh
+bash scripts/run-dev.sh
+```
+
+脚本使用 Debug 增量构建，不清理缓存；刷新离线 WebUI 并使用本地 `Gboard` 身份签名后，退出旧进程，直接运行 `build/DerivedData/Build/Products/Debug/Gboard.app/Contents/MacOS/Gboard` 并呼出看板。终端显示运行日志，按 `Ctrl-C` 停止。它沿用现有 SQLite 数据与偏好，不安装、备份或生成发布压缩包。
+
+只修改 WebUI、未修改 Swift 时，复用现有二进制：
+
+```sh
+bash scripts/run-dev.sh --no-build
+```
+
+`.app` 目录仍用于定位离线资源与提供通知身份。`GBOARD_BUILD_DIR` 和 `GBOARD_SIGNING_IDENTITY` 的含义与安装脚本一致。需要验证安装流程或更新日常使用版本时，再执行下面的安装命令。
 
 | 位置 | 内容 |
 | --- | --- |

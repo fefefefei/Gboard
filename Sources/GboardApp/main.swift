@@ -60,6 +60,7 @@ final class GboardApp: NSObject, NSApplicationDelegate {
             services.onError = { [weak self] error in self?.report(error) }
             try services.start()
             board.load()
+            if ProcessInfo.processInfo.environment["GBOARD_DEV_RUN"] == "1" { services.summon() }
         } catch {
             report(error)
             NSApp.terminate(nil)
