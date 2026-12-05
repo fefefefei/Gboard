@@ -26,6 +26,7 @@ final class GboardWebKitTests: XCTestCase {
             XCTAssertEqual(board.contentView?.subviews.count, 2, "the board must hold only the shell and the resize overlay")
             XCTAssertEqual(shell.layer?.cornerRadius, 28)
             XCTAssertTrue(shell.layer?.masksToBounds == true, "the shell layer must clip the page to the board corners")
+            XCTAssertTrue(board._hasActiveAppearance(), "the glass material must stay in the active appearance when the panel is not key")
         } else {
             XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
         }

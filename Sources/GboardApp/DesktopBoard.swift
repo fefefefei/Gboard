@@ -160,6 +160,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    // 非 key 面板的玻璃会退成平面材质；私有钩子让材质始终按活跃外观渲染
+    @objc func _hasActiveAppearance() -> Bool { true }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
