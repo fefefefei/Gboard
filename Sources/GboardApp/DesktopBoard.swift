@@ -3,11 +3,12 @@ import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
-    private static let resizeBand: CGFloat = 11
     private static let presentationStiffness: CGFloat = 260
     private static let presentationDamping: CGFloat = 24
     private static let desktopScale: CGFloat = 0.96
     private static let desktopOpacity: CGFloat = 0.88
+    private static let presentationRestPixels: CGFloat = 0.5
+    private static let presentationRestPixelsPerSecond: CGFloat = 6
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
@@ -71,12 +72,10 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         shell.autoresizingMask = [.width, .height]
         shell.wantsLayer = true
         host.addSubview(shell)
-        for edge in BoardResizeEdge.allCases {
-            let resize = BoardResizeView(edge: edge, band: Self.resizeBand, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
-            resize.frame = edge.placement(in: host.bounds, band: Self.resizeBand, cornerRadius: Self.cornerRadius)
-            resize.autoresizingMask = edge.autoresizingMask
-            host.addSubview(resize)
-        }
+        let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
+        resize.frame = host.bounds
+        resize.autoresizingMask = [.width, .height]
+        host.addSubview(resize)
         contentView = host
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
@@ -161,7 +160,11 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
                 presentationVelocity = 0
             }
         }
-        let settled = abs(presentationProgress - target) < 0.0001 && abs(presentationVelocity) < 0.001
+        let travelPixels = max(shell.bounds.width, shell.bounds.height) * (1 - Self.desktopScale) / 2 * backingScaleFactor
+        let distance = abs(presentationProgress - target)
+        let settled = distance * travelPixels < Self.presentationRestPixels
+            && abs(presentationVelocity) * travelPixels < Self.presentationRestPixelsPerSecond
+            && distance * (1 - Self.desktopOpacity) < 1 / 255
         if settled {
             presentationProgress = target
             presentationVelocity = 0
@@ -216,10 +219,12 @@ private final class BoardWebView: WKWebView {
 
 private final class BoardResizeView: NSView {
     private static let snapTolerance: CGFloat = 12
-    private let edge: BoardResizeEdge
-    private let band: CGFloat
+    private static let band: CGFloat = 20
+    private static let outwardReach: CGFloat = 4
+    private weak var shell: NSView?
     private let cornerRadius: CGFloat
-    private let cursor: NSCursor
+    private var dragEdge: BoardResizeEdge?
+    private var showsResizeCursor = false
     private var trackingArea: NSTrackingArea?
     private let hapticFeedback: () -> Void
     private var snappedWidth: CGFloat?
@@ -227,12 +232,10 @@ private final class BoardResizeView: NSView {
     private var startFrame = CGRect.zero
     private var startLocation = CGPoint.zero
 
-    init(edge: BoardResizeEdge, band: CGFloat, cornerRadius: CGFloat, hapticFeedback: @escaping () -> Void) {
+    init(shell: NSView, cornerRadius: CGFloat, hapticFeedback: @escaping () -> Void) {
         self.hapticFeedback = hapticFeedback
-        self.edge = edge
-        self.band = band
+        self.shell = shell
         self.cornerRadius = cornerRadius
-        cursor = edge.cursor
         super.init(frame: .zero)
     }
 
@@ -252,29 +255,48 @@ private final class BoardResizeView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard edge.isCorner, let host = superview else { return super.hitTest(point) }
-        let inset = convert(point, from: host)
-        let center = CGPoint(x: edge.horizontal < 0 ? bounds.maxX : bounds.minX, y: edge.vertical < 0 ? bounds.maxY : bounds.minY)
-        let distance = hypot(inset.x - center.x, inset.y - center.y)
-        return bounds.contains(inset) && distance <= cornerRadius && distance >= cornerRadius - band ? self : nil
+        guard let host = superview else { return nil }
+        return resizeEdge(at: convert(point, from: host)) == nil ? nil : self
+    }
+
+    private func resizeEdge(at point: CGPoint) -> BoardResizeEdge? {
+        guard bounds.contains(point), let layer = shell?.layer, bounds.width > 0 else { return nil }
+        let visible = layer.convert(layer.bounds, to: layer.superlayer)
+        let outer = visible.insetBy(dx: -Self.outwardReach, dy: -Self.outwardReach)
+        let radius = cornerRadius * visible.width / bounds.width + Self.outwardReach
+        for edge in BoardResizeEdge.allCases {
+            let region = edge.placement(in: outer, band: Self.band, cornerRadius: radius)
+            guard region.contains(point) else { continue }
+            if !edge.isCorner { return edge }
+            let center = CGPoint(x: edge.horizontal < 0 ? region.maxX : region.minX, y: edge.vertical < 0 ? region.maxY : region.minY)
+            let distance = hypot(point.x - center.x, point.y - center.y)
+            if distance <= radius && distance >= radius - Self.band { return edge }
+        }
+        return nil
     }
 
     override func mouseEntered(with event: NSEvent) { refreshCursor(for: event) }
 
-    override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
+    override func mouseExited(with event: NSEvent) {
+        if showsResizeCursor { NSCursor.arrow.set(); showsResizeCursor = false }
+    }
 
     override func mouseMoved(with event: NSEvent) { refreshCursor(for: event) }
 
     override func mouseDown(with event: NSEvent) {
+        guard let edge = resizeEdge(at: convert(event.locationInWindow, from: nil)) else { return }
+        dragEdge = edge
         snappedWidth = nil
         snappedHeight = nil
         startFrame = window?.frame ?? .zero
         startLocation = screenLocation(of: event)
         (window as? DesktopBoard)?.beginUserFrameAdjustment()
-        cursor.set()
+        edge.cursor.set()
+        showsResizeCursor = true
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard let edge = dragEdge else { return }
         let location = screenLocation(of: event)
         let minimum = window?.minSize ?? .zero
         var frame = startFrame
@@ -310,12 +332,22 @@ private final class BoardResizeView: NSView {
             snappedHeight = target
         }
         window?.setFrame(frame, display: true)
-        cursor.set()
+        edge.cursor.set()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dragEdge = nil
+        refreshCursor(for: event)
     }
 
     private func refreshCursor(for event: NSEvent) {
-        let point = superview.flatMap { $0.convert(event.locationInWindow, from: nil) }
-        (point.flatMap { hitTest($0) } === self ? cursor : NSCursor.arrow).set()
+        if let edge = resizeEdge(at: convert(event.locationInWindow, from: nil)) {
+            edge.cursor.set()
+            showsResizeCursor = true
+        } else if showsResizeCursor {
+            NSCursor.arrow.set()
+            showsResizeCursor = false
+        }
     }
 
     private func screenLocation(of event: NSEvent) -> CGPoint {
@@ -355,13 +387,6 @@ private enum BoardResizeEdge: CaseIterable {
         case .topLeft: return NSCursor.frameResize(position: .topLeft, directions: .all)
         case .topRight: return NSCursor.frameResize(position: .topRight, directions: .all)
         }
-    }
-
-    var autoresizingMask: NSView.AutoresizingMask {
-        var mask: NSView.AutoresizingMask = []
-        mask.insert(horizontal == 0 ? .width : horizontal < 0 ? .maxXMargin : .minXMargin)
-        mask.insert(vertical == 0 ? .height : vertical < 0 ? .maxYMargin : .minYMargin)
-        return mask
     }
 
     func placement(in bounds: CGRect, band: CGFloat, cornerRadius: CGFloat) -> CGRect {

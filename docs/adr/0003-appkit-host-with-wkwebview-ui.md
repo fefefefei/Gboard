@@ -6,7 +6,7 @@ status: accepted
 
 本决策修订 [ADR-0001](./0001-native-swift-desktop-panel.md) 的前端视图层选型（保留其原生 `AppKit` 桌面层 `NSPanel` 宿主架构与 [ADR-0002](./0002-local-sqlite-and-native-prefs-without-tray.md) 的本地存储与零托盘生命周期边界）：Gboard 原生桌面端不再使用 `SwiftUI` 重写全套前端界面，而是由原生 `AppKit` 宿主嵌入 macOS 系统内置 `WKWebView` 直接承载已定版的 WebUI，通过离线 `WKURLSchemeHandler`（`gboard://`）加载打包资源，并通过 `WKScriptMessageHandler`（`GboardBridge`）与 Swift 领域引擎双向通信。
 
-**v0.2 扩展与修订**：[ADR-0004](./0004-liquid-glass-shell-with-webui.md) 已接受原生 Liquid Glass 外壳与透明 WKWebView 的组合，保留本文的视图层架构。本文下述半透明外层底色仍描述 v0.1.1 已发布实现；v0.2 的材质分工以 ADR-0004 为准。此外，v0.2 将单体 WebUI 拆分为 ES Modules 后，浏览器预览改用本地轻量静态预览脚本（不再要求直接双击 `file://` 打开），原生边缘/四角弧形缩放带宽度放宽至 `10–12` pt。
+**v0.2 扩展与修订**：[ADR-0004](./0004-liquid-glass-shell-with-webui.md) 已接受原生 Liquid Glass 外壳与透明 WKWebView 的组合，保留本文的视图层架构。本文下述半透明外层底色仍描述 v0.1.1 已发布实现；v0.2 的材质分工以 ADR-0004 为准。此外，v0.2 将单体 WebUI 拆分为 ES Modules 后，浏览器预览改用本地轻量静态预览脚本（不再要求直接双击 `file://` 打开）。缩放热区最初采用 `10–12` pt 目标；2026-12-05 用户实机反馈侧边难以命中后，改为跟随可见玻璃边界，向内覆盖 `16` pt，向外延伸 `4` pt（限窗口范围内）。
 
 ## Considered Options
 
@@ -23,6 +23,6 @@ status: accepted
   3. **App Settings** 录制全局快捷键时由 Swift 侧 `NSEvent.addLocalMonitorForEvents(matching: .keyDown)` 拦截组合键，避免网页事件被系统快捷键吞没；
   4. 依赖 WebUI `GboardBridge` 接收 Swift 下发的权威状态快照、午夜/唤醒刷新信号、系统外观变化与快捷录制结果，不再在原生端保留第二套 UI 状态机；
   5. 桌面层看板常被上层窗口遮挡，宿主创建 `WKWebView` 时关闭其窗口遮挡检测（私有 KVC 键 `windowOcclusionDetectionEnabled`），页面在遮挡期间保持可见，避免定时器因页面隐藏而节流；这项设置不作为透明闪烁的修复依据；
-  6. 无边框面板的原生 `.resizable` 缩放带仅 2–4pt，四角几乎全落在 28pt 圆角的透明区内，边缘缩放难以命中；外框缩放改由宿主内 8 个自绘缩放视图承接（四边边带、四角沿圆弧内侧环带），面板样式不再带 `.resizable`。**v0.2 修订**：原生沿用该四边与四角弧形环带几何（不改为矩形角块），并将缩放带宽度由 `8` pt 放宽至 `10–12` pt，在接入 `NSGlassEffectView` 外壳时实测叠放与圆角裁切且不侵占顶栏按钮；
+  6. 无边框面板的原生 `.resizable` 缩放带仅 2–4pt，四角几乎全落在 28pt 圆角的透明区内，边缘缩放难以命中；面板样式不再带 `.resizable`，由宿主接管八方向缩放。**v0.2 修订**：一个命中层统一解析四边直带与四角圆弧环带，不使用矩形角块。命中几何跟随玻璃内容层的当前缩放；2026-12-05 的回归测试表明，宽 `752` pt 的桌面态玻璃侧边已向内移动约 `15` pt，贴着未缩放窗口边框的 `11` pt 热区无法覆盖可见侧边。因此用可见边界内侧 `16` pt、外侧 `4` pt 代替最初的 `10–12` pt 目标，并保留顶栏按钮的命中区域；
   7. 原生模式保留 `--board` 的半透明背景，禁用整窗 CSS `backdrop-filter`，减少透明 `WKWebView` 的合成依赖；浏览器预览仍保留滤镜。像素对照曾记录滤镜开启时背景不透明度从 `219/255` 跳到 `255/255`，重复实验未稳定复现该跳变；2026-12-04 用户确认关闭滤镜后闪烁消失，并完成 v0.1.1 实机验收。
 - **运行时资源占用权衡**：内置 `WKWebView` 会常驻独立 `WebContent` 渲染进程，常驻内存约 `80–150 MB`（低于 `Electron` 的 `300–500 MB`，高于纯 `SwiftUI` 的 `30–50 MB`），以换取零迁移视觉保真度与后续单源演进效率。

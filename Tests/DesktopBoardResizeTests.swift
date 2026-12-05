@@ -35,6 +35,54 @@ final class DesktopBoardResizeTests: XCTestCase {
         XCTAssertEqual(board.minSize, CGSize(width: 364, height: 382))
     }
 
+    func testDraggingJustInsideVisibleDesktopEdgesResizesEverySizePreset() throws {
+        try withBoard { board in
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+                for side in [-1, 1] {
+                    let start = CGRect(origin: board.frame.origin, size: size)
+                    board.setFrame(start, display: false)
+                    let layer = try XCTUnwrap(shell.layer)
+                    let visible = layer.convert(layer.bounds, to: layer.superlayer)
+                    let point = board.convertPoint(toScreen: CGPoint(x: side < 0 ? visible.minX + 4 : visible.maxX - 4, y: visible.midY))
+                    drag(board, from: point, to: point.offset(by: CGPoint(x: side * 30, y: 0)), modifiers: .option)
+                    XCTAssertEqual(board.frame.width, size.width + 30, "visible side \(side), size \(size)")
+                }
+            }
+        }
+    }
+
+    func testReturnDoesNotPauseAfterContentIsVisuallyStill() async throws {
+        let board = DesktopBoard(reduceMotion: { false })
+        defer { board.close() }
+        board.setFrame(CGRect(origin: board.frame.origin, size: CGSize(width: 752, height: 518)), display: false)
+        let shell = try XCTUnwrap(board.contentView?.subviews.first)
+        board.showFront()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertTrue(board.isFront)
+        board.returnToDesktop()
+        let started = CACurrentMediaTime()
+        var samples: [(time: Double, edge: CGFloat, opacity: CGFloat)] = []
+        var visuallyStillAt: Double?
+        while board.level == .floating && CACurrentMediaTime() - started < 1.5 {
+            try await Task.sleep(nanoseconds: 8_000_000)
+            let now = CACurrentMediaTime()
+            let layer = try XCTUnwrap(shell.layer)
+            let visible = layer.convert(layer.bounds, to: layer.superlayer)
+            samples.append((now, visible.minX * board.backingScaleFactor, shell.alphaValue))
+            samples.removeAll { now - $0.time > 0.09 }
+            if visuallyStillAt == nil, let first = samples.first, now - first.time >= 0.07 {
+                let edges = samples.map(\.edge)
+                let opacities = samples.map(\.opacity)
+                if edges.max()! - edges.min()! < 0.5 && opacities.max()! - opacities.min()! < 1 / 255 {
+                    visuallyStillAt = now
+                }
+            }
+        }
+        let pause = CACurrentMediaTime() - (try XCTUnwrap(visuallyStillAt))
+        XCTAssertLessThan(pause, 0.12, "content stopped visibly changing before desktop lowering: \(pause) seconds")
+    }
+
     func testResizeSnapsEachAxisWithinTwelvePointsAndOptionKeepsOnePointPrecision() throws {
         try withBoard { board in
             let origin = board.frame.origin
@@ -51,7 +99,8 @@ final class DesktopBoardResizeTests: XCTestCase {
             ]
             for (requested, modifiers, expected) in cases {
                 board.setFrame(start, display: false)
-                let point = CGPoint(x: start.maxX - 11, y: start.maxY - 11)
+                let visible = visibleFrame(board)
+                let point = CGPoint(x: visible.maxX - 11, y: visible.maxY - 11)
                 drag(board, from: point, to: point.offset(by: CGPoint(x: requested.width - start.width, y: requested.height - start.height)), modifiers: modifiers)
                 XCTAssertEqual(board.frame, CGRect(origin: origin, size: expected), "requested \(requested), modifiers \(modifiers)")
             }
@@ -114,7 +163,8 @@ final class DesktopBoardResizeTests: XCTestCase {
         let board = DesktopBoard(hapticFeedback: { haptics += 1 })
         defer { board.close() }
         board.setFrame(CGRect(x: 200, y: 200, width: 700, height: 470), display: false)
-        let point = CGPoint(x: board.frame.maxX - 11, y: board.frame.maxY - 11)
+        let visible = visibleFrame(board)
+        let point = CGPoint(x: visible.maxX - 11, y: visible.maxY - 11)
         NSApp.sendEvent(mouse(.leftMouseDown, at: point, board))
         for width in [741, 745, 750] {
             NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: width - 700, y: 0)), board))
@@ -135,20 +185,21 @@ final class DesktopBoardResizeTests: XCTestCase {
         try withBoard { board in
             board.setFrame(CGRect(origin: board.frame.origin, size: CGSize(width: 700, height: 470)), display: false)
             let start = board.frame
+            let visible = visibleFrame(board)
             let points: [CGPoint] = [
-                CGPoint(x: start.minX + 10, y: start.midY),
-                CGPoint(x: start.maxX - 10, y: start.midY),
-                CGPoint(x: start.midX, y: start.minY + 10),
-                CGPoint(x: start.midX, y: start.maxY - 10),
-                CGPoint(x: start.minX + 15, y: start.maxY - 15)
+                CGPoint(x: visible.minX + 14, y: visible.midY),
+                CGPoint(x: visible.maxX - 14, y: visible.midY),
+                CGPoint(x: visible.midX, y: visible.minY + 14),
+                CGPoint(x: visible.midX, y: visible.maxY - 14),
+                CGPoint(x: visible.minX + 15, y: visible.maxY - 15)
             ]
             for point in points {
                 board.setFrame(start, display: false)
                 drag(board, from: point, to: point.offset(by: CGPoint(x: 40, y: 40)), modifiers: .option)
-                XCTAssertNotEqual(board.frame, start, "eleven-point band must receive drag")
+                XCTAssertNotEqual(board.frame, start, "visible sixteen-point inner band must receive drag")
             }
             board.setFrame(start, display: false)
-            for point in [CGPoint(x: start.minX + 3, y: start.maxY - 3), CGPoint(x: start.minX + 24, y: start.maxY - 24), CGPoint(x: start.minX + 32, y: start.maxY - 36), CGPoint(x: start.maxX - 32, y: start.maxY - 36)] {
+            for point in [CGPoint(x: visible.minX + 3, y: visible.maxY - 3), CGPoint(x: visible.minX + 24, y: visible.maxY - 24), CGPoint(x: visible.minX + 32, y: visible.maxY - 36), CGPoint(x: visible.maxX - 32, y: visible.maxY - 36)] {
                 XCTAssertTrue(board.contentView?.superview?.hitTest(windowPoint(point, board)) === board.webView)
             }
         }
@@ -158,7 +209,8 @@ final class DesktopBoardResizeTests: XCTestCase {
         try withBoard { board in
             let start = CGRect(x: 300, y: 300, width: 700, height: 470)
             board.setFrame(start, display: false)
-            let point = CGPoint(x: start.minX + 11, y: start.minY + 11)
+            let visible = visibleFrame(board)
+            let point = CGPoint(x: visible.minX + 11, y: visible.minY + 11)
             drag(board, from: point, to: point.offset(by: CGPoint(x: -45, y: -40)))
             XCTAssertEqual(board.frame, CGRect(x: 248, y: 252, width: 752, height: 518))
         }
@@ -183,7 +235,8 @@ final class DesktopBoardResizeTests: XCTestCase {
             let start = board.frame
             for probe in edgeProbes {
                 board.setFrame(start, display: false)
-                drag(board, from: probe.point(start), to: probe.point(start).offset(by: probe.delta))
+                let point = probe.point(visibleFrame(board))
+                drag(board, from: point, to: point.offset(by: probe.delta))
                 XCTAssertEqual(board.frame, probe.expected(start), probe.name)
             }
         }
@@ -200,12 +253,13 @@ final class DesktopBoardResizeTests: XCTestCase {
     func testDragsInsideTheBandLeaveTheFrameToTheWebView() throws {
         try withBoard { board in
             let start = board.frame
+            let visible = visibleFrame(board)
             let interior: [(String, CGPoint)] = [
-                ("right", CGPoint(x: start.maxX - 12, y: start.midY)),
-                ("left", CGPoint(x: start.minX + 12, y: start.midY)),
-                ("topbar", CGPoint(x: start.midX, y: start.maxY - 20)),
-                ("bottom", CGPoint(x: start.midX, y: start.minY + 12)),
-                ("corner", CGPoint(x: start.minX + 24, y: start.maxY - 24))
+                ("right", CGPoint(x: visible.maxX - 18, y: visible.midY)),
+                ("left", CGPoint(x: visible.minX + 18, y: visible.midY)),
+                ("topbar", CGPoint(x: visible.midX, y: visible.maxY - 20)),
+                ("bottom", CGPoint(x: visible.midX, y: visible.minY + 18)),
+                ("corner", CGPoint(x: visible.minX + 24, y: visible.maxY - 24))
             ]
             for (name, point) in interior {
                 XCTAssertTrue(board.contentView?.superview?.hitTest(windowPoint(point, board)) === board.webView, "\(name) must stay clickable for the page")
@@ -217,7 +271,7 @@ final class DesktopBoardResizeTests: XCTestCase {
 
     func testHoveringTheResizeBandShowsTheMatchingResizeCursor() throws {
         try withBoard { board in
-            let frame = board.frame
+            let frame = visibleFrame(board)
             for probe in cursorProbes {
                 let point = probe.point(frame)
                 let hit = try XCTUnwrap(board.contentView?.superview?.hitTest(windowPoint(point, board)))
@@ -254,6 +308,11 @@ final class DesktopBoardResizeTests: XCTestCase {
         try body(board)
     }
 
+    private func visibleFrame(_ board: DesktopBoard) -> CGRect {
+        let layer = board.contentView!.subviews.first!.layer!
+        return board.convertToScreen(layer.convert(layer.bounds, to: layer.superlayer))
+    }
+
     private func windowPoint(_ screenPoint: CGPoint, _ board: DesktopBoard) -> CGPoint {
         CGPoint(x: screenPoint.x - board.frame.minX, y: screenPoint.y - board.frame.minY)
     }
@@ -267,8 +326,11 @@ final class DesktopBoardResizeTests: XCTestCase {
     }
 
     private func drag(_ board: DesktopBoard, from start: CGPoint, to end: CGPoint, modifiers: NSEvent.ModifierFlags = []) {
+        let scale = board.backingScaleFactor
+        let pixelStart = CGPoint(x: (start.x * scale).rounded() / scale, y: (start.y * scale).rounded() / scale)
+        let pixelEnd = pixelStart.offset(by: CGPoint(x: end.x - start.x, y: end.y - start.y))
         for step in 0...5 {
-            let point = start.merging(end, at: CGFloat(min(step, 4)) / 4)
+            let point = pixelStart.merging(pixelEnd, at: CGFloat(min(step, 4)) / 4)
             let type: NSEvent.EventType = step == 0 ? .leftMouseDown : step == 5 ? .leftMouseUp : .leftMouseDragged
             NSApp.sendEvent(mouse(type, at: point, board, modifiers: modifiers))
         }
