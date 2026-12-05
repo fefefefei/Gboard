@@ -5,6 +5,10 @@ final class GboardApp: NSObject, NSApplicationDelegate {
     private var board: DesktopBoard?
     private var engine: BoardEngine?
     private var services: GboardSystemServices?
+    #if DEBUG
+    private var palette: BoardPaletteController?
+    private var paletteMonitor: Any?
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil { return }
@@ -61,6 +65,16 @@ final class GboardApp: NSObject, NSApplicationDelegate {
             services.onError = { [weak self] error in self?.report(error) }
             try services.start()
             board.load()
+            #if DEBUG
+            paletteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak board] event in
+                let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+                guard event.keyCode == 35, flags == [.command, .option], let self, let board,
+                      board.isFront || self.palette?.window.isVisible == true else { return event }
+                if self.palette == nil { self.palette = BoardPaletteController(board: board) }
+                self.palette?.toggle()
+                return nil
+            }
+            #endif
             if BoardIdentity.current == .development { services.summon() }
         } catch {
             report(error)
@@ -75,7 +89,13 @@ final class GboardApp: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    func applicationWillTerminate(_ notification: Notification) { services?.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        #if DEBUG
+        if let paletteMonitor { NSEvent.removeMonitor(paletteMonitor) }
+        palette?.stop()
+        #endif
+        services?.stop()
+    }
 
     private func snapshot() throws -> [String: Any] {
         guard let engine, let services else { throw selfUnavailable() }

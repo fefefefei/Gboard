@@ -134,6 +134,86 @@ final class GboardWebKitTests: XCTestCase {
         }
     }
 
+    #if DEBUG
+    func testPaletteReadsWritesAndResetsBoardTokens() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        defer { harness.close() }
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        let palette = BoardPaletteController(board: harness.board)
+        defer { palette.stop() }
+        let original = try await palette.perform(command: "read", payload: ["names": ["--card"]])
+        let tokens = try XCTUnwrap(original["tokens"] as? [String: String])
+        XCTAssertEqual(tokens["--card"], "rgba(31, 31, 34, 1)")
+        _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
+        let written = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String
+        XCTAssertEqual(written, "#123456")
+        _ = try await palette.perform(command: "resetAll", payload: [:])
+        let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String
+        XCTAssertEqual(reset, "#1f1f22")
+        _ = try await palette.perform(command: "setPreview", payload: ["preview": "front"])
+        harness.board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: harness.board))
+        XCTAssertTrue(harness.board.isFront)
+    }
+    func testPaletteWaitsForBoardThemeBeforeReading() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        defer { harness.close() }
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        _ = try await harness.evaluate("document.body.dataset.theme = 'dark';")
+        let palette = BoardPaletteController(board: harness.board)
+        defer { palette.stop() }
+        _ = try await palette.perform(command: "read", payload: ["names": ["--card"]])
+        _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        _ = try await harness.evaluate("setTimeout(() => document.body.dataset.theme = 'light', 150);")
+        let result = try await palette.perform(command: "read", payload: ["names": ["--card"]])
+        let colors = try XCTUnwrap(result["tokens"] as? [String: String])
+        XCTAssertEqual(result["theme"] as? String, "light")
+        XCTAssertEqual(colors["--card"], "rgba(255, 255, 255, 1)", "the palette must read the new theme after clearing overrides")
+    }
+
+    func testPalettePageControlsTheRealBoard() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        defer { harness.close() }
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        let palette = BoardPaletteController(board: harness.board)
+        defer { palette.stop() }
+        var count = 0
+        for _ in 0..<200 {
+            count = (try? await palette.webView.evaluateJavaScript("document.querySelectorAll('.row').length") as? Int) ?? 0
+            if count == 27 { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(count, 27, "the palette must display both backdrops and every catalog token")
+        let overflow = try await palette.webView.evaluateJavaScript("document.documentElement.scrollWidth - document.documentElement.clientWidth") as? Int
+        XCTAssertEqual(overflow, 0, "the palette must fit its window without horizontal overflow")
+        _ = try await palette.webView.evaluateJavaScript("""
+            const field = document.querySelector('[data-name="--card"] input[type=text]');
+            field.value = '#123456'; field.dispatchEvent(new Event('change', {bubbles:true}));
+            """)
+        var value = ""
+        for _ in 0..<100 {
+            value = (try? await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String) ?? ""
+            if value == "#123456" { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(value, "#123456", "editing the palette must change the board")
+        _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
+        for _ in 0..<100 {
+            value = (try? await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String) ?? ""
+            if value == "#1f1f22" { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(value, "#1f1f22", "reset must restore the board color")
+        _ = try await palette.webView.evaluateJavaScript("document.getElementById('front').click()")
+        for _ in 0..<100 {
+            if harness.board.keepsFrontOnResignKey { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        harness.board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: harness.board))
+        XCTAssertTrue(harness.board.isFront, "front preview must stay summoned on key loss")
+    }
+    #endif
+
     func testDesktopContentScaleKeepsVisibleButtonHitAligned() async throws {
         let board = DesktopBoard()
         defer { board.bridge.bootstrapProvider = nil; board.close() }

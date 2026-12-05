@@ -15,11 +15,13 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
     private weak var plate: NSView?
-    var frontPlateShade = BoardPresentationSpring.frontShade
-    var desktopPlateShade = BoardPresentationSpring.desktopShade
+    var frontPlateShade = BoardPresentationSpring.frontShade { didSet { refreshPlateShade() } }
+    var desktopPlateShade = BoardPresentationSpring.desktopShade { didSet { refreshPlateShade() } }
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
+    var onEffectiveAppearanceChange: (() -> Void)?
+    var onClose: (() -> Void)?
     #endif
     private weak var resizeOverlay: BoardResizeView?
 
@@ -84,7 +86,12 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         // 玻璃投影由私有子层画在视图边界外，裁进圆角避免桌面态露边距时被窗口边界切平出硬边
         shell.layer?.cornerRadius = Self.cornerRadius
         shell.layer?.masksToBounds = true
-        host.onEffectiveAppearanceChange = { [weak self] in self?.refreshPlateShade() }
+        host.onEffectiveAppearanceChange = { [weak self] in
+            self?.refreshPlateShade()
+            #if DEBUG
+            self?.onEffectiveAppearanceChange?()
+            #endif
+        }
         host.addSubview(shell)
         if let plateView { host.addSubview(plateView, positioned: .below, relativeTo: shell) }
         let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
@@ -204,6 +211,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     func windowDidResize(_ notification: Notification) { applyPresentation() }
 
     override func close() {
+        #if DEBUG
+        onClose?()
+        #endif
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
         super.close()

@@ -18,6 +18,8 @@ modules/motion.js
 modules/native-state.js
 modules/overdue-board.js
 modules/overview.js
+modules/palette-values.js
+modules/palette.js
 modules/perspective-dock.js
 modules/plans.js
 modules/preview-store.js
@@ -27,6 +29,7 @@ modules/state.js
 modules/tag-picker.js
 modules/tag.js
 modules/view-effects.js
+palette.html
 styles/alert-switch.css
 styles/app-settings.css
 styles/buttons.css
@@ -34,6 +37,7 @@ styles/desktop-board.css
 styles/event-editor.css
 styles/hold-confirm.css
 styles/native.css
+styles/palette.css
 styles/perspective-dock.css
 styles/preview.css
 styles/record-views.css

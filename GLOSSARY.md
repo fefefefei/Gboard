@@ -106,3 +106,7 @@ _Avoid_: 动画常量表、缩放动画管理器、透明度输出
 **BoardFrameAnimating（看板复位动画器）**:
 Desktop Board 复位 frame 动画的系统接口边界，默认实现 `NativeBoardFrameAnimating` 原样包装 `NSViewAnimation`（`0.3 s`、`120` fps、缓入缓出、非阻塞）；服务层在此边界注入测试替身同步断言复位决定，真实动画路径另做实机验收。
 _Avoid_: 窗口动画类、复位动画管理器
+
+**Board Palette（调色盘）**:
+仅开发版提供的独立窗口，用于临时调整 **Desktop Board** 的颜色 token 和深色底板；调整留在内存，复制参数后可用于更新代码。`BoardPaletteController` 连接窗口与看板，页面和颜色目录共同构成调色盘。
+_Avoid_: 产品设置、持久化主题
