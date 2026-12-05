@@ -14,6 +14,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
+    private weak var glassShell: NSView?
 
     init(hapticFeedback: @escaping () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }, reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
         self.reduceMotion = reduceMotion
@@ -48,7 +49,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         webView.wantsLayer = true
         webView.layer?.cornerRadius = Self.cornerRadius
         webView.layer?.masksToBounds = true
-        let host = NSView(frame: NSRect(origin: .zero, size: frame.size))
+        let host = BoardShellHostView(frame: NSRect(origin: .zero, size: frame.size))
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: host.bounds)
@@ -56,6 +57,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
             glass.style = .regular
             glass.contentView = webView
             shell = glass
+            glassShell = glass
         } else {
             shell = makeFallbackShell(in: host.bounds)
         }
@@ -67,12 +69,15 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         // 玻璃投影由私有子层画在视图边界外，裁进圆角避免桌面态露边距时被窗口边界切平出硬边
         shell.layer?.cornerRadius = Self.cornerRadius
         shell.layer?.masksToBounds = true
+        host.onEffectiveAppearanceChange = { [weak self] in self?.refreshGlassTint() }
         host.addSubview(shell)
         let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
         resize.frame = host.bounds
         resize.autoresizingMask = [.width, .height]
         host.addSubview(resize)
         contentView = host
+        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始着色需显式刷新
+        refreshGlassTint()
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
@@ -88,6 +93,14 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         material.wantsLayer = true
         material.addSubview(webView)
         return material
+    }
+
+    static let glassTintAlpha: CGFloat = 0.6
+
+    private func refreshGlassTint() {
+        guard #available(macOS 26.0, *), let glass = glassShell as? NSGlassEffectView else { return }
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        glass.tintColor = dark ? NSColor(srgbRed: 0.07, green: 0.08, blue: 0.10, alpha: Self.glassTintAlpha) : nil
     }
 
     override var canBecomeKey: Bool { true }
@@ -408,5 +421,14 @@ private enum BoardResizeEdge: CaseIterable {
         case .topLeft: return CGRect(x: bounds.minX, y: bounds.maxY - cornerRadius, width: cornerRadius, height: cornerRadius)
         case .topRight: return CGRect(x: bounds.maxX - cornerRadius, y: bounds.maxY - cornerRadius, width: cornerRadius, height: cornerRadius)
         }
+    }
+}
+
+private final class BoardShellHostView: NSView {
+    var onEffectiveAppearanceChange: (() -> Void)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onEffectiveAppearanceChange?()
     }
 }

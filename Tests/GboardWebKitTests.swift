@@ -36,6 +36,49 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
     }
 
+    func testGlassTintFollowsEffectiveAppearance() async throws {
+        guard #available(macOS 26.0, *) else { return }
+        let board = DesktopBoard()
+        defer { board.close() }
+        let glass = try XCTUnwrap(board.contentView?.subviews.first as? NSGlassEffectView)
+        let boardAppearance = board.appearance
+        let appAppearance = NSApp.appearance
+        addTeardownBlock { board.appearance = boardAppearance }
+        addTeardownBlock { NSApp.appearance = appAppearance }
+        let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        let light = try XCTUnwrap(NSAppearance(named: .aqua))
+
+        board.appearance = dark
+        try await waitForGlassTint { glass.tintColor != nil }
+        XCTAssertNotNil(glass.tintColor, "dark appearance should tint the glass shell")
+        guard let tint = glass.tintColor else { return }
+        XCTAssertLessThan(tint.brightnessComponent, 0.2, "the dark glass tint should be dark")
+        XCTAssertEqual(tint.alphaComponent, DesktopBoard.glassTintAlpha, accuracy: 0.0001, "the dark glass tint alpha should match the tuning knob")
+
+        board.appearance = light
+        try await waitForGlassTint { glass.tintColor == nil }
+        XCTAssertNil(glass.tintColor, "light appearance should clear the glass tint")
+
+        board.appearance = nil
+        NSApp.appearance = dark
+        try await waitForGlassTint { glass.tintColor != nil }
+        XCTAssertNotNil(glass.tintColor, "following the app under dark appearance should restore the glass tint")
+        guard let restored = glass.tintColor else { return }
+        XCTAssertLessThan(restored.brightnessComponent, 0.2, "the restored glass tint should be dark")
+
+        NSApp.appearance = light
+        try await waitForGlassTint { glass.tintColor == nil }
+        XCTAssertNil(glass.tintColor, "following the app under light appearance should clear the glass tint")
+    }
+
+    private func waitForGlassTint(_ condition: () -> Bool) async throws {
+        // 外观变化可能晚一轮 run loop 才投递到视图，只能有界轮询等待
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
     func testDesktopContentScaleKeepsVisibleButtonHitAligned() async throws {
         let board = DesktopBoard()
         defer { board.bridge.bootstrapProvider = nil; board.close() }
