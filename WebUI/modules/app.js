@@ -7,11 +7,12 @@ import { applyNativeState, connectNativeState, nativeCommand, reportNativeError,
 import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
-import { closeOpenTagPopoverInPlace } from './tag-picker.js';
+import { cancelTopTransient } from './view-effects.js';
+import { setTagPopover } from './tag-picker.js';
 import { DEFAULT_TAG_COLORS, ICONS } from './icons.js';
 import { formatYMD, getBuckets, localTimestamp, syncCalendar, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
-import { connectAppSettings, THEMES, motionPreference, setReducedMotion, setTheme } from './app-settings.js';
+import { connectAppSettings, THEMES, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
 import { createSeedStore, previewClock, simNow } from './preview-store.js';
 
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
@@ -23,7 +24,7 @@ connectAppSettings({ resetBoardFrame, exitPreview: () => {
 mountPerspectiveDock({ switchWindowView });
 mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
 connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
-  updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion });
+  updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording });
 let frameX = 0;
 let frameY = 0;
 boardWindow.addEventListener('pointerdown', e => {
@@ -83,7 +84,7 @@ document.addEventListener('click', e => {
     perspectiveDock.setExpanded(false);
   }
   if (ui.openTagPopover && !e.target.closest('#tagCreatorBar') && e.target.id !== 'nativeColorInput') {
-    closeOpenTagPopoverInPlace();
+    setTagPopover(null);
   }
   if (ui.focusedId && !e.target.closest('.ex-card.expanded')) {
     focusDeck.setFocused(null);
@@ -99,6 +100,16 @@ const toolSet = document.getElementById('btnToolSettings');
 const overdueBtn = document.getElementById('btnOverdueToggle');
 toolNew.innerHTML = ICONS.plus;
 toolSet.innerHTML = ICONS.settings;
+
+const secondaryViewTriggers = { editor: toolNew, settings: toolSet, overdue: overdueBtn };
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.isComposing || e.repeat) return;
+  if (cancelTopTransient()) { e.preventDefault(); e.stopPropagation(); return; }
+  const trigger = secondaryViewTriggers[ui.view];
+  if (!trigger) return;
+  e.preventDefault();
+  trigger.click();
+}, true);
 
 overdueBtn.addEventListener('click', e => {
   e.stopPropagation();

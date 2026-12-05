@@ -1,38 +1,40 @@
 .settings-stack {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 18px;
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   align-content: start;
-  padding-right: 2px;
+  padding: 2px 2px 12px;
 }
 @container (max-width: 640px) { .settings-stack { grid-template-columns: 1fr; } }
 @container (max-width: 430px) {
   .subview-card { padding: 12px; }
-  .editor-block { padding: 9px; }
-  .weekday-pills { flex-wrap: wrap; }
 }
 .settings-panel {
-  background: var(--card);
-  border-radius: 18px;
-  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
-.settings-sec-title { font-size: 13px; font-weight: 620; color: var(--text); }
+.settings-sec-title {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--text);
+  margin-bottom: 2px;
+}
 .setting-kv {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
+  min-height: 32px;
   font-size: 12.5px;
   color: var(--text-2);
-  padding: 4px 0;
 }
+.setting-kv > span { flex-shrink: 0; }
+.setting-kv .seg-pills { min-width: 0; }
 .seg-pills {
   position: relative;
   display: inline-flex;
@@ -108,6 +110,8 @@
   pointer-events: none;
   color: var(--on-inverse);
 }
+.settings-panel .seg-pill,
+.settings-panel .seg-pill-ghost { padding-inline: 8px; }
 .seg-pill, .seg-pill-ghost {
   appearance: none;
   border: none;

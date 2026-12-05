@@ -1,7 +1,7 @@
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { viewDisposers } from './view-effects.js';
+import { syncTransient, viewDisposers } from './view-effects.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './preview-store.js';
 import { mountBellButton } from './bell-button.js';
@@ -498,6 +498,7 @@ function mountScheduleFields(root, d, clearError) {
       return;
     }
     const switching = Boolean(openCardKey);
+    syncTransient(closeCard, true);
     openCardKey = key;
     calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(onceReminderDate) : null;
     const endAligned = key === 'reminder' || key === 'recurringReminder';
@@ -515,6 +516,7 @@ function mountScheduleFields(root, d, clearError) {
   function closeCard(immediate = false) {
     if (!openCardKey && card.hidden) return;
     openCardKey = null;
+    syncTransient(closeCard, false);
     if (immediate) {
       cardSpring.x = cardSpring.t = 0;
       cardSpring.v = 0;

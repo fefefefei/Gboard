@@ -11,6 +11,14 @@
   flex-direction: column;
   gap: 14px;
 }
+.subview-card[data-module="event-editor"],
+.subview-card[data-module="app-settings"] {
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  gap: 8px;
+}
+.subview-card[data-module="event-editor"] { container-type: size; }
 .subview-head {
   display: flex;
   align-items: center;
@@ -27,7 +35,6 @@
 .editor-stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
@@ -35,21 +42,33 @@
 }
 .editor-block {
   position: relative;
-  background: var(--card);
-  border-radius: var(--r-card);
-  padding: 14px;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
-.field-label {
-  font-size: 11px;
-  font-weight: 560;
-  color: var(--muted);
-  margin-bottom: 5px;
-  display: block;
+.editor-note {
+  flex: 1 1 0;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
 }
-.field-input, .field-textarea, .field-select {
+#edTitle {
+  width: 100%;
+  height: 32px;
+  border: none;
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 540;
+  padding: 4px 0;
+}
+.field-textarea {
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
   border: none;
   outline: none;
@@ -58,11 +77,13 @@
   color: var(--text);
   font-family: var(--font);
   font-size: 13px;
-  padding: 9px 11px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  overflow: auto;
+  resize: none;
   transition: background 0.15s ease;
 }
-.field-input:focus, .field-textarea:focus, .field-select:focus { background: var(--fill-2); }
-.field-textarea { resize: vertical; line-height: 1.45; min-height: 76px; }
+.field-textarea:focus { background: var(--fill-2); }
 .form-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .bell-btn { color: var(--muted); }
@@ -96,13 +117,6 @@
 }
 .editor-collapse.open-overflow > .editor-collapse-inner {
   overflow: visible;
-}
-.field-input.compact-input {
-  height: 30px;
-  padding: 4px 10px;
-  border-radius: 10px;
-  font-size: 12px;
-  background: var(--card);
 }
 .weekday-pills {
   display: flex;

@@ -52,6 +52,14 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
         self.notifications = notifications
         self.launch = launch
         super.init()
+        hotkey.onSummon = { [weak self] in self?.toggleSummon() }
+        hotkey.onCapture = { [weak self] value in
+            guard let self else { return }
+            self.preferences.hotkey = value
+            self.onEvent?("hotkeyDidCapture", ["keyCode": value.keyCode, "modifiers": value.modifiers, "label": value.label, "hotkey": value.label])
+        }
+        hotkey.onCaptureCancel = { [weak self] in self?.onEvent?("hotkeyCaptureDidCancel", [:]) }
+        hotkey.onCaptureError = { [weak self] error in self?.onError?(error) }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didMoveNotification, object: panel)
         center.addObserver(self, selector: #selector(windowFrameChanged), name: NSWindow.didResizeNotification, object: panel)
@@ -60,13 +68,6 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     public func start() throws {
         guard !started else { return }
         started = true
-        hotkey.onSummon = { [weak self] in self?.toggleSummon() }
-        hotkey.onCapture = { [weak self] value in
-            guard let self else { return }
-            self.preferences.hotkey = value
-            self.onEvent?("hotkeyDidCapture", ["keyCode": value.keyCode, "modifiers": value.modifiers, "label": value.label, "hotkey": value.label])
-        }
-        hotkey.onCaptureError = { [weak self] error in self?.onError?(error) }
         try hotkey.register(preferences.hotkey)
         notifications.onAction = { [weak self] eventID, action in
             MainActor.assumeIsolated { self?.onNotificationAction?(eventID, action) }

@@ -27,9 +27,21 @@ function runFlip(containerEl, selector, mutateFn, dur = 280) {
 }
 
 let viewDisposers = [];
+let transients = [];
 function disposeViewEffects() {
   viewDisposers.forEach(fn => fn());
   viewDisposers = [];
+  transients = [];
+}
+function syncTransient(cancel, active) {
+  if (!active) transients = transients.filter(item => item !== cancel);
+  else if (!transients.includes(cancel)) transients.push(cancel);
+}
+function cancelTopTransient() {
+  const cancel = transients.at(-1);
+  if (!cancel) return false;
+  cancel();
+  return true;
 }
 
 function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail } = {}) {
@@ -140,4 +152,4 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
   });
 }
 
-export { runFlip, viewDisposers, disposeViewEffects, mountElasticSegmented };
+export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented };

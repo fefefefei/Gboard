@@ -41,6 +41,8 @@ bash scripts/test_build_scripts.sh
 
 `motion.js` 是弹簧参数与逐帧引擎的唯一来源。`focus-card.js`、`perspective-dock.js`、`hold-confirm.js`、`alert-switch.js`、`tag-picker.js` 与共享控件各自承载对应交互；六个视角的渲染入口独立，`desktop-board.js` 统一管理视角切换与过渡。`styles/` 按对应职责拆分，入口的加载顺序保留原有 CSS 层叠关系。
 
+`Esc` 分层关闭由 `view-effects.js` 的临时态栈承接：快捷键录制、Tag Picker 选色/选图标与 Alert Switch 的可折叠设置卡片在打开时登记、关闭时注销；`app.js` 在捕获阶段先把 `Esc` 交给栈顶临时态，栈空时才关闭次级视角。
+
 增加运行资源时，同步更新 `scripts/webui-resources.txt`。`verify-source.py` 校验清单、全部 JavaScript 语法、模块循环依赖、引用与导出、样式引用及离线资源；可追加构建包内的 WebUI 路径，逐文件校验打包内容：
 
 ```sh

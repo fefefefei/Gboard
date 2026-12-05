@@ -1,8 +1,8 @@
 import { engine } from './motion.js';
-import { boardState, nativeState } from './state.js';
+import { boardState, nativeState, viewState } from './state.js';
 import { escapeHtml } from './event-note.js';
 import { ICONS } from './icons.js';
-import { mountElasticSegmented } from './view-effects.js';
+import { mountElasticSegmented, syncTransient } from './view-effects.js';
 import { isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { syncCalendar } from './calendar.js';
@@ -35,6 +35,16 @@ function setTheme(id) {
 
 systemLight.addEventListener('change', () => setTheme(boardState.store.prefs.theme));
 
+function stopHotkeyRecording(notifyNative = true) {
+  const recorder = viewState.activePane?.querySelector('#recordHotkey');
+  if (!recorder?.classList.contains('key-recording')) return;
+  syncTransient(stopHotkeyRecording, false);
+  if (notifyNative && isNative) nativeCommand('cancelHotkeyCapture').catch(reportNativeError);
+  recorder.classList.remove('key-recording');
+  recorder.setAttribute('aria-pressed', 'false');
+  recorder.textContent = boardState.store.prefs.hotkey;
+}
+
 function renderSettingsView(container) {
   const prefs = boardState.store.prefs;
   const permission = { authorized: '已授权', granted: '已授权', denied: '已拒绝', notDetermined: '未授权', default: '未授权', provisional: '已授权', ephemeral: '已授权' }[nativeState.notificationPermission || window.Notification?.permission] || '不可用';
@@ -42,7 +52,6 @@ function renderSettingsView(container) {
     `<button type="button" class="seg-pill ${prefs[key] === value ? 'on' : ''}" data-pref="${key}" data-value="${value}" aria-pressed="${prefs[key] === value}">${text}</button>`).join('')}</div>`;
   container.innerHTML = `
     <div class="subview-card" data-module="app-settings">
-      <div class="subview-head"><span class="subview-title">设置</span></div>
       <div class="settings-stack" data-scroll="settings">
         <div class="settings-panel">
           <span class="settings-sec-title">窗口</span>
@@ -99,29 +108,24 @@ function renderSettingsView(container) {
   }));
 
   const recorder = container.querySelector('#recordHotkey');
-  function stopRecording() {
-    if (isNative && recorder.classList.contains('key-recording')) nativeCommand('cancelHotkeyCapture').catch(reportNativeError);
-    recorder.classList.remove('key-recording');
-    recorder.setAttribute('aria-pressed', 'false');
-    recorder.textContent = boardState.store.prefs.hotkey;
-  }
   recorder.addEventListener('click', () => {
-    const isRecording = recorder.classList.toggle('key-recording');
-    recorder.setAttribute('aria-pressed', String(isRecording));
-    recorder.textContent = isRecording ? '录制中…' : boardState.store.prefs.hotkey;
-    if (isNative) nativeCommand(isRecording ? 'startHotkeyCapture' : 'cancelHotkeyCapture').catch(reportNativeError);
+    if (recorder.classList.contains('key-recording')) { stopHotkeyRecording(); return; }
+    recorder.classList.add('key-recording');
+    recorder.setAttribute('aria-pressed', 'true');
+    recorder.textContent = '录制中…';
+    syncTransient(stopHotkeyRecording, true);
+    if (isNative) nativeCommand('startHotkeyCapture').catch(reportNativeError);
   });
-  recorder.addEventListener('blur', stopRecording);
+  recorder.addEventListener('blur', () => stopHotkeyRecording());
   recorder.addEventListener('keydown', e => {
     if (isNative) return;
     if (!recorder.classList.contains('key-recording')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.key === 'Escape') { stopRecording(); return; }
     if (e.repeat || ['Control', 'Alt', 'Shift', 'Meta', 'Dead', 'Process'].includes(e.key)) return;
     const modifiers = [e.ctrlKey && '⌃', e.altKey && '⌥', e.shiftKey && '⇧', e.metaKey && '⌘'].filter(Boolean).join('');
     prefs.hotkey = [modifiers, e.code === 'Space' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join(' ');
-    stopRecording();
+    stopHotkeyRecording();
     renderInspectorOnly();
   });
 
@@ -144,4 +148,4 @@ function renderSettingsView(container) {
   });
 }
 
-export { connectAppSettings, THEMES, motionPreference, setTheme, setReducedMotion, renderSettingsView };
+export { connectAppSettings, THEMES, motionPreference, setTheme, setReducedMotion, stopHotkeyRecording, renderSettingsView };

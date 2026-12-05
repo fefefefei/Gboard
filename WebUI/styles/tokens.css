@@ -64,6 +64,8 @@ body[data-theme="light"] {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
 html, body {
   margin: 0;
   padding: 0;

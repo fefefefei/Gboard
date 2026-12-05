@@ -1,7 +1,7 @@
 import { boardState, ui } from './state.js';
 import { getTag, getTagIconSvg, makeOrbBackground } from './tag.js';
 import { ICONS, TAG_ICON_KEYS } from './icons.js';
-import { runFlip } from './view-effects.js';
+import { runFlip, syncTransient } from './view-effects.js';
 import { isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
@@ -14,7 +14,6 @@ function renderTagPickerSection(d) {
     const isOpen = Boolean(ui.tagBarMode);
 
     tpRoot.innerHTML = `
-      <span class="field-label">Tag</span>
       <div class="tag-zone" id="edTagZone">
         ${boardState.store.tags.map(t => `
           <button type="button" class="tag-icon-pill orb-surface ${ui.tagBarMode !== 'create' && d.tagId === t.id ? 'selected' : ''}" data-tag-id="${t.id}" style="background:${makeOrbBackground(t.color)};">
@@ -60,9 +59,6 @@ function renderTagPickerSection(d) {
     const barEl = document.getElementById('tagCreatorBar');
     const toggleBtn = document.getElementById('btnToggleTagCreate');
     const popColorsEl = document.getElementById('popColors');
-    const popIconsEl = document.getElementById('popIcons');
-    const btnExpandColors = document.getElementById('btnExpandColors');
-    const btnExpandIcons = document.getElementById('btnExpandIcons');
     const quickColorsRow = document.getElementById('quickColorsRow');
     const nativeColorInput = document.getElementById('nativeColorInput');
     let overflowTimer = null;
@@ -160,27 +156,12 @@ function renderTagPickerSection(d) {
       renderInspectorOnly();
     }
 
-    function anchorNativeColorInput() {
-      const addBtn = document.getElementById('btnAddColor');
-      const origin = popColorsEl.getBoundingClientRect();
-      const rect = addBtn.getBoundingClientRect();
-      nativeColorInput.style.left = `${Math.round(rect.left - origin.left)}px`;
-      nativeColorInput.style.top = `${Math.round(rect.top - origin.top)}px`;
-    }
-
-    function setOpenPopover(which) {
-      ui.openTagPopover = which;
-      popColorsEl.classList.toggle('open', which === 'colors');
-      popIconsEl.classList.toggle('open', which === 'icons');
-      btnExpandColors.classList.toggle('open', which === 'colors');
-      btnExpandIcons.classList.toggle('open', which === 'icons');
-      if (which === 'colors') anchorNativeColorInput();
-    }
-
+    const cancelTagBar = () => setBarMode(null);
     function setBarMode(nextMode) {
       if (overflowTimer) { clearTimeout(overflowTimer); overflowTimer = null; }
       const prevMode = ui.tagBarMode;
       ui.tagBarMode = nextMode;
+      syncTransient(cancelTagBar, Boolean(nextMode));
       toggleBtn.classList.toggle('rotate-open', nextMode === 'create');
       barEl.classList.toggle('recolor-only', nextMode === 'recolor-default');
 
@@ -214,7 +195,7 @@ function renderTagPickerSection(d) {
           if (ui.tagBarMode) colEl.classList.add('open-overflow');
         }, 280 / engine.timeScale);
       } else {
-        setOpenPopover(null);
+        setTagPopover(null);
         colEl.classList.remove('open-overflow');
         colEl.classList.remove('open');
       }
@@ -296,13 +277,13 @@ function renderTagPickerSection(d) {
       setBarMode(ui.tagBarMode === 'create' ? null : 'create');
     });
 
-    btnExpandColors.addEventListener('click', e => {
+    document.getElementById('btnExpandColors').addEventListener('click', e => {
       e.stopPropagation();
-      setOpenPopover(ui.openTagPopover === 'colors' ? null : 'colors');
+      setTagPopover(ui.openTagPopover === 'colors' ? null : 'colors');
     });
-    btnExpandIcons.addEventListener('click', e => {
+    document.getElementById('btnExpandIcons').addEventListener('click', e => {
       e.stopPropagation();
-      setOpenPopover(ui.openTagPopover === 'icons' ? null : 'icons');
+      setTagPopover(ui.openTagPopover === 'icons' ? null : 'icons');
     });
 
     quickColorsRow.querySelectorAll('[data-pick-color]').forEach(btn => {
@@ -387,6 +368,10 @@ function renderTagPickerSection(d) {
       }
       setBarMode(null);
     });
+
+    // 重渲染会清空临时态栈，而开关状态留在 ui 里，需按当前状态重新登记
+    syncTransient(cancelTagBar, isOpen);
+    syncTransient(cancelTagPopover, ui.openTagPopover !== null);
   }
 function returnDraggedOrb(origin, ghost) {
   const from = ghost.getBoundingClientRect();
@@ -554,12 +539,25 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
   });
 }
 
-function closeOpenTagPopoverInPlace() {
-  ui.openTagPopover = null;
-  document.getElementById('popColors')?.classList.remove('open');
-  document.getElementById('popIcons')?.classList.remove('open');
-  document.getElementById('btnExpandColors')?.classList.remove('open');
-  document.getElementById('btnExpandIcons')?.classList.remove('open');
+function anchorNativeColorInput() {
+  const addBtn = document.getElementById('btnAddColor');
+  const origin = document.getElementById('popColors').getBoundingClientRect();
+  const rect = addBtn.getBoundingClientRect();
+  const input = document.getElementById('nativeColorInput');
+  input.style.left = `${Math.round(rect.left - origin.left)}px`;
+  input.style.top = `${Math.round(rect.top - origin.top)}px`;
 }
 
-export { renderTagPickerSection, closeOpenTagPopoverInPlace };
+const cancelTagPopover = () => setTagPopover(null);
+
+function setTagPopover(which) {
+  ui.openTagPopover = which;
+  syncTransient(cancelTagPopover, which !== null);
+  document.getElementById('popColors')?.classList.toggle('open', which === 'colors');
+  document.getElementById('popIcons')?.classList.toggle('open', which === 'icons');
+  document.getElementById('btnExpandColors')?.classList.toggle('open', which === 'colors');
+  document.getElementById('btnExpandIcons')?.classList.toggle('open', which === 'icons');
+  if (which === 'colors') anchorNativeColorInput();
+}
+
+export { renderTagPickerSection, setTagPopover };

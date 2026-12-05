@@ -1,17 +1,13 @@
 .tag-zone {
   position: relative;
-  border-radius: 14px;
-  padding: 9px;
-  background: var(--vessel);
+  padding: 6px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  border: 1.5px dashed transparent;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition: background 0.2s ease;
 }
 .tag-zone.drag-active {
-  border-color: var(--muted-2);
   background: var(--fill-1);
 }
 .tag-icon-pill {
@@ -27,14 +23,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 32px;
   position: relative;
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
 }
 .tag-icon-pill:hover { transform: scale(1.08); }
 .tag-icon-pill.selected {
-  box-shadow: 0 0 0 2.5px var(--card), 0 0 0 4.5px var(--inverse);
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
   transform: scale(1.06);
 }
+.tag-icon-pill.selected:focus-visible { box-shadow: inset 0 0 0 2px currentColor; }
 .tag-icon-pill.preview-tag,
 .tag-icon-pill.preview-tag:hover,
 .tag-icon-pill.preview-tag.selected { transform: none; }
@@ -42,17 +41,17 @@
 @keyframes orbReveal { from { opacity: 0; } to { opacity: 1; } }
 .tag-icon-pill.dragging-origin { opacity: 0.16; transform: scale(0.9); }
 .tag-icon-pill svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
 }
 
-.tag-icon-pill.returning-origin,
+.tag-icon-pill.returning-origin { transition-property: transform; }
 .swatch-dot.returning-origin { transition-property: transform, box-shadow; }
 
 .tag-drag-ghost {

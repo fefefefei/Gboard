@@ -6,6 +6,7 @@ public final class BoardHotkeyController {
     public var onSummon: (() -> Void)?
     public var onCapture: ((BoardHotkey) -> Void)?
     public var onCaptureError: ((Error) -> Void)?
+    public var onCaptureCancel: (() -> Void)?
     private var hotkeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
     private var monitor: Any?
@@ -42,7 +43,9 @@ public final class BoardHotkeyController {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             if event.keyCode == 53 {
+                // 此处吞掉 Esc 后网页收不到按键，必须另行通知它退出录制态
                 self.cancelCapture()
+                self.onCaptureCancel?()
                 return nil
             }
             let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])

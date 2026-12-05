@@ -4,11 +4,11 @@ import { getBuckets } from './calendar.js';
 import { bridge, isNative } from './environment.js';
 
 let boardWindow, focusDeck, perspectiveDock;
-let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion;
+let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording;
 
 function connectNativeState(dependencies) {
   ({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
-    updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion } = dependencies);
+    updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording } = dependencies);
   if (isNative) bridge.subscribe((event, payload) => {
     if (event === 'stateDidSync') applyNativeState(payload);
     if (event === 'appearanceDidChange') {
@@ -16,11 +16,10 @@ function connectNativeState(dependencies) {
       setTheme(boardState.store.prefs.theme);
     }
     if (event === 'reduceMotionDidChange') setReducedMotion(typeof payload === 'boolean' ? payload : payload.reduceMotion);
-    if (event === 'hotkeyDidCapture') {
-      const hotkey = typeof payload === 'string' ? payload : payload.hotkey;
+    if (event === 'hotkeyDidCapture' || event === 'hotkeyCaptureDidCancel') {
+      const hotkey = event === 'hotkeyDidCapture' && (typeof payload === 'string' ? payload : payload.hotkey);
       if (hotkey) boardState.store.prefs.hotkey = hotkey;
-      const recorder = viewState.activePane?.querySelector('#recordHotkey');
-      if (recorder) { recorder.classList.remove('key-recording'); recorder.setAttribute('aria-pressed', 'false'); recorder.textContent = boardState.store.prefs.hotkey; }
+      stopHotkeyRecording(false);
     }
     if (event === 'notificationPermissionDidChange') {
       nativeState.notificationPermission = typeof payload === 'string' ? payload : payload.notificationPermission;

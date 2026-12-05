@@ -129,12 +129,10 @@ function renderEditorView(container) {
       <form class="editor-stack" id="eventForm" novalidate>
         <div class="editor-block">
           <div>
-            <label class="field-label" for="edTitle">标题</label>
-            <input class="field-input" id="edTitle" value="${escapeHtml(d.title)}" required />
+            <input id="edTitle" aria-label="标题" value="${escapeHtml(d.title)}" required />
           </div>
-          <div>
-            <label class="field-label" for="edNote">备注</label>
-            <textarea class="field-textarea" id="edNote" ${d.note ? 'hidden' : ''}>${escapeHtml(d.note)}</textarea>
+          <div class="editor-note">
+            <textarea class="field-textarea" id="edNote" aria-label="备注" ${d.note ? 'hidden' : ''}>${escapeHtml(d.note)}</textarea>
             <div class="field-textarea markdown-note" id="edNotePreview" role="button" tabindex="0" aria-label="编辑备注" ${d.note ? '' : 'hidden'}>${renderEventNote(d.note)}</div>
           </div>
           <div data-module="tag-picker" id="tagPickerRoot"></div>
