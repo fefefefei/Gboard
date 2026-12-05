@@ -5,11 +5,11 @@
   --card: #1f1f22;
   --surface: #252529;
   --popover: #2a2a2f;
-  --fill-1: rgba(255, 255, 255, 0.075);
-  --fill-2: rgba(255, 255, 255, 0.13);
+  --fill-1: rgba(255, 255, 255, 0.09);
+  --fill-2: rgba(255, 255, 255, 0.145);
   --fill-3: rgba(255, 255, 255, 0.20);
-  --inverse: #f3f2ee;
-  --on-inverse: #141416;
+  --inverse: #dedcd6;
+  --on-inverse: #17171a;
   --on-accent: #ffffff;
   --btn-solid: #313133;
   --text: #f3f2ee;
@@ -45,11 +45,27 @@
 
 body[data-theme="light"] {
   --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
-  --board: rgba(72, 72, 80, 0.92);
-  --vessel: rgba(255, 255, 255, 0.14);
-  --card: #34343c;
-  --surface: #3c3c45;
-  --popover: #45454f;
+  --board: rgba(247, 246, 243, 0.90);
+  --vessel: rgba(24, 24, 26, 0.045);
+  --card: #ffffff;
+  --surface: #eceae5;
+  --popover: #f7f6f3;
+  --fill-1: rgba(24, 24, 26, 0.065);
+  --fill-2: rgba(24, 24, 26, 0.11);
+  --fill-3: rgba(24, 24, 26, 0.17);
+  --inverse: #18181a;
+  --on-inverse: #f7f6f3;
+  --btn-solid: #dcdbd8;
+  --text: #18181a;
+  --text-2: rgba(24, 24, 26, 0.74);
+  --muted: rgba(24, 24, 26, 0.56);
+  --muted-2: rgba(24, 24, 26, 0.36);
+  --overdue: #D92D20;
+  --overdue-wash: rgba(217, 45, 32, 0.095);
+  --overdue-wash-hover: rgba(217, 45, 32, 0.145);
+  --green: #1F8B4C;
+  --green-soft: rgba(31, 139, 76, 0.13);
+  --green-text: #197A42;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

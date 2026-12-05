@@ -27,11 +27,14 @@ test('export marks changes and includes both veils in either theme', () => {
   assert.match(exportPalette('light', tokens, defaults, veil, veil), /veil\.front: #050608 @ 0\.80\nveil\.desktop: #050608 @ 0\.60/);
 });
 
-test('light theme overrides only the background ladder', () => {
+test('light theme overrides the palette that differs from dark', () => {
   const css = fs.readFileSync(`${__dirname}/styles/tokens.css`, 'utf8');
   const light = css.match(/body\[data-theme="light"\]\s*\{([^}]*)\}/)[1];
   const overrides = [...light.matchAll(/(--[\w-]+):/g)].map(match => match[1]);
-  assert.deepEqual(overrides, ['--stage-bg', '--board', '--vessel', '--card', '--surface', '--popover']);
+  assert.deepEqual(overrides, ['--stage-bg', '--board', '--vessel', '--card', '--surface', '--popover',
+    '--fill-1', '--fill-2', '--fill-3', '--inverse', '--on-inverse', '--btn-solid',
+    '--text', '--text-2', '--muted', '--muted-2',
+    '--overdue', '--overdue-wash', '--overdue-wash-hover', '--green', '--green-soft', '--green-text']);
 });
 
 test('no other stylesheet branches on the light theme', () => {

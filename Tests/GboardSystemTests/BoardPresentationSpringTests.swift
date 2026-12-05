@@ -174,14 +174,21 @@ final class BoardPresentationSpringTests: XCTestCase {
     }
 
     func testFocusedVeilIsDenserThanTheUnfocusedVeil() {
-        XCTAssertEqual(BoardPresentationSpring.focusedShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92))
-        XCTAssertEqual(BoardPresentationSpring.unfocusedShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4))
-        let focused = BoardPresentationSpring.focusedShade
-        let unfocused = BoardPresentationSpring.unfocusedShade
-        XCTAssertEqual(focused.red, unfocused.red, "both veils must share one color")
-        XCTAssertEqual(focused.green, unfocused.green, "both veils must share one color")
-        XCTAssertEqual(focused.blue, unfocused.blue, "both veils must share one color")
-        XCTAssertGreaterThan(focused.opacity, unfocused.opacity, "the focused veil must be denser than the unfocused veil")
+        XCTAssertEqual(BoardPresentationSpring.darkVeil, BoardVeilPair(
+            focused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92),
+            unfocused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
+        ))
+        XCTAssertEqual(BoardPresentationSpring.lightVeil, BoardVeilPair(
+            focused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.96),
+            unfocused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.55)
+        ))
+        for pair in [BoardPresentationSpring.darkVeil, BoardPresentationSpring.lightVeil] {
+            XCTAssertEqual(pair.focused.red, pair.unfocused.red, "both veils in one appearance must share one color")
+            XCTAssertEqual(pair.focused.green, pair.unfocused.green, "both veils in one appearance must share one color")
+            XCTAssertEqual(pair.focused.blue, pair.unfocused.blue, "both veils in one appearance must share one color")
+            XCTAssertGreaterThan(pair.focused.opacity, pair.unfocused.opacity, "the focused veil must be denser than the unfocused veil")
+        }
+        XCTAssertLessThan(BoardPresentationSpring.darkVeil.focused.red, BoardPresentationSpring.lightVeil.focused.red, "the dark veil must be darker than the light veil")
     }
 
     func testReducedMotionIsMonotonicWithinTheUnitRangeAndReachesBothTargets() {

@@ -15,6 +15,15 @@ public struct BoardVeilShade: Equatable {
     }
 }
 
+public struct BoardVeilPair: Equatable {
+    public var focused: BoardVeilShade
+    public var unfocused: BoardVeilShade
+
+    public init(focused: BoardVeilShade, unfocused: BoardVeilShade) {
+        self.focused = focused
+        self.unfocused = unfocused
+    }
+}
 public struct BoardPresentationSpring {
     public static let stiffness: CGFloat = 400
     public static let damping: CGFloat = 36
@@ -22,9 +31,15 @@ public struct BoardPresentationSpring {
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
-    // 黑纱只跟窗口是否聚焦：聚焦接近实色，失焦明显透，呼出与停留共用同一档
-    public static let focusedShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92)
-    public static let unfocusedShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
+    // 黑纱只跟窗口是否聚焦；颜色跟外观：深色近黑，浅色近白
+    public static let darkVeil = BoardVeilPair(
+        focused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92),
+        unfocused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
+    )
+    public static let lightVeil = BoardVeilPair(
+        focused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.96),
+        unfocused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.55)
+    )
 
     public private(set) var progress: CGFloat = 0
     public private(set) var velocity: CGFloat = 0

@@ -15,9 +15,10 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
     private(set) weak var veil: NSView?
-    var focusedVeilShade = BoardPresentationSpring.focusedShade { didSet { refreshVeilShade() } }
-    var unfocusedVeilShade = BoardPresentationSpring.unfocusedShade { didSet { refreshVeilShade() } }
+    var darkVeil = BoardPresentationSpring.darkVeil { didSet { refreshVeilShade() } }
+    var lightVeil = BoardPresentationSpring.lightVeil { didSet { refreshVeilShade() } }
     private var veilIsFocused = false
+    private var usesDarkVeil: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
@@ -129,7 +130,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     private func applyVeilShade(to veilLayer: CALayer) {
-        let shade = veilIsFocused ? focusedVeilShade : unfocusedVeilShade
+        let pair = usesDarkVeil ? darkVeil : lightVeil
+        let shade = veilIsFocused ? pair.focused : pair.unfocused
         // alpha 写在背景色上，layer.opacity 保持 1，避免连同网页内容一起淡出
         veilLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
     }
