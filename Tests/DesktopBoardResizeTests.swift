@@ -298,6 +298,42 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
+    func testCursorUpdatesInsideTheResizeBandKeepTheResizeCursor() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 752, height: 518))
+        defer { harness.close() }
+        let board = harness.board
+        let shell = try XCTUnwrap(board.contentView?.subviews.first)
+        let summoned = CACurrentMediaTime()
+        while try XCTUnwrap(shell.layer).affineTransform().a != 1 && CACurrentMediaTime() - summoned < 3 {
+            try await Task.sleep(nanoseconds: 8_000_000)
+        }
+        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 1, accuracy: 0.0001, "the summon must finish before the cursor can be probed")
+        let visible = visibleFrame(board)
+        let inside = pixelAligned(CGPoint(x: visible.minX + 8, y: visible.midY), board)
+        let hit = try XCTUnwrap(board.contentView?.superview?.hitTest(windowPoint(inside, board)))
+        hit.mouseEntered(with: enterExit(.mouseEntered, at: inside, board))
+        XCTAssertTrue(NSCursor.current === NSCursor.frameResize(position: .left, directions: .all), "the left resize band must own the cursor before cursor updates")
+        board.webView.cursorUpdate(with: try enterExitEvent(.cursorUpdate, at: inside, board))
+        let deadline = CACurrentMediaTime() + 0.2
+        while NSCursor.current === NSCursor.frameResize(position: .left, directions: .all) && CACurrentMediaTime() < deadline {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let kept = NSCursor.current === NSCursor.frameResize(position: .left, directions: .all)
+        XCTAssertTrue(kept, "cursor updates inside the resize band must not restyle the cursor, got \(kept ? "the left resize cursor" : NSCursor.current === NSCursor.arrow ? "the arrow cursor" : "a different cursor")")
+        let outside = pixelAligned(CGPoint(x: visible.minX + 28, y: visible.midY), board)
+        NSCursor.frameResize(position: .left, directions: .all).set()
+        board.webView.cursorUpdate(with: try enterExitEvent(.cursorUpdate, at: outside, board))
+        let controlDeadline = CACurrentMediaTime() + 0.2
+        while NSCursor.current !== NSCursor.arrow && CACurrentMediaTime() < controlDeadline {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertTrue(NSCursor.current === NSCursor.arrow, "cursor updates outside the resize band must still reset the cursor to the arrow")
+    }
+
+    private func enterExitEvent(_ type: NSEvent.EventType, at screenPoint: CGPoint, _ board: DesktopBoard) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.enterExitEvent(with: type, location: windowPoint(screenPoint, board), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board.windowNumber, context: nil, eventNumber: 1, trackingNumber: 0, userData: nil))
+    }
+
     func testResizeCountsAsUserFrameAdjustmentUntilTheNextRunLoopTurnAfterRelease() async throws {
         let board = DesktopBoard()
         defer { board.close() }

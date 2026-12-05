@@ -171,6 +171,13 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     fileprivate func beginUserFrameAdjustment() { isUserAdjustingFrame = true }
 
+    fileprivate var resizeOverlay: BoardResizeView? { contentView?.subviews.first { $0 is BoardResizeView } as? BoardResizeView }
+
+    fileprivate func resizeEdge(atWindowPoint point: NSPoint) -> BoardResizeEdge? {
+        guard let host = contentView else { return nil }
+        return resizeOverlay?.edge(at: host.convert(point, from: nil))
+    }
+
     private func beginDrag() {
         guard NSEvent.pressedMouseButtons & 1 == 1, let event = lastMouseDown else { return }
         // 拖拽由 Window Server 接管，进程内不流经 leftMouseDragged，需显式标记用户调整
@@ -191,6 +198,22 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 private final class BoardWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var needsPanelToBecomeKey: Bool { true }
+
+    // tracking area 不理会兄弟视图遮挡，网页悬停与 AppKit 默认光标更新会在缩放热区内抢走光标
+    override func cursorUpdate(with event: NSEvent) {
+        guard (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) == nil else { return }
+        super.cursorUpdate(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) == nil else { return }
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) == nil else { return }
+        super.mouseEntered(with: event)
+    }
 }
 
 private final class BoardResizeView: NSView {
@@ -255,6 +278,8 @@ private final class BoardResizeView: NSView {
         }
         return nil
     }
+
+    func edge(at pointInHost: NSPoint) -> BoardResizeEdge? { resizeEdge(at: convert(pointInHost, from: superview)) }
 
     override func mouseEntered(with event: NSEvent) { refreshCursor(for: event) }
 
