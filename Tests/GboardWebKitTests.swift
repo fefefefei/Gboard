@@ -36,6 +36,33 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
     }
 
+    func testDesktopContentScaleKeepsVisibleButtonHitAligned() async throws {
+        let board = DesktopBoard()
+        defer { board.bridge.bootstrapProvider = nil; board.close() }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return [:] }
+        board.load()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        try await board.webView.evaluateJavaScript("""
+            document.body.innerHTML = '<button id="probe" style="position:fixed;left:0;top:0;width:32px;height:100%;border:0;padding:0;border-radius:0">+</button>';
+            window.probeClicks = 0;
+            document.getElementById('probe').onclick = () => window.probeClicks++;
+            0;
+            """)
+        let webLayer = try XCTUnwrap(board.webView.layer)
+        let root = try XCTUnwrap(board.contentView?.layer)
+        let visiblePoint = webLayer.convert(CGPoint(x: 30, y: board.webView.bounds.midY), to: root)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: visiblePoint, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+            board.sendEvent(event)
+        }
+        let clicks = try await board.webView.callAsyncJavaScript("""
+            for (let i = 0; i < 50 && !window.probeClicks; i++) await new Promise(r => setTimeout(r, 20));
+            return window.probeClicks;
+            """, arguments: [:], in: nil, contentWorld: .page) as? Int
+        XCTAssertEqual(clicks, 1)
+    }
+
     func testPackagedWebUIBootstrapsEmptyStateAndKeepsFrameAcrossViews() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"

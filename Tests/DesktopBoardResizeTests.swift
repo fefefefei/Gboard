@@ -164,6 +164,20 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
+    func testContentScalePreservesVisibleCenterAtEachSizePreset() throws {
+        try withBoard { board in
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+                board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
+                board.contentView?.layoutSubtreeIfNeeded()
+                let layer = try XCTUnwrap(shell.layer)
+                let center = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: layer.superlayer)
+                XCTAssertEqual(center.x, size.width / 2, accuracy: 0.001, "anchor \(layer.anchorPoint), position \(layer.position)")
+                XCTAssertEqual(center.y, size.height / 2, accuracy: 0.001, "anchor \(layer.anchorPoint), position \(layer.position)")
+            }
+        }
+    }
+
     func testDraggingEachEdgeAndCornerMovesOnlyThatSide() throws {
         try withBoard { board in
             let start = board.frame

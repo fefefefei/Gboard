@@ -121,6 +121,23 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: harness.panel.frame.minX - Harness.visibleArea.minX, y: harness.panel.frame.minY - Harness.visibleArea.minY))
     }
 
+    func testManualFrameAdjustmentInterruptsRepeatedResetsAndKeepsTheUserPlacement() async throws {
+        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
+        defer { harness.tearDown() }
+        harness.panel.setFrame(CGRect(x: 100, y: 100, width: 640, height: 470), display: false)
+        for _ in 0..<2 {
+            _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
+            try await Task.sleep(nanoseconds: 80_000_000)
+        }
+        harness.panel.isUserAdjustingFrame = true
+        harness.panel.setFrame(Harness.draggedFrame, display: false)
+        harness.panel.isUserAdjustingFrame = false
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(harness.panel.frame, Harness.draggedFrame)
+        XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: 200, y: 120))
+        XCTAssertEqual(harness.services.preferences.placement?.size, CGSize(width: 760, height: 518))
+    }
+
     func testPermissionRequestFromNotDeterminedAsksSystemAndEmitsChange() async throws {
         let harness = try Harness(initialPermission: "notDetermined", requestedPermission: "authorized")
         defer { harness.tearDown() }

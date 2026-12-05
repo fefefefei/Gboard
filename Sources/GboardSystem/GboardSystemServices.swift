@@ -22,7 +22,7 @@ public protocol BoardPresenting: AnyObject {
 }
 
 @MainActor
-public final class GboardSystemServices: NSObject {
+public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     public var onSummon: (() -> Void)?
     public var onReturnToDesktop: (() -> Void)?
     public var onCalendarSync: (() -> Void)?
@@ -39,6 +39,7 @@ public final class GboardSystemServices: NSObject {
     private let calendarScheduler = BoardCalendarScheduler()
     private var appearanceObservation: NSKeyValueObservation?
     private var applyingFrame = false
+    private var frameAnimation: NSViewAnimation?
     private var fallbackFrame = false
     private var temporaryMouseFrame = false
     private var notificationPermission = "notDetermined"
@@ -151,6 +152,7 @@ public final class GboardSystemServices: NSObject {
     }
 
     public func stop() {
+        cancelFrameAnimation()
         hotkey.stop()
         calendarScheduler.stop()
         appearanceObservation = nil
@@ -202,31 +204,49 @@ public final class GboardSystemServices: NSObject {
 
     private func applyPlacement(anchor: BoardDisplayAnchor, animated: Bool = false) {
         guard let placement = BoardPlacementCalculator.place(memory: preferences.placement, screens: screens, anchor: anchor, mouseLocation: NSEvent.mouseLocation) else { return }
+        cancelFrameAnimation()
         applyingFrame = true
         fallbackFrame = placement.isFallback
         temporaryMouseFrame = anchor == .mouse && placement.screenID != preferences.placement?.screenID
         panel.minSize = CGSize(width: min(BoardPlacementCalculator.minimumSize.width, placement.frame.width), height: min(BoardPlacementCalculator.minimumSize.height, placement.frame.height))
         if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.3
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                panel.animator().setFrame(placement.frame, display: true)
-            } completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.applyingFrame = false
-                    self?.rememberFrame()
-                }
-            }
+            let animation = NSViewAnimation(viewAnimations: [[
+                .target: panel, .startFrame: NSValue(rect: panel.frame), .endFrame: NSValue(rect: placement.frame)
+            ]])
+            animation.duration = 0.3
+            animation.frameRate = 120
+            animation.animationCurve = .easeInOut
+            animation.animationBlockingMode = .nonblocking
+            animation.delegate = self
+            frameAnimation = animation
+            applyingFrame = false
+            animation.start()
         } else {
             panel.setFrame(placement.frame, display: true)
             applyingFrame = false
         }
     }
 
+    nonisolated public func animationDidEnd(_ animation: NSAnimation) {
+        MainActor.assumeIsolated {
+            guard frameAnimation === animation else { return }
+            frameAnimation = nil
+            rememberFrame()
+        }
+    }
+
+    private func cancelFrameAnimation() {
+        let animation = frameAnimation
+        frameAnimation = nil
+        animation?.stop()
+    }
+
     @objc private func windowFrameChanged() {
         guard !applyingFrame else { return }
         let eventType = NSApp.currentEvent?.type
-        guard (panel as? BoardUserFrameAdjusting)?.isUserAdjustingFrame == true || eventType == .leftMouseDragged || eventType == .leftMouseUp else { return }
+        let userAdjusting = (panel as? BoardUserFrameAdjusting)?.isUserAdjustingFrame ?? (eventType == .leftMouseDragged || eventType == .leftMouseUp)
+        guard userAdjusting else { return }
+        cancelFrameAnimation()
         fallbackFrame = false
         temporaryMouseFrame = false
         rememberFrame()
