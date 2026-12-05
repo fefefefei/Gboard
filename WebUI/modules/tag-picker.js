@@ -10,9 +10,14 @@ import { TOKENS, clamp, engine, mk } from './motion.js';
 const TAG_PICKER = {
   size: 32, scale: 1.3, radius: 46, lightness: 58,
   huePerPoint: 1, saturationPerPoint: 0.4, snap: 10, release: 20,
-  openGuard: 0.24, phaseGuard: 0.22, iconStep: 18, iconRest: 0.12
+  openGuard: 0.24, phaseGuard: 0.22, iconStep: 18, iconRest: 0.12,
+  restDistance: 0.002, restSpeed: 0.04
 };
 let gesture = null;
+
+function tagSpringAtRest(spring) {
+  return Math.abs(spring.x - spring.t) < TAG_PICKER.restDistance && Math.abs(spring.v) < TAG_PICKER.restSpeed;
+}
 
 function renderTagPickerSection(d) {
   const root = document.getElementById('tagPickerRoot');
@@ -166,6 +171,10 @@ function beginTagGesture(source, tag, commit) {
   }
 
   function close(save) {
+    if (save) {
+      iconOffset = Math.round(iconOffset);
+      iconScroll.t = iconOffset;
+    }
     confirmed = save;
     phase = 'closing';
     overlay.dataset.tagGesture = phase;
@@ -269,7 +278,7 @@ function beginTagGesture(source, tag, commit) {
       el.style.opacity = String(visible ? depth ** 3 * clamp(film.x, 0, 1) : 0);
       el.setAttribute('aria-hidden', String(!visible || film.x < 0.01));
     });
-    if (phase === 'closing' && Math.abs(expand.x) < 0.002 && Math.abs(expand.v) < 0.04 && Math.abs(film.x) < 0.002 && Math.abs(film.v) < 0.04) finish();
+    if (phase === 'closing' && tagSpringAtRest(expand) && tagSpringAtRest(film) && (!confirmed || tagSpringAtRest(iconScroll))) finish();
   }
 
   gesture = { source, cancel, get closing() { return phase === 'closing'; }, reopen() {
@@ -330,7 +339,7 @@ function returnDraggedOrb(origin, ghost) {
     handoff = Math.max(handoff, clamp((progress.x - 0.9) / 0.1, 0, 1));
     ghost.style.opacity = String(1 - handoff);
     origin.style.opacity = String(initialOpacity + (1 - initialOpacity) * handoff);
-    if (Math.abs(progress.x - 1) < 0.002 && Math.abs(progress.v) < 0.04) finish();
+    if (tagSpringAtRest(progress)) finish();
   }
 
   draw();
@@ -348,7 +357,7 @@ function dismissDraggedOrb(origin, ghost, onDelete) {
     ghost.style.opacity = String(p);
     ghost.style.transform = `translate(-50%, -50%) scale(${1.16 + (1 - p) * 0.32})`;
     origin.style.opacity = String(p * 0.16);
-    if (Math.abs(progress.x) < 0.002 && Math.abs(progress.v) < 0.04) {
+    if (tagSpringAtRest(progress)) {
       engine.springs.delete(progress);
       engine.frameHooks.delete(draw);
       ghost.remove();

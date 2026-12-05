@@ -35,6 +35,23 @@ final class TagPickerWebKitTests: XCTestCase {
         XCTAssertFalse(board.cursor.isLocked)
     }
 
+    func testImmediateConfirmationWaitsForTheIconSnapTarget() async throws {
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        defer { board.close() }
+        try await board.open("editor")
+        try await board.beginTagPicker()
+        try await Task.sleep(nanoseconds: 350_000_000)
+        try board.tagMouse(.leftMouseDown)
+        try await Task.sleep(nanoseconds: 350_000_000)
+        // NSEvent 的合成位移截成 Int16，此长路径从桥接接缝进入。
+        board.board.bridge.send(event: "tagGestureInput", payload: ["kind": "move", "dx": 180018, "dy": 0])
+        try board.tagMouse(.leftMouseDown)
+        _ = try await board.evaluate("await window.__layout.waitUntil(() => !document.querySelector('[data-tag-gesture]') && document.querySelectorAll('#edTagZone [data-tag-id]').length === 2);")
+        let tags = try await board.tags()
+        XCTAssertEqual(tags.last?["icon"] as? String, "activity", "10,001 icon steps wrap 25 presets to activity")
+        XCTAssertFalse(board.cursor.isLocked)
+    }
+
     func testExistingColorUsesTenPointSnapAndTwentyPointReleaseWithoutWritingCancelledChanges() async throws {
         let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 1)
         defer { board.close() }
@@ -282,7 +299,10 @@ private extension DesktopBoardHarness {
         let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: .zero, mouseButton: .left))
         event.setIntegerValueField(.mouseEventDeltaX, value: dx)
         event.setIntegerValueField(.mouseEventDeltaY, value: dy)
-        NSApp.sendEvent(try XCTUnwrap(NSEvent(cgEvent: event)))
+        let native = try XCTUnwrap(NSEvent(cgEvent: event))
+        XCTAssertEqual(native.deltaX, Double(dx), accuracy: 0.001)
+        XCTAssertEqual(native.deltaY, Double(dy), accuracy: 0.001)
+        NSApp.sendEvent(native)
     }
 
     func orbState() async throws -> [String: Any] {
