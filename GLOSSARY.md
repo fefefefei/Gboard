@@ -96,3 +96,13 @@ _Avoid_: 订阅按钮、提醒复选框、Schedule Switch、定时管理台
 **App Identity（应用身份）**:
 应用包的 Bundle ID，决定运行数据与偏好的归属，不依赖环境变量。正式版为 `com.fefefefei.Gboard`（Release 构建，数据目录 `~/Library/Application Support/Gboard`），开发版为 `com.fefefefei.Gboard.dev`（Debug 构建，显示名 Gboard Dev，数据目录 `~/Library/Application Support/Gboard-Dev`），测试宿主为 `com.fefefefei.Gboard.test`（仅供 XCTest 运行，不创建数据目录）。身份到数据目录名的映射以 `Sources/GboardSystem/BoardIdentity.swift` 为唯一来源。
 _Avoid_: 构建变体、Flavor、Profile、打包环境
+
+### 系统接缝
+
+**BoardPresentationSpring（看板表现弹簧）**:
+纯值弹簧状态机，唯一持有 Desktop Board 呼出与退回的进度、速度、峰值及全部表现常量（桌面缩放 `0.94`、透明度、降层交叉点与静止阈值）；原生宿主只注入时间戳同步步进并应用其输出，测试在此边界以 `120` Hz 与 `60` Hz 同步步进，真实窗口仅保留一条 display link → 弹簧 → layer 的冒烟接线。
+_Avoid_: 动画常量表、缩放动画管理器
+
+**BoardFrameAnimating（看板复位动画器）**:
+Desktop Board 复位 frame 动画的系统接口边界，默认实现 `NativeBoardFrameAnimating` 原样包装 `NSViewAnimation`（`0.3 s`、`120` fps、缓入缓出、非阻塞）；服务层在此边界注入测试替身同步断言复位决定，真实动画路径另做实机验收。
+_Avoid_: 窗口动画类、复位动画管理器

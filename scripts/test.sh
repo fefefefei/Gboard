@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/build-core.sh"
 
-pure_logic_tests=(BoardEngineTests BoardPlacementCalculatorTests BoardIdentityTests NativeNotificationSyncPlanTests NativeNotificationActionRouteTests GboardBridgeTests)
+pure_logic_tests=(BoardEngineTests BoardPlacementCalculatorTests BoardIdentityTests NativeNotificationSyncPlanTests NativeNotificationActionRouteTests GboardBridgeTests BoardPresentationSpringTests)
 
 static_checks() {
     python3 "$project_dir/scripts/verify-source.py"
