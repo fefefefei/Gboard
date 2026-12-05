@@ -326,9 +326,9 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: Any]]
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
-            "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
+            "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.6)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
             "light": (["rgb(24, 24, 26)", "rgba(24, 24, 26, 0.56)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
-            "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.54)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
+            "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.6)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
         ]
         for (theme, expected) in expectations {
             let sample = try XCTUnwrap(samples[theme])

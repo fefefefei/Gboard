@@ -1,21 +1,21 @@
 :root {
   --stage-bg: radial-gradient(110% 90% at 78% 12%, #24211f 0%, #141518 46%, #0b0c0e 100%);
   --board: rgba(23, 23, 25, 0.86);
-  --vessel: rgba(255, 255, 255, 0.044);
+  --vessel: rgba(255, 255, 255, 0.1);
   --card: rgba(31, 31, 34, 0.6);
   --surface: rgba(37, 37, 41, 0.6);
   --popover: rgba(42, 42, 47, 0.6);
-  --fill-1: rgba(255, 255, 255, 0.09);
-  --fill-2: rgba(255, 255, 255, 0.145);
-  --fill-3: rgba(255, 255, 255, 0.20);
+  --fill-1: rgba(255, 255, 255, 0.1);
+  --fill-2: rgba(255, 255, 255, 0.1);
+  --fill-3: rgba(255, 255, 255, 0.1);
   --inverse: #dedcd6;
   --on-inverse: #17171a;
   --on-accent: #ffffff;
   --btn-solid: #313133;
   --text: #f3f2ee;
-  --text-2: rgba(243, 242, 238, 0.72);
-  --muted: rgba(243, 242, 238, 0.54);
-  --muted-2: rgba(243, 242, 238, 0.34);
+  --text-2: rgba(243, 242, 238, 0.6);
+  --muted: rgba(243, 242, 238, 0.6);
+  --muted-2: rgba(243, 242, 238, 0.6);
   --overdue: #FF4D42;
   --overdue-wash: rgba(255, 77, 66, 0.14);
   --overdue-wash-hover: rgba(255, 77, 66, 0.21);
