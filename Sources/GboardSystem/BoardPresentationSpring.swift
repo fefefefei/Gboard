@@ -22,9 +22,9 @@ public struct BoardPresentationSpring {
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
-    // 黑纱画在玻璃之上，alpha 决定玻璃透出多少；两组值拉开，聚焦接近实色，停留明显透
-    public static let frontShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92)
-    public static let desktopShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
+    // 黑纱只跟窗口是否聚焦：聚焦接近实色，失焦明显透，呼出与停留共用同一档
+    public static let focusedShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92)
+    public static let unfocusedShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
 
     public private(set) var progress: CGFloat = 0
     public private(set) var velocity: CGFloat = 0
@@ -35,16 +35,6 @@ public struct BoardPresentationSpring {
     private var stepTime: TimeInterval?
 
     public var scale: CGFloat { Self.desktopScale + (1 - Self.desktopScale) * progress }
-    public func veilShade(front: BoardVeilShade = Self.frontShade, desktop: BoardVeilShade = Self.desktopShade) -> BoardVeilShade {
-        let amount = min(1, max(0, progress))
-        func channel(_ summoned: CGFloat, _ resting: CGFloat) -> CGFloat { resting + (summoned - resting) * amount }
-        return BoardVeilShade(
-            red: channel(front.red, desktop.red),
-            green: channel(front.green, desktop.green),
-            blue: channel(front.blue, desktop.blue),
-            opacity: channel(front.opacity, desktop.opacity)
-        )
-    }
 
     public init() {}
 

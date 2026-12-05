@@ -107,7 +107,7 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
                 probe.remove();
                 return result;
                 """, ["names": requested]) as? [String: String] ?? [:]
-            return ["theme": theme, "tokens": values, "veil": ["front": shade(board.frontVeilShade), "desktop": shade(board.desktopVeilShade)], "preview": preview]
+            return ["theme": theme, "tokens": values, "veil": ["focused": shade(board.focusedVeilShade), "unfocused": shade(board.unfocusedVeilShade)], "preview": preview]
         case "writeToken":
             guard let name = payload["name"] as? String, names.contains(name), let value = payload["value"] as? String else { throw failure("颜色无效") }
             _ = try await boardScript("if (!CSS.supports('color', value)) throw new Error('Invalid color'); document.body.style.setProperty(name, value);", ["name": name, "value": value])
@@ -115,8 +115,8 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
         case "writeVeil":
             guard let state = payload["state"] as? String, let color = payload["color"] as? [String: Double], let red = color["r"], let green = color["g"], let blue = color["b"], let opacity = payload["opacity"] as? Double, [red, green, blue, opacity].allSatisfy({ (0...1).contains($0) }) else { throw failure("黑纱颜色无效") }
             let shade = BoardVeilShade(red: red, green: green, blue: blue, opacity: opacity)
-            if state == "front" { board.frontVeilShade = shade }
-            else if state == "desktop" { board.desktopVeilShade = shade }
+            if state == "focused" { board.focusedVeilShade = shade }
+            else if state == "unfocused" { board.unfocusedVeilShade = shade }
             else { throw failure("黑纱状态无效") }
         case "resetVeil": resetVeil()
         case "setPreview":
@@ -135,8 +135,8 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
     }
 
     private func resetVeil() {
-        board.frontVeilShade = BoardPresentationSpring.frontShade
-        board.desktopVeilShade = BoardPresentationSpring.desktopShade
+        board.focusedVeilShade = BoardPresentationSpring.focusedShade
+        board.unfocusedVeilShade = BoardPresentationSpring.unfocusedShade
     }
 
     private func shade(_ shade: BoardVeilShade) -> [String: CGFloat] {

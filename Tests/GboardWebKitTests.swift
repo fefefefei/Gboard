@@ -62,38 +62,28 @@ final class GboardWebKitTests: XCTestCase {
         let light = try XCTUnwrap(NSAppearance(named: .aqua))
 
         board.appearance = dark
-        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) }
-        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.desktopShade, "the desktop veil must paint under the dark appearance")
+        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.unfocusedShade) }
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.unfocusedShade, "the unfocused veil must paint under the dark appearance")
 
         board.appearance = nil
         NSApp.appearance = light
-        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) }
-        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.desktopShade, "following the light appearance must keep the same veil")
+        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.unfocusedShade) }
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.unfocusedShade, "following the light appearance must keep the same veil")
     }
 
-    func testPresentationVeilSettlesAtFrontAndDesktopShades() async throws {
+    func testVeilFollowsWindowFocus() async throws {
         guard #available(macOS 26.0, *) else { return }
-        let board = DesktopBoard(reduceMotion: { false })
+        let board = DesktopBoard()
         defer { board.close() }
         let veilLayer = try XCTUnwrap(veilLayer(of: board))
-        let boardAppearance = board.appearance
-        addTeardownBlock { board.appearance = boardAppearance }
-        board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
-        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) }
-        board.showFront()
-        let frontDeadline = CACurrentMediaTime() + 3
-        while CACurrentMediaTime() < frontDeadline {
-            if veilShadeMatches(veilLayer, BoardPresentationSpring.frontShade) { break }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.frontShade, "summon must settle the veil at the front shade")
-        board.returnToDesktop()
-        let desktopDeadline = CACurrentMediaTime() + 3
-        while CACurrentMediaTime() < desktopDeadline {
-            if veilShadeMatches(veilLayer, BoardPresentationSpring.desktopShade) { break }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.desktopShade, "return must settle the veil at the desktop shade")
+        try await waitForVeilShade { veilShadeMatches(veilLayer, BoardPresentationSpring.unfocusedShade) }
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.unfocusedShade, "a board that never took focus must stay transparent")
+
+        board.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: board))
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.focusedShade, "gaining key must make the board solid")
+
+        board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
+        try assertVeilLayer(veilLayer, equals: BoardPresentationSpring.unfocusedShade, "losing key must make the board transparent again")
     }
 
     func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
@@ -212,7 +202,7 @@ final class GboardWebKitTests: XCTestCase {
         var status: [String: Any] = [:]
         for _ in 0..<200 {
             status = (try? await palette.webView.evaluateJavaScript("""
-                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, veilEnabled: !document.querySelector('[data-name="veil.front"] input').disabled })
+                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, veilEnabled: !document.querySelector('[data-name="veil.focused"] input').disabled })
                 """) as? [String: Any]) ?? [:]
             if status["theme"] as? String == "浅色" { break }
             try await Task.sleep(nanoseconds: 20_000_000)

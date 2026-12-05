@@ -104,7 +104,7 @@
       }
       return groups.get(name);
     }
-    for (const [key, label] of [['front', '呼出黑纱'], ['desktop', '停留黑纱']]) {
+    for (const [key, label] of [['focused', '聚焦黑纱'], ['unfocused', '失焦黑纱']]) {
       addRow(group('黑纱'), label, `veil.${key}`, formatVeil(state.veil[key]), formatVeil(veilDefaults[key]), value => {
         const [hex, opacity] = value.split(' @ '); const color = parseColor(hex);
         const next = { r: color.r / 255, g: color.g / 255, b: color.b / 255, opacity: Number(opacity) };

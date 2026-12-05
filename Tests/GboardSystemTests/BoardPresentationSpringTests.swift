@@ -173,101 +173,15 @@ final class BoardPresentationSpringTests: XCTestCase {
         }
     }
 
-    func testSummonSettlesExactlyAtTheFrontShade() {
-        for fps in [120.0, 60.0] {
-            let dt = 1 / fps
-            var time = 0.0
-            var spring = BoardPresentationSpring()
-            spring.summon(at: time)
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-            }
-            XCTAssertTrue(spring.isSettled, "summon must settle at \(fps) Hz")
-            XCTAssertEqual(spring.veilShade(), BoardPresentationSpring.frontShade, "the summoned veil must settle exactly at the front shade at \(fps) Hz")
-        }
-    }
-
-    func testReturnSettlesExactlyAtTheDesktopShade() {
-        for fps in [120.0, 60.0] {
-            let dt = 1 / fps
-            var time = 0.0
-            var spring = BoardPresentationSpring()
-            spring.summon(at: time)
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-            }
-            spring.returnToDesktop(at: time)
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-            }
-            XCTAssertTrue(spring.isSettled, "the return must settle at \(fps) Hz")
-            XCTAssertEqual(spring.veilShade(), BoardPresentationSpring.desktopShade, "the returned veil must settle exactly at the desktop shade at \(fps) Hz")
-        }
-    }
-
-    func testCustomShadePairInterpolatesBetweenItsOwnEnds() {
-        let summoned = BoardVeilShade(red: 0.2, green: 0.2, blue: 0.2, opacity: 0.5)
-        let resting = BoardVeilShade(red: 0.1, green: 0.1, blue: 0.1, opacity: 1)
-        for fps in [120.0, 60.0] {
-            let dt = 1 / fps
-            var time = 0.0
-            var spring = BoardPresentationSpring()
-            spring.summon(at: time)
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-            }
-            XCTAssertEqual(spring.veilShade(front: summoned, desktop: resting), summoned, "the custom pair must settle exactly at its own front shade at \(fps) Hz")
-            spring.returnToDesktop(at: time)
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-                let shade = spring.veilShade(front: summoned, desktop: resting)
-                XCTAssertLessThanOrEqual(shade.red, summoned.red, "custom pair interpolation must stay within its own front red at \(fps) Hz")
-                XCTAssertGreaterThanOrEqual(shade.red, resting.red, "custom pair interpolation must stay within its own desktop red at \(fps) Hz")
-                XCTAssertGreaterThanOrEqual(shade.opacity, summoned.opacity, "custom pair interpolation must stay within its own front opacity at \(fps) Hz")
-                XCTAssertLessThanOrEqual(shade.opacity, resting.opacity, "custom pair interpolation must stay within its own desktop opacity at \(fps) Hz")
-            }
-            XCTAssertEqual(spring.veilShade(front: summoned, desktop: resting), resting, "the custom pair must settle exactly at its own desktop shade at \(fps) Hz")
-        }
-    }
-
-    func testFrontVeilIsDenserThanTheDesktopVeil() {
-        XCTAssertEqual(BoardPresentationSpring.frontShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92))
-        XCTAssertEqual(BoardPresentationSpring.desktopShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4))
-        let front = BoardPresentationSpring.frontShade
-        let desktop = BoardPresentationSpring.desktopShade
-        XCTAssertEqual(front.red, desktop.red, "both veils must share one color")
-        XCTAssertEqual(front.green, desktop.green, "both veils must share one color")
-        XCTAssertEqual(front.blue, desktop.blue, "both veils must share one color")
-        XCTAssertGreaterThan(front.opacity, desktop.opacity, "the front veil must be denser than the desktop veil")
-    }
-
-    func testReturnLowersTheVeilOpacityMonotonicallyPerStep() {
-        for fps in [120.0, 60.0] {
-            let dt = 1 / fps
-            var time = 0.0
-            var spring = BoardPresentationSpring()
-            spring.summon(at: time)
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-            }
-            spring.returnToDesktop(at: time)
-            var previous = spring.veilShade()
-            while !spring.isSettled && time < 5 {
-                time += dt
-                spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
-                let shade = spring.veilShade()
-                XCTAssertLessThanOrEqual(shade.opacity, previous.opacity, "the veil must not turn denser while returning at \(fps) Hz")
-                previous = shade
-            }
-            XCTAssertTrue(spring.isSettled, "the return must settle at \(fps) Hz")
-            XCTAssertEqual(spring.veilShade(), BoardPresentationSpring.desktopShade, "the returned veil must settle exactly at the desktop shade at \(fps) Hz")
-        }
+    func testFocusedVeilIsDenserThanTheUnfocusedVeil() {
+        XCTAssertEqual(BoardPresentationSpring.focusedShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92))
+        XCTAssertEqual(BoardPresentationSpring.unfocusedShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4))
+        let focused = BoardPresentationSpring.focusedShade
+        let unfocused = BoardPresentationSpring.unfocusedShade
+        XCTAssertEqual(focused.red, unfocused.red, "both veils must share one color")
+        XCTAssertEqual(focused.green, unfocused.green, "both veils must share one color")
+        XCTAssertEqual(focused.blue, unfocused.blue, "both veils must share one color")
+        XCTAssertGreaterThan(focused.opacity, unfocused.opacity, "the focused veil must be denser than the unfocused veil")
     }
 
     func testReducedMotionIsMonotonicWithinTheUnitRangeAndReachesBothTargets() {

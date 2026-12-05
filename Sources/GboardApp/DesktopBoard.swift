@@ -15,8 +15,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
     private(set) weak var veil: NSView?
-    var frontVeilShade = BoardPresentationSpring.frontShade { didSet { refreshVeilShade() } }
-    var desktopVeilShade = BoardPresentationSpring.desktopShade { didSet { refreshVeilShade() } }
+    var focusedVeilShade = BoardPresentationSpring.focusedShade { didSet { refreshVeilShade() } }
+    var unfocusedVeilShade = BoardPresentationSpring.unfocusedShade { didSet { refreshVeilShade() } }
+    private var veilIsFocused = false
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
@@ -128,7 +129,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     private func applyVeilShade(to veilLayer: CALayer) {
-        let shade = presentationSpring.veilShade(front: frontVeilShade, desktop: desktopVeilShade)
+        let shade = veilIsFocused ? focusedVeilShade : unfocusedVeilShade
         // alpha 写在背景色上，layer.opacity 保持 1，避免连同网页内容一起淡出
         veilLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
     }
@@ -219,7 +220,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shell.layer?.setAffineTransform(transform)
-        if let veilLayer = veil?.layer { applyVeilShade(to: veilLayer) }
         CATransaction.commit()
     }
 
@@ -248,7 +248,14 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         performDrag(with: event)
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        veilIsFocused = true
+        refreshVeilShade()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
+        veilIsFocused = false
+        refreshVeilShade()
         #if DEBUG
         if keepsFrontOnResignKey { return }
         #endif
