@@ -10,6 +10,7 @@
   --fill-3: rgba(255, 255, 255, 0.20);
   --inverse: #f3f2ee;
   --on-inverse: #141416;
+  --on-accent: #ffffff;
   --btn-solid: #313133;
   --text: #f3f2ee;
   --text-2: rgba(243, 242, 238, 0.72);
@@ -21,6 +22,9 @@
   --green: #34C759;
   --green-soft: rgba(52, 199, 89, 0.16);
   --green-text: #4cd964;
+  --picker-glow: #ebeffc;
+  --confetti-tag: #3898FF;
+  --confetti-gold: #E5A910;
   --perspective-size: 48px;
   --tag-size: 20px;
   --tag-glyph-size: 11px;

@@ -217,7 +217,7 @@
 }
 .col-pane.compressed .ex-more { display: none; }
 .ex-card { --action-cover: var(--surface); }
-.ex-card.overdue { --action-cover: color-mix(in srgb, var(--surface), #ff4d42 21%); }
+.ex-card.overdue { --action-cover: color-mix(in srgb, var(--surface), var(--overdue) 21%); }
 .ex-card.completed-card { --action-cover: color-mix(in srgb, var(--surface), var(--text) 8%); }
 .ex-card.expanded, .ex-card.overdue.expanded, .ex-card.completed-card.expanded { background: var(--action-cover); }
 .ex-more::before {

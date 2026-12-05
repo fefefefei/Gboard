@@ -139,7 +139,7 @@
 }
 .overdue-trigger-btn:hover { background: var(--overdue-wash-hover); transform: scale(1.06); }
 .overdue-trigger-btn:active { transform: scale(0.9); }
-.overdue-trigger-btn.active { background: var(--overdue); color: #ffffff; }
+.overdue-trigger-btn.active { background: var(--overdue); color: var(--on-accent); }
 .overdue-trigger-btn svg {
   width: 17px; height: 17px;
   fill: none; stroke: currentColor; stroke-width: 1.9;
@@ -154,7 +154,7 @@
   padding: 0 4px;
   border-radius: 999px;
   background: var(--overdue);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
   line-height: 15px;

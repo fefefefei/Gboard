@@ -53,7 +53,7 @@
   height: 38px;
   border-radius: 50%;
   background: var(--green);
-  color: #ffffff;
+  color: var(--on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
