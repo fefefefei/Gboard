@@ -127,7 +127,6 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
-    // 玻璃分支的外壳之上垫了底板，降级分支里材质仍占首位
     private func shellLayer(of board: DesktopBoard) throws -> CALayer {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
