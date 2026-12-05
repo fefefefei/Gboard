@@ -112,7 +112,10 @@ final class GboardSystemServicesTests: XCTestCase {
         harness.services.preferences.placement = BoardPlacementCalculator.remember(frame: resized, screen: BoardScreen(id: "main", visibleFrame: Harness.visibleArea, isMain: true))
         _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
         XCTAssertNotEqual(harness.panel.frame.size, CGSize(width: 364, height: 382), "reset must transition smoothly")
-        for _ in 0..<60 where harness.panel.frame.size != CGSize(width: 364, height: 382) {
+        let target = CGRect(x: Harness.visibleArea.midX - 182, y: Harness.visibleArea.midY - 191, width: 364, height: 382)
+        let relativeOrigin = CGPoint(x: target.minX - Harness.visibleArea.minX, y: target.minY - Harness.visibleArea.minY)
+        for _ in 0..<60 {
+            if harness.panel.frame == target && harness.services.preferences.placement?.relativeOrigin == relativeOrigin { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(harness.panel.frame.size, CGSize(width: 364, height: 382))

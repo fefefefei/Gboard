@@ -3,10 +3,11 @@ import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
-    private static let presentationStiffness: CGFloat = 260
-    private static let presentationDamping: CGFloat = 24
-    private static let desktopScale: CGFloat = 0.96
-    private static let desktopOpacity: CGFloat = 0.88
+    private static let presentationStiffness: CGFloat = 400
+    private static let presentationDamping: CGFloat = 36
+    private static let desktopScale: CGFloat = 0.94
+    private static let desktopOpacity: CGFloat = 0.92
+    private static let desktopCrossingProgress: CGFloat = 0.18
     private static let presentationRestPixels: CGFloat = 0.5
     private static let presentationRestPixelsPerSecond: CGFloat = 6
 
@@ -17,7 +18,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private(set) var isFront = false
     private var presentationProgress: CGFloat = 0
     private var presentationVelocity: CGFloat = 0
-    private var presentationTimer: Timer?
+    private var presentationDisplayLink: CADisplayLink?
     private var presentationTime = CACurrentMediaTime()
     private let reduceMotion: () -> Bool
     private var shell: NSView!
@@ -137,14 +138,14 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     private func animatePresentation() {
-        guard presentationTimer == nil else { return }
+        guard presentationDisplayLink == nil else { return }
         presentationTime = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1 / 120, repeats: true) { [weak self] _ in self?.stepPresentation() }
-        presentationTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        let link = shell.displayLink(target: self, selector: #selector(stepPresentation))
+        presentationDisplayLink = link
+        link.add(to: .main, forMode: .common)
     }
 
-    private func stepPresentation() {
+    @objc private func stepPresentation() {
         let now = CACurrentMediaTime()
         let step = CGFloat(min(now - presentationTime, 1 / 30)) / 4
         presentationTime = now
@@ -168,11 +169,12 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         if settled {
             presentationProgress = target
             presentationVelocity = 0
-            presentationTimer?.invalidate()
-            presentationTimer = nil
+            presentationDisplayLink?.invalidate()
+            presentationDisplayLink = nil
         }
         applyPresentation()
-        if settled && !isFront { lowerToDesktop() }
+        // 趁镜头仍在收回时切换材质采样背景，避免静止后再跳变。
+        if !isFront && presentationProgress <= Self.desktopCrossingProgress && level == .floating { lowerToDesktop() }
     }
 
     private func applyPresentation() {
@@ -188,8 +190,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     func windowDidResize(_ notification: Notification) { applyPresentation() }
 
     override func close() {
-        presentationTimer?.invalidate()
-        presentationTimer = nil
+        presentationDisplayLink?.invalidate()
+        presentationDisplayLink = nil
         super.close()
     }
 
