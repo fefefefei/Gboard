@@ -9,6 +9,7 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
     private(set) var webView: WKWebView!
     private(set) var window: NSWindow!
     private var names: Set<String> = []
+    private var backgroundNames: Set<String> = []
     private var needsThemeReset = false
     private var theme: String
     private var preview: String { board.isFront ? "front" : "desktop" }
@@ -96,8 +97,14 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
         switch command {
         case "read":
             guard let requested = payload["names"] as? [String], requested.allSatisfy({ $0.range(of: "^--[a-z0-9-]+$", options: .regularExpression) != nil }) else { throw failure("颜色名称无效") }
+            let backgrounds = payload["backgrounds"] as? [String] ?? []
+            guard Set(backgrounds).isSubset(of: Set(requested)) else { throw failure("背景名称无效") }
             names.formUnion(requested)
-            if needsThemeReset { try await resetTokens(); needsThemeReset = false }
+            backgroundNames.formUnion(backgrounds)
+            if needsThemeReset {
+                _ = try await boardScript("for (const name of names) document.body.style.removeProperty(name);", ["names": Array(backgroundNames)])
+                needsThemeReset = false
+            }
             let expectedTheme = theme
             let values = try await boardScript("""
                 for (let i = 0; i < 150 && document.body.dataset.theme !== expectedTheme; i++) await new Promise(resolve => setTimeout(resolve, 20));

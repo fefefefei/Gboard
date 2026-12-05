@@ -178,7 +178,7 @@
   gap: 5px;
 }
 .ex-card.no-tag .card-time { padding-left: 0; }
-.ex-card.overdue .card-time { color: var(--overdue); font-weight: 620; }
+.ex-card.overdue .card-time { color: var(--text); font-weight: 620; }
 .markdown-note { overflow-wrap: anywhere; line-height: 1.5; }
 .markdown-note > :first-child { margin-top: 0; }
 .markdown-note > :last-child { margin-bottom: 0; }

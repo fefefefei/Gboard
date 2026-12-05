@@ -16,7 +16,7 @@ test('color parsing and serialization round trip', () => {
   assert.equal(formatColor(parseColor('rgba(255, 77, 66, 0.14)')), 'rgba(255, 77, 66, 0.14)');
 });
 
-test('export marks changes and omits backdrop values in light appearance', () => {
+test('export marks changes and includes both backdrops in either theme', () => {
   const tokens = Object.fromEntries(catalog.map(item => [item.name, '#FFFFFF']));
   const defaults = { ...tokens, '--card': '#000000' };
   const backdrop = { front: { r: 18 / 255, g: 20 / 255, b: 26 / 255, opacity: 0.96 }, desktop: { r: 11 / 255, g: 13 / 255, b: 17 / 255, opacity: 1 } };
@@ -24,5 +24,14 @@ test('export marks changes and omits backdrop values in light appearance', () =>
   assert.match(dark, /^# Gboard palette\n# theme: dark\nbackdrop\.front: #12141A @ 0\.96\nbackdrop\.desktop: #0B0D11 @ 1\.00/m);
   assert.match(dark, /--card: #FFFFFF \(changed\)/);
   assert.match(dark, /--surface: #FFFFFF\n/);
-  assert.match(exportPalette('light', tokens, defaults, backdrop, backdrop), /backdrop\.front: n\/a\nbackdrop\.desktop: n\/a/);
+  assert.match(exportPalette('light', tokens, defaults, backdrop, backdrop), /backdrop\.front: #12141A @ 0\.96\nbackdrop\.desktop: #0B0D11 @ 1\.00/);
+});
+
+test('light theme overrides only background tokens', () => {
+  const css = fs.readFileSync(`${__dirname}/styles/tokens.css`, 'utf8');
+  const light = css.match(/body\[data-theme="light"\]\s*\{([^}]*)\}/)[1];
+  const overrides = [...light.matchAll(/(--[\w-]+):/g)].map(match => match[1]);
+  const exceptions = ['--stage-bg', '--board'];
+  const backgrounds = catalog.filter(item => item.themeBackground).map(item => item.name);
+  assert.deepEqual(overrides.filter(name => !exceptions.includes(name)).filter(name => !backgrounds.includes(name)), []);
 });

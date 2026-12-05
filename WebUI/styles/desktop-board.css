@@ -106,4 +106,4 @@ body[data-theme="light"] .macos-menubar { background: rgba(255, 255, 255, 0.36);
   [data-module="plans"] .record-sections { grid-template-columns: 1fr; }
 }
 .record-section h3 { margin: 0 0 8px; font-size: 12px; font-weight: 590; color: var(--text-2); }
-.overdue-title, .field-error { color: var(--overdue); }
+.overdue-title, .field-error { color: var(--text); }

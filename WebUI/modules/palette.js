@@ -9,6 +9,7 @@
   let operation = Promise.resolve();
   let generation = 0;
   const names = catalog.map(item => item.name);
+  const backgrounds = catalog.filter(item => item.themeBackground).map(item => item.name);
   const exampleTokens = Object.fromEntries(names.map(name => [name, '#A0A0A8']));
   const exampleBackdrop = { front: { r: .045, g: .05, b: .065, opacity: 1 }, desktop: { r: .07, g: .08, b: .10, opacity: .96 } };
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -37,10 +38,11 @@
   }
   async function read() {
     const current = ++generation;
-    const response = await request('read', { names });
+    const response = await request('read', { names, backgrounds });
     if (current !== generation) return;
     state = { theme: response.theme, tokens: response.tokens, backdrop: response.backdrop, preview: response.preview };
-    defaults = clone(state.tokens);
+    if (!defaults) defaults = clone(state.tokens);
+    else for (const name of backgrounds) defaults[name] = state.tokens[name];
     backdropDefaults ||= clone(state.backdrop);
     render();
   }
@@ -51,13 +53,13 @@
       else enqueue(read);
     }
   };
-  function addRow(group, label, name, value, baseline, disabled, onChange) {
+  function addRow(group, label, name, value, baseline, onChange) {
     const row = document.createElement('div');
     row.className = 'row';
     row.dataset.name = name;
     row.innerHTML = '<div class="row-heading"><span class="row-label"></span><span class="row-name"></span></div><div class="controls"><input type="color"><input type="range" min="0" max="1" step="0.01"><input type="text" spellcheck="false"></div>';
     row.querySelector('.row-label').textContent = label;
-    row.querySelector('.row-name').textContent = disabled ? `${name} · 仅深色外观` : name;
+    row.querySelector('.row-name').textContent = name;
     row.classList.toggle('changed', value !== baseline);
     const color = row.querySelector('[type=color]');
     const alpha = row.querySelector('[type=range]');
@@ -68,7 +70,6 @@
     color.value = formatColor({ ...parsed, a: 1 });
     alpha.value = isBackdrop ? value.split(' @ ')[1] : parsed.a;
     text.value = value;
-    for (const input of [color, alpha, text]) input.disabled = disabled;
     const update = value => {
       const nextColor = parseColor(isBackdrop ? value.split(' @ ')[0] : value);
       color.value = formatColor({ ...nextColor, a: 1 });
@@ -112,7 +113,7 @@
       return groups.get(name);
     }
     for (const [key, label] of [['front', '呼出底板'], ['desktop', '停留底板']]) {
-      addRow(group('底板'), label, `backdrop.${key}`, formatBackdrop(state.backdrop[key]), formatBackdrop(backdropDefaults[key]), state.theme === 'light', value => {
+      addRow(group('底板'), label, `backdrop.${key}`, formatBackdrop(state.backdrop[key]), formatBackdrop(backdropDefaults[key]), value => {
         const [hex, opacity] = value.split(' @ '); const color = parseColor(hex);
         const next = { r: color.r / 255, g: color.g / 255, b: color.b / 255, opacity: Number(opacity) };
         state.backdrop[key] = next;
@@ -120,7 +121,7 @@
       });
     }
     for (const item of catalog) {
-      addRow(group(item.group), item.label, item.name, formatColor(parseColor(state.tokens[item.name])), formatColor(parseColor(defaults[item.name])), false, value => {
+      addRow(group(item.group), item.label, item.name, formatColor(parseColor(state.tokens[item.name])), formatColor(parseColor(defaults[item.name])), value => {
         state.tokens[item.name] = value;
         enqueue(() => request('writeToken', { name: item.name, value }));
       });

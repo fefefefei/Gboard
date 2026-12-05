@@ -3,9 +3,9 @@
     ['面板', '卡片', '--card'], ['面板', '表面', '--surface'], ['面板', '弹层', '--popover'], ['面板', '容器', '--vessel'],
     ['按钮', '填充 1', '--fill-1'], ['按钮', '填充 2', '--fill-2'], ['按钮', '填充 3', '--fill-3'], ['按钮', '实心按钮', '--btn-solid'], ['按钮', '反色底', '--inverse'], ['按钮', '反色上的内容', '--on-inverse'], ['按钮', '强调色上的内容', '--on-accent'],
     ['文字', '文字', '--text'], ['文字', '次级文字', '--text-2'], ['文字', '弱化文字', '--muted'], ['文字', '弱化文字 2', '--muted-2'],
-    ['状态', '删除警示', '--tag-delete'], ['状态', '逾期', '--overdue'], ['状态', '逾期浅底', '--overdue-wash'], ['状态', '逾期浅底（悬停）', '--overdue-wash-hover'], ['状态', '完成绿', '--green'], ['状态', '完成浅底', '--green-soft'], ['状态', '完成绿文字', '--green-text'],
+    ['状态', '删除警示', '--tag-delete'], ['状态', '逾期', '--overdue'], ['状态', '逾期浅底', '--overdue-wash'], ['状态', '逾期浅底（悬停）', '--overdue-wash-hover'], ['状态', '完成绿', '--green'], ['状态', '完成浅底', '--green-soft'], ['点缀', '礼花亮绿色', '--green-text'],
     ['点缀', '选择器光晕', '--picker-glow'], ['点缀', '礼花 Tag 兜底色', '--confetti-tag'], ['点缀', '礼花金色', '--confetti-gold']
-  ].map(([group, label, name]) => ({ group, label, name }));
+  ].map(([group, label, name]) => ({ group, label, name, themeBackground: ['--card', '--surface', '--popover', '--vessel', '--fill-1', '--fill-2', '--fill-3', '--btn-solid', '--inverse', '--overdue-wash', '--overdue-wash-hover', '--green-soft'].includes(name) }));
 
   function parseColor(value) {
     const hex = /^#([\da-f]{6})$/i.exec(value.trim());
@@ -29,8 +29,8 @@
   function exportPalette(theme, tokens, defaults, backdrop, backdropDefaults) {
     const lines = ['# Gboard palette', `# theme: ${theme}`];
     for (const state of ['front', 'desktop']) {
-      const value = theme === 'light' ? 'n/a' : formatBackdrop(backdrop[state]);
-      const changed = theme === 'dark' && formatBackdrop(backdrop[state]) !== formatBackdrop(backdropDefaults[state]);
+      const value = formatBackdrop(backdrop[state]);
+      const changed = formatBackdrop(backdrop[state]) !== formatBackdrop(backdropDefaults[state]);
       lines.push(`backdrop.${state}: ${value}${changed ? ' (changed)' : ''}`);
     }
     for (const { name } of catalog) {

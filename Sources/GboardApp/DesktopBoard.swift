@@ -128,10 +128,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     private func applyPlateShade(to plateLayer: CALayer) {
-        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let shade = presentationSpring.plateShade(front: frontPlateShade, desktop: desktopPlateShade)
         plateLayer.backgroundColor = CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: 1)
-        plateLayer.opacity = dark ? Float(shade.opacity) : 0
+        plateLayer.opacity = Float(shade.opacity)
     }
 
     override var canBecomeKey: Bool { true }

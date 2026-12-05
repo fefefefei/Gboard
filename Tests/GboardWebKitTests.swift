@@ -57,8 +57,8 @@ final class GboardWebKitTests: XCTestCase {
         try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "explicit dark appearance should paint the desktop plate shade while the board rests at the desktop state")
 
         board.appearance = light
-        try await waitForPlateShade { plateLayer.opacity == 0 }
-        XCTAssertEqual(plateLayer.opacity, 0, accuracy: 0.0001, "light appearance should hide the native plate")
+        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
+        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "light appearance should keep the dark plate")
 
         board.appearance = nil
         NSApp.appearance = dark
@@ -66,8 +66,8 @@ final class GboardWebKitTests: XCTestCase {
         try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "following the app under dark appearance should paint the desktop plate shade")
 
         NSApp.appearance = light
-        try await waitForPlateShade { plateLayer.opacity == 0 }
-        XCTAssertEqual(plateLayer.opacity, 0, accuracy: 0.0001, "following the app under light appearance should hide the native plate")
+        try await waitForPlateShade { plateShadeMatches(plateLayer, BoardPresentationSpring.desktopShade) }
+        try assertPlateLayer(plateLayer, equals: BoardPresentationSpring.desktopShade, "following light appearance should keep the dark plate")
     }
 
     func testPresentationPlateSettlesAtFrontAndDesktopShades() async throws {
@@ -162,14 +162,62 @@ final class GboardWebKitTests: XCTestCase {
         _ = try await harness.evaluate("document.body.dataset.theme = 'dark';")
         let palette = BoardPaletteController(board: harness.board)
         defer { palette.stop() }
-        _ = try await palette.perform(command: "read", payload: ["names": ["--card"]])
+        _ = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"], "backgrounds": ["--card"]])
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
+        _ = try await palette.perform(command: "writeToken", payload: ["name": "--text", "value": "#ABCDEF"])
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
         _ = try await harness.evaluate("setTimeout(() => document.body.dataset.theme = 'light', 150);")
-        let result = try await palette.perform(command: "read", payload: ["names": ["--card"]])
+        let result = try await palette.perform(command: "read", payload: ["names": ["--card", "--text"], "backgrounds": ["--card"]])
         let colors = try XCTUnwrap(result["tokens"] as? [String: String])
         XCTAssertEqual(result["theme"] as? String, "light")
-        XCTAssertEqual(colors["--card"], "rgba(255, 255, 255, 1)", "the palette must read the new theme after clearing overrides")
+        XCTAssertEqual(colors["--card"], "rgba(37, 37, 41, 1)", "the palette must read the new theme after clearing background overrides")
+        XCTAssertEqual(colors["--text"], "rgba(171, 205, 239, 1)", "foreground overrides must survive the theme change")
+    }
+
+    func testPaletteKeepsForegroundChangesWhenThemeChanges() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        defer { harness.close() }
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        _ = try await harness.evaluate("document.body.dataset.theme = 'dark';")
+        let palette = BoardPaletteController(board: harness.board)
+        defer { palette.stop() }
+        for _ in 0..<200 {
+            if (try? await palette.webView.evaluateJavaScript("Boolean(document.querySelector('[data-name=\"--text\"]'))") as? Bool) == true { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        _ = try await palette.webView.evaluateJavaScript("""
+            for (const [name, value] of [['--text','#ABCDEF'], ['--card','#123456']]) {
+                const field = document.querySelector(`[data-name="${name}"] input[type=text]`);
+                field.value = value; field.dispatchEvent(new Event('change', {bubbles:true}));
+            }
+            """)
+        for _ in 0..<100 {
+            let value = try? await harness.evaluate("return document.body.style.getPropertyValue('--card');") as? String
+            if value == "#123456" { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        harness.board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        _ = try await harness.evaluate("document.body.dataset.theme = 'light';")
+        var status: [String: Any] = [:]
+        for _ in 0..<200 {
+            status = (try? await palette.webView.evaluateJavaScript("""
+                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, backdropEnabled: !document.querySelector('[data-name="backdrop.front"] input').disabled })
+                """) as? [String: Any]) ?? [:]
+            if status["theme"] as? String == "浅色" { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(status["theme"] as? String, "浅色")
+        XCTAssertEqual(status["foreground"] as? String, "#ABCDEF")
+        XCTAssertEqual(status["changed"] as? Bool, true, "the foreground edit must remain marked against the original default")
+        XCTAssertEqual(status["background"] as? String, "#252529")
+        XCTAssertEqual(status["backdropEnabled"] as? Bool, true)
+        _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
+        for _ in 0..<100 {
+            if (try? await harness.evaluate("return document.body.style.getPropertyValue('--text');") as? String) == "" { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--text').trim();") as? String
+        XCTAssertEqual(reset, "#ffffff", "reset must restore the code default rather than the edited color")
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
@@ -214,6 +262,28 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertTrue(harness.board.isFront, "front preview must stay summoned on key loss")
     }
     #endif
+
+    func testForegroundAndSelectedButtonsStayWhiteAcrossThemes() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        defer { harness.close() }
+        let result = try await harness.evaluate("""
+            const probe = document.createElement('div');
+            probe.innerHTML = '<div class="ex-card overdue"><span class="card-time">late</span></div><div class="ex-card completed-card"><span class="card-title">done</span></div><div class="overdue-title">late</div><button class="sym-btn danger">delete</button><button class="weekday-pill on">day</button><button class="overdue-trigger-btn active"><span class="overdue-badge-num">3</span></button>';
+            document.body.appendChild(probe);
+            const sample = () => ({colors: [...probe.querySelectorAll('.card-time,.card-title,.overdue-title,.sym-btn,.weekday-pill,.overdue-badge-num')].map(node => getComputedStyle(node).color), selected: getComputedStyle(probe.querySelector('.weekday-pill')).backgroundColor, badge: getComputedStyle(probe.querySelector('.overdue-badge-num')).backgroundColor, card: getComputedStyle(document.querySelector('.ex-card:not(.overdue)') || probe.querySelector('.ex-card.completed-card')).backgroundColor});
+            document.body.dataset.theme = 'dark'; const dark = sample();
+            document.body.dataset.theme = 'light'; const light = sample();
+            document.body.dataset.theme = 'dark'; const again = sample();
+            probe.remove(); return {dark, light, again};
+            """) as? [String: [String: Any]]
+        let samples = try XCTUnwrap(result)
+        for theme in ["dark", "light", "again"] {
+            let sample = try XCTUnwrap(samples[theme])
+            XCTAssertEqual(sample["colors"] as? [String], ["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.54)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(255, 255, 255)"], "ordinary and status foregrounds must be white in \(theme)")
+            XCTAssertEqual(sample["selected"] as? String, "rgb(24, 24, 26)", "selected controls must keep a dark background in \(theme)")
+            XCTAssertEqual(sample["badge"] as? String, "rgb(24, 24, 26)", "the selected overdue badge must keep a dark background in \(theme)")
+        }
+    }
 
     func testDesktopContentScaleKeepsVisibleButtonHitAligned() async throws {
         let board = DesktopBoard()

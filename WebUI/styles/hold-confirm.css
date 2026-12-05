@@ -66,7 +66,7 @@
 }
 .hold-done-btn.danger .hold-core {
   background: var(--overdue-wash);
-  color: var(--overdue);
+  color: var(--text);
 }
 .hold-done-btn.danger:hover .hold-core {
   background: var(--overdue-wash-hover);
