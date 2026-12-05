@@ -1,6 +1,6 @@
 # macOS 应用对外分发路径调研（GitHub Releases 与签名公证）
 
-> **资料状态**：2026-12-04 的调研，对应 [GitHub #28](https://github.com/fefefefei/Gboard/issues/28)。两条路径的结论基于 Apple / Homebrew / Sparkle / GitHub 官方文档加本机（macOS 27.2.1）实测；Apple 官方文档的版本边界是 Platform Security 指南（Gatekeeper 章节更新于 2024-12-19，描述 macOS 15 Sequoia 行为），macOS 26/27 无专门官方文档，相关表现以本机实测标注。费用、Homebrew 收录政策与 Sparkle 要求可能调整，落地前按来源索引复核。
+> **资料状态**：2026-12-04 的调研，对应 [GitHub #28](https://github.com/fefefefei/Gboard/issues/28)。两条路径的结论基于 Apple / Homebrew / Sparkle / GitHub 官方文档加本机（macOS 27.2.1）实测；Apple 官方文档的版本边界是 Platform Security 指南（Gatekeeper 章节更新于 2024-12-19，描述 macOS 15 Sequoia 行为），macOS 26/27 无专门官方文档，相关表现以本机实测标注。费用、Homebrew 收录政策与 Sparkle 要求可能调整，落地前按来源索引复核；文中的 `scripts/build-install.sh` 已随 [#39](https://github.com/fefefefei/Gboard/issues/39) 改名为 `scripts/install-release.sh`，并改为安装候选正式 ZIP、不再编译，行号与脚本语义以现行脚本为准。
 
 - **调研环境**：`macOS 27.2.1`（Build `26B131`）、Apple Silicon（arm64）、Xcode 27.2（Build 27B52）、Homebrew 7.0.18
 - **适用范围**：`scripts/build-install.sh` 的对外分发改造、GitHub Releases / Homebrew 两条发布通道、Sparkle 2 自动更新选型

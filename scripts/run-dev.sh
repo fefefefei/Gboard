@@ -4,10 +4,8 @@ set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/build-core.sh"
 
 build_dev_app() {
-    if [[ ! -f "$project_dir/Gboard.xcodeproj/project.pbxproj" || "$project_dir/project.yml" -nt "$project_dir/Gboard.xcodeproj/project.pbxproj" ]]; then
-        xcodegen generate --spec "$project_dir/project.yml"
-    fi
-    /usr/bin/xcodebuild -project "$project_dir/Gboard.xcodeproj" -scheme Gboard -configuration Debug -derivedDataPath "$build_root/DerivedData" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO build
+    ensure_project
+    /usr/bin/xcodebuild -project "$project_dir/Gboard.xcodeproj" -scheme Gboard -configuration Debug -derivedDataPath "$build_root/dev/DerivedData" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO build
 }
 
 refresh_dev_resources() {
@@ -18,25 +16,26 @@ sign_dev_app() {
     /usr/bin/codesign --force --deep --options runtime --timestamp=none --sign "$signing_identity" "$dev_app"
 }
 
-quit_running_gboard() {
-    if ! /usr/bin/pgrep -x Gboard >/dev/null; then return; fi
-    /usr/bin/osascript -e 'tell application id "com.fefefefei.Gboard" to quit'
-    for ((attempt = 0; attempt < 50; attempt++)); do
-        if ! /usr/bin/pgrep -x Gboard >/dev/null; then return; fi
-        sleep 0.1
-    done
-    printf 'Gboard did not quit. Stop the running process and try again.\n' >&2
-    return 1
+require_development_identity() {
+    local identity
+    identity=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dev_app/Contents/Info.plist")
+    if [[ "$identity" != "$development_identity" ]]; then
+        printf 'Debug app has identity %s instead of %s. Run bash scripts/run-dev.sh to rebuild it.\n' "$identity" "$development_identity" >&2
+        return 1
+    fi
+}
+
+quit_running_dev_app() {
+    quit_gboard_pids_or_fail "$(gboard_pids_matching "$dev_app" "$development_identity")"
 }
 
 launch_dev_app() {
     printf 'Running %s\n' "$dev_binary"
-    GBOARD_DEV_RUN=1 exec "$dev_binary"
+    exec "$dev_binary"
 }
 
 run_dev() {
-    build_root="${GBOARD_BUILD_DIR:-$project_dir/build}"
-    dev_app="$build_root/DerivedData/Build/Products/Debug/Gboard.app"
+    dev_app="$build_root/dev/DerivedData/Build/Products/Debug/Gboard.app"
     dev_binary="$dev_app/Contents/MacOS/Gboard"
     if [[ "$#" -gt 1 ]]; then printf 'Usage: bash scripts/run-dev.sh [--no-build]\n' >&2; return 1; fi
     case "${1:-}" in
@@ -49,9 +48,10 @@ run_dev() {
         printf 'Debug executable missing. Run bash scripts/run-dev.sh first.\n' >&2
         return 1
     fi
+    require_development_identity
     refresh_dev_resources
     sign_dev_app
-    quit_running_gboard
+    quit_running_dev_app
     launch_dev_app
 }
 

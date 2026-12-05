@@ -23,7 +23,7 @@ targets:
       - path: Sources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.fefefefei.Gboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.fefefefei.Gboard$(GBOARD_IDENTITY_SUFFIX)
         PRODUCT_NAME: Gboard
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Gboard
@@ -33,6 +33,12 @@ targets:
         MARKETING_VERSION: "0.1.1"
         CURRENT_PROJECT_VERSION: "2"
         ENABLE_APP_SANDBOX: NO
+      configs:
+        Debug:
+          GBOARD_IDENTITY_SUFFIX: .dev
+          INFOPLIST_KEY_CFBundleDisplayName: Gboard Dev
+        Release:
+          GBOARD_IDENTITY_SUFFIX: ""
     dependencies:
       - package: GRDB
     postBuildScripts:

@@ -1,0 +1,268 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+# 有意与 test.sh 的名单分开抄录；读取对方的名单会让下面的断言恒真
+PURE_LOGIC_TESTS = ['BoardEngineTests', 'BoardPlacementCalculatorTests', 'BoardIdentityTests',
+                    'NativeNotificationSyncPlanTests', 'NativeNotificationActionRouteTests', 'GboardBridgeTests']
+WINDOW_TESTS = ['GboardWebKitTests', 'DesktopBoardLayoutTests', 'DesktopBoardResizeTests', 'GboardSystemServicesTests']
+ENTRY = '''
+source "$TEST_REPO/scripts/test.sh"
+static_checks() { echo static >> "$TEST_CALLS"; }
+script_tests() { echo scripts >> "$TEST_CALLS"; }
+test_entry "$@"
+'''
+XCODEBUILD_STUB = '''
+start=$(python3 -c 'import time; print(time.monotonic())')
+printf "xcodebuild %s\\n" "$*" >> "$TEST_CALLS"
+sleep "${XCODEBUILD_SECONDS:-0}"
+printf "%s\\n" "${XCODEBUILD_OUTPUT:-}"
+end=$(python3 -c 'import time; print(time.monotonic())')
+printf "window %s %s\\n" "$start" "$end" >> "$TEST_CALLS"
+exit "${XCODEBUILD_STATUS:-0}"
+'''
+
+def write_executable(path, body):
+    path.write_text(f'#!/bin/bash\n{body}\n')
+    path.chmod(0o755)
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='gboard-test-entry-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.repo = self.root / 'repo'
+        self.build = self.root / 'build'
+        self.calls_file = self.root / 'calls'
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+
+    def touch(self, path, seconds, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        os.utime(path, (seconds, seconds))
+
+    def install_repo(self, *scripts):
+        # 被测脚本在沙箱仓库里运行，测试不会改动真实仓库的工程状态
+        (self.repo / 'scripts').mkdir(parents=True)
+        for name in scripts:
+            shutil.copy(ROOT / 'scripts' / name, self.repo / 'scripts' / name)
+        self.touch(self.repo / 'Sources/main.swift', 100, 'print(1)\n')
+        self.touch(self.repo / 'project.yml', 100, 'name: Gboard\n')
+        self.touch(self.repo / 'Gboard.xcodeproj/project.pbxproj', 200, '/* main.swift */\n')
+
+    def environment(self):
+        return {**os.environ, 'PATH': f'{self.bin}:{os.environ["PATH"]}', 'TEST_REPO': str(self.repo),
+                'GBOARD_BUILD_DIR': str(self.build), 'TEST_CALLS': str(self.calls_file)}
+
+    def recorded(self):
+        return self.calls_file.read_text().splitlines() if self.calls_file.exists() else []
+
+
+class TestEntryTests(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.install_repo('test.sh', 'build-core.sh')
+        write_executable(self.bin / 'xcodebuild', XCODEBUILD_STUB)
+        write_executable(self.bin / 'xcodegen', ':')
+
+    def run_entry(self, args=(), **settings):
+        return subprocess.run(['bash', '-c', ENTRY, 'test-entry-test', *args], env={**self.environment(), **settings},
+                              capture_output=True, text=True)
+
+    def start_entry(self, args=(), **settings):
+        return subprocess.Popen(['bash', '-c', ENTRY, 'test-entry-test', *args], env={**self.environment(), **settings},
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def xcodebuild_calls(self):
+        return [line for line in self.recorded() if line.startswith('xcodebuild ')]
+
+    def lock(self):
+        return self.build / '.locks/test.lock'
+
+    def test_default_tier_runs_static_checks_then_every_xctest_then_script_builds(self):
+        result = self.run_entry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.recorded()
+        self.assertEqual(calls[0], 'static')
+        self.assertEqual(len(self.xcodebuild_calls()), 1)
+        self.assertNotIn('-only-testing', calls[1])
+        self.assertEqual(calls[-1], 'scripts')
+
+    def test_static_tier_runs_checks_only_and_never_takes_the_test_lock(self):
+        result = self.run_entry(['static'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded(), ['static'])
+        self.assertFalse(self.lock().exists())
+
+    def test_unit_tier_runs_only_pure_logic_tests_in_the_test_workbench(self):
+        result = self.run_entry(['unit'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.recorded()
+        self.assertEqual(calls[0], 'static')
+        self.assertNotIn('scripts', calls)
+        command, = self.xcodebuild_calls()
+        self.assertIn(f'-derivedDataPath {self.build}/test/DerivedData ', command)
+        self.assertIn('GBOARD_IDENTITY_SUFFIX=.test', command)
+        for name in PURE_LOGIC_TESTS:
+            self.assertIn(f'-only-testing:GboardTests/{name}', command)
+        for name in WINDOW_TESTS:
+            self.assertNotIn(f'-only-testing:GboardTests/{name}', command)
+
+    def test_unknown_tier_fails_before_running_anything(self):
+        for args in [['fast'], ['unit', 'extra']]:
+            with self.subTest(args=args):
+                self.calls_file.unlink(missing_ok=True)
+                result = self.run_entry(args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.recorded(), [])
+                self.assertIn('Usage: bash scripts/test.sh', result.stderr)
+
+    def test_xcodebuild_failure_fails_the_tier_and_quotes_the_log(self):
+        result = self.run_entry(['full'], XCODEBUILD_STATUS='65', XCODEBUILD_OUTPUT='error: boom')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('error: boom', result.stderr)
+        self.assertIn(str(self.build / 'test/logs/xctest.log'), result.stderr)
+        self.assertNotIn('scripts', self.recorded())
+        self.assertFalse(self.lock().exists())
+
+    def test_concurrent_runs_wait_for_each_other(self):
+        runs = [self.start_entry(['unit'], XCODEBUILD_SECONDS='1'), self.start_entry(['unit'])]
+        results = [run.communicate() for run in runs]
+        for run, (_, stderr) in zip(runs, results):
+            self.assertEqual(run.returncode, 0, stderr)
+        windows = sorted(tuple(map(float, line.split()[1:])) for line in self.recorded() if line.startswith('window '))
+        self.assertEqual(len(windows), 2)
+        self.assertGreaterEqual(windows[1][0], windows[0][1] - 0.05)
+        self.assertTrue(any('Waiting for process' in stderr for _, stderr in results))
+
+    def test_lock_left_by_a_dead_process_is_reclaimed(self):
+        self.lock().parent.mkdir(parents=True)
+        dead = subprocess.Popen(['sleep', '0'])
+        dead.wait()
+        self.lock().write_text(f'{dead.pid}\n')
+        run = self.start_entry(['unit'])
+        try:
+            _, stderr = run.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            run.kill()
+            self.fail('the stale lock of a dead process was not reclaimed')
+        self.assertEqual(run.returncode, 0, stderr)
+        self.assertNotIn('Waiting for process', stderr)
+        self.assertEqual(len(self.xcodebuild_calls()), 1)
+
+    def test_lock_held_by_a_live_process_keeps_waiting(self):
+        holder = subprocess.Popen(['/bin/sleep', '60'])
+        try:
+            self.lock().parent.mkdir(parents=True)
+            self.lock().write_text(f'{holder.pid}\n')
+            run = self.start_entry(['unit'])
+            try:
+                run.communicate(timeout=3)
+            except subprocess.TimeoutExpired:
+                run.kill()
+                run.communicate()
+            else:
+                self.fail('the test run did not wait for the live lock holder')
+            self.assertEqual(self.xcodebuild_calls(), [])
+        finally:
+            holder.kill()
+            holder.wait()
+
+    def test_lock_retries_when_the_previous_holder_just_released(self):
+        attempts = self.root / 'link-attempts'
+        write_executable(self.bin / 'ln', f'''
+echo x >> "{attempts}"
+if (( $(wc -l < "{attempts}") <= 2 )); then exit 1; fi
+exec /bin/ln "$@"
+''')
+        result = self.run_entry(['unit'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Cannot take', result.stderr)
+        self.assertEqual(len(self.xcodebuild_calls()), 1)
+        self.assertFalse(self.lock().exists())
+
+    def test_lock_that_cannot_be_created_fails_instead_of_looping(self):
+        write_executable(self.bin / 'ln', 'exit 1')
+        run = self.start_entry(['unit'])
+        try:
+            _, stderr = run.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            run.kill()
+            run.communicate()
+            self.fail('the entry kept retrying a lock it cannot create')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn('Cannot take the test lock', stderr)
+        self.assertEqual(self.xcodebuild_calls(), [])
+
+
+class EnsureProjectTests(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.install_repo('build-core.sh')
+        write_executable(self.bin / 'xcodegen', 'echo generate >> "$TEST_CALLS"')
+
+    def generate(self):
+        self.calls_file.unlink(missing_ok=True)
+        result = subprocess.run(['bash', '-c', 'set -Eeuo pipefail; source "$1/scripts/build-core.sh"; ensure_project',
+                                 'ensure-project-test',
+                                 str(self.repo)], env=self.environment(),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.recorded()
+
+    def prime(self):
+        self.generate()
+
+    def test_project_of_unknown_origin_is_regenerated_once_then_left_alone(self):
+        self.assertEqual(self.generate(), ['generate'])
+        self.assertEqual(self.generate(), [])
+
+    def test_up_to_date_project_is_not_regenerated(self):
+        self.prime()
+        self.assertEqual(self.generate(), [])
+
+    def test_missing_source_directories_do_not_fail_in_strict_mode(self):
+        shutil.rmtree(self.repo / 'Sources')
+        self.assertEqual(self.generate(), ['generate'])
+
+    def test_edited_project_spec_regenerates_the_project(self):
+        self.prime()
+        self.touch(self.repo / 'project.yml', 100, 'name: Gboard\noptions:\n  deploymentTarget:\n    macOS: "15.0"\n')
+        self.assertEqual(self.generate(), ['generate'])
+
+    def test_new_source_file_regenerates_the_project(self):
+        self.prime()
+        self.touch(self.repo / 'Sources/GboardSystem/BoardIdentity.swift', 300, 'enum BoardIdentity {}\n')
+        self.assertEqual(self.generate(), ['generate'])
+
+    def test_new_file_sharing_its_name_with_an_existing_file_regenerates_the_project(self):
+        self.prime()
+        self.touch(self.repo / 'Sources/GboardSystem/main.swift', 300, 'print(2)\n')
+        self.assertEqual(self.generate(), ['generate'])
+
+    def test_moved_source_file_regenerates_the_project(self):
+        self.prime()
+        (self.repo / 'Sources/GboardSystem').mkdir()
+        os.rename(self.repo / 'Sources/main.swift', self.repo / 'Sources/GboardSystem/main.swift')
+        self.assertEqual(self.generate(), ['generate'])
+
+    def test_deleted_source_file_regenerates_the_project(self):
+        self.prime()
+        (self.repo / 'Sources/main.swift').unlink()
+        self.assertEqual(self.generate(), ['generate'])
+
+    def test_edited_source_file_already_in_the_project_does_not_regenerate(self):
+        self.prime()
+        self.touch(self.repo / 'Sources/main.swift', 300, 'print(2)\n')
+        self.assertEqual(self.generate(), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

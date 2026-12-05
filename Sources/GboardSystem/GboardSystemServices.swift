@@ -117,7 +117,7 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
             try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
             NSWorkspace.shared.open(dataDirectory)
         case "openNotificationSettings":
-            if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.fefefefei.Gboard") { NSWorkspace.shared.open(url) }
+            if let identifier = Bundle.main.bundleIdentifier, let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(identifier)") { NSWorkspace.shared.open(url) }
         case "requestNotificationPermission": refreshPermission(requestIfNeeded: true)
         case "saveEvent", "saveRule":
             let input = payload["event"] as? [String: Any] ?? payload["rule"] as? [String: Any] ?? payload

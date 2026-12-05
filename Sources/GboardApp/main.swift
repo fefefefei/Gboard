@@ -11,7 +11,7 @@ final class GboardApp: NSObject, NSApplicationDelegate {
         let board = DesktopBoard()
         self.board = board
         do {
-            let dataDirectory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("Gboard", isDirectory: true)
+            let dataDirectory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent(BoardIdentity.current.dataDirectoryName, isDirectory: true)
             let services = GboardSystemServices(panel: board, dataDirectory: dataDirectory)
             let engine = try BoardEngine(databaseURL: dataDirectory.appendingPathComponent("gboard.sqlite"), notificationClient: services.notifications)
             self.engine = engine
@@ -60,7 +60,7 @@ final class GboardApp: NSObject, NSApplicationDelegate {
             services.onError = { [weak self] error in self?.report(error) }
             try services.start()
             board.load()
-            if ProcessInfo.processInfo.environment["GBOARD_DEV_RUN"] == "1" { services.summon() }
+            if BoardIdentity.current == .development { services.summon() }
         } catch {
             report(error)
             NSApp.terminate(nil)

@@ -89,3 +89,9 @@ _Avoid_: 标签管理页、文字标签输入框
 **Alert Switch（底栏排期与提醒控制）**:
 **Event Editor** 底栏的三锚点与粘液分裂交互区：单次模式下左下日历按钮开关排期（关闭 = 无排期随时 `silent` 事项；开启时粘液分裂出日期/时刻上拉钮，配合自制 42 格月历与 24 小时双列时刻选择器设全天或精确 DDL），右下物理铃铛独立控制 `silent` / `alert`（开启时粘液分裂出提醒时间上拉钮，默认截止日或当天 `12:00`）；循环模式下左下 `每日 / 每周` 分段开关（切到每周时先完成胶囊滑移再由右侧粘液分裂出星期上拉钮，周模式至少选 1 天），右侧物理铃铛独立设置 `remindTime`。
 _Avoid_: 订阅按钮、提醒复选框、Schedule Switch、定时管理台
+
+### 应用身份
+
+**App Identity（应用身份）**:
+应用包的 Bundle ID，决定运行数据与偏好的归属，不依赖环境变量。正式版为 `com.fefefefei.Gboard`（Release 构建，数据目录 `~/Library/Application Support/Gboard`），开发版为 `com.fefefefei.Gboard.dev`（Debug 构建，显示名 Gboard Dev，数据目录 `~/Library/Application Support/Gboard-Dev`），测试宿主为 `com.fefefefei.Gboard.test`（仅供 XCTest 运行，不创建数据目录）。身份到数据目录名的映射以 `Sources/GboardSystem/BoardIdentity.swift` 为唯一来源。
+_Avoid_: 构建变体、Flavor、Profile、打包环境
