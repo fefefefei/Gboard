@@ -15,6 +15,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
     private weak var glassShell: NSView?
+    private weak var resizeOverlay: BoardResizeView?
 
     init(hapticFeedback: @escaping () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }, reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
         self.reduceMotion = reduceMotion
@@ -75,6 +76,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         resize.frame = host.bounds
         resize.autoresizingMask = [.width, .height]
         host.addSubview(resize)
+        resizeOverlay = resize
         contentView = host
         // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始着色需显式刷新
         refreshGlassTint()
@@ -185,8 +187,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     fileprivate func beginUserFrameAdjustment() { isUserAdjustingFrame = true }
 
-    fileprivate var resizeOverlay: BoardResizeView? { contentView?.subviews.first { $0 is BoardResizeView } as? BoardResizeView }
-
     fileprivate func resizeEdge(atWindowPoint point: NSPoint) -> BoardResizeEdge? {
         guard let host = contentView else { return nil }
         return resizeOverlay?.edge(at: host.convert(point, from: nil))
@@ -213,19 +213,23 @@ private final class BoardWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var needsPanelToBecomeKey: Bool { true }
 
+    private func isInsideResizeBand(_ event: NSEvent) -> Bool {
+        (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) != nil
+    }
+
     // tracking area 不理会兄弟视图遮挡，网页悬停与 AppKit 默认光标更新会在缩放热区内抢走光标
     override func cursorUpdate(with event: NSEvent) {
-        guard (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) == nil else { return }
+        guard !isInsideResizeBand(event) else { return }
         super.cursorUpdate(with: event)
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) == nil else { return }
+        guard !isInsideResizeBand(event) else { return }
         super.mouseMoved(with: event)
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) == nil else { return }
+        guard !isInsideResizeBand(event) else { return }
         super.mouseEntered(with: event)
     }
 }
