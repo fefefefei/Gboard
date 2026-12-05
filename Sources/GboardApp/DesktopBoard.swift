@@ -33,7 +33,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         isMovableByWindowBackground = false
         becomesKeyOnlyIfNeeded = true
         acceptsMouseMovedEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
+        // stationary 会让看板在 Mission Control 里原地可见，transient 才随桌面一起退场
+        collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
         delegate = self
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(resourceHandler, forURLScheme: "gboard")
