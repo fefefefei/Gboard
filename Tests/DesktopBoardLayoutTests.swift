@@ -107,16 +107,39 @@ final class DesktopBoardLayoutTests: XCTestCase {
         let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
         defer { board.close() }
         try await board.open("editor")
-        let focus = try await board.evaluate("""
+        let host = try await board.evaluate("""
             const pill = document.querySelector('#edTagZone .tag-icon-pill.selected');
-            const selection = getComputedStyle(pill).outlineColor;
-            pill.focus({ focusVisible: true });
-            const style = getComputedStyle(pill);
-            return { focused: document.activeElement === pill, focusVisible: pill.matches(':focus-visible'), selection, outline: style.outlineColor, shadow: style.boxShadow };
+            // WebKit 默认 Tab 只访问带显式 tabindex 的元素和文本框
+            pill.tabIndex = 0;
+            const el = document.activeElement;
+            return { hasFocus: document.hasFocus(), selection: getComputedStyle(pill).outlineColor,
+                active: el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') : null };
             """) as? [String: Any] ?? [:]
-        XCTAssertEqual(focus["focused"] as? Bool, true, "the selected Tag must be focusable: \(focus)")
+        XCTAssertEqual(host["hasFocus"] as? Bool, true, "the test host window must hold keyboard focus for real key events; a failure here is not a style regression")
+        let probe = """
+            const pill = document.querySelector('#edTagZone .tag-icon-pill.selected');
+            const style = getComputedStyle(pill);
+            const active = document.activeElement;
+            return { focused: active === pill, focusVisible: pill.matches(':focus-visible'),
+                outline: style.outlineColor, shadow: style.boxShadow,
+                active: active ? active.tagName.toLowerCase() + (active.id ? '#' + active.id : '') : null };
+            """
+        var focus: [String: Any] = [:]
+        var reached = false
+        var previous = host["active"] as? String
+        for _ in 0..<40 where !reached {
+            try await board.pressTab()
+            for _ in 0..<20 {
+                focus = try await board.evaluate(probe) as? [String: Any] ?? [:]
+                if focus["focused"] as? Bool == true || focus["active"] as? String != previous { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            previous = focus["active"] as? String
+            reached = focus["focused"] as? Bool == true
+        }
+        guard reached else { return XCTFail("Tab never focused the selected Tag; the active element stayed at \(focus["active"] ?? "nil")") }
         guard focus["focusVisible"] as? Bool == true else { return XCTFail("keyboard focus must match :focus-visible on the Tag: \(focus)") }
-        XCTAssertEqual(focus["outline"] as? String, focus["selection"] as? String, "focus must not replace the Tag's selection ring: \(focus)")
+        XCTAssertEqual(focus["outline"] as? String, host["selection"] as? String, "focus must not replace the Tag's selection ring: \(focus)")
         XCTAssertNotEqual(focus["shadow"] as? String, "none", "a focused selected Tag needs a focus ring of its own: \(focus)")
     }
 
@@ -408,6 +431,14 @@ final class DesktopBoardLayoutTests: XCTestCase {
 
 @MainActor
 private extension DesktopBoardHarness {
+    func pressTab() throws {
+        // 真实 Tab 键必须经 NSApp 本地派发进入 key window，合成的 KeyboardEvent 不可信且不会移动焦点。
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board.windowNumber, context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
+            NSApp.sendEvent(event)
+        }
+    }
+
     func railSweep() async throws -> [String: Any] {
         try await evaluate("""
             const scroll = document.querySelector('.col-pane.compressed .ex-list-scroll');
