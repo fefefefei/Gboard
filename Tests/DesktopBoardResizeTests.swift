@@ -58,6 +58,52 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
+    func testSideResizeCanBeGrabbedTwentyTwoPointsInsideVisibleEdge() async throws {
+        let board = DesktopBoard(reduceMotion: { true })
+        defer { board.close() }
+        for front in [false, true] {
+            if front {
+                board.showFront()
+                try await Task.sleep(nanoseconds: 600_000_000)
+            }
+            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+                for side in [-1, 1] {
+                    board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
+                    let visible = visibleFrame(board)
+                    let point = CGPoint(x: side < 0 ? visible.minX + 22 : visible.maxX - 22, y: visible.midY)
+                    let hit = try XCTUnwrap(board.contentView?.superview?.hitTest(windowPoint(point, board)))
+                    hit.mouseMoved(with: mouse(.mouseMoved, at: point, board))
+                    XCTAssertTrue(NSCursor.current === NSCursor.frameResize(position: side < 0 ? .left : .right, directions: .all))
+                    drag(board, from: point, to: point.offset(by: CGPoint(x: side * 30, y: 0)), modifiers: .option)
+                    XCTAssertEqual(board.frame.width, size.width + 30, "front \(front), side \(side), size \(size)")
+                }
+            }
+        }
+    }
+
+    func testDesktopResizeCanBeGrabbedOutsideVisibleEdgesAndCurvedCorners() throws {
+        try withBoard { board in
+            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+                for probe in edgeProbes {
+                    let start = CGRect(origin: board.frame.origin, size: size)
+                    board.setFrame(start, display: false)
+                    let visible = visibleFrame(board)
+                    let direction = CGPoint(x: probe.delta.x / max(1, abs(probe.delta.x)), y: probe.delta.y / max(1, abs(probe.delta.y)))
+                    let radius = 28 * visible.width / size.width
+                    let point: CGPoint
+                    if direction.x != 0 && direction.y != 0 {
+                        let offset = radius - (radius + 8) / sqrt(2)
+                        point = CGPoint(x: direction.x < 0 ? visible.minX + offset : visible.maxX - offset, y: direction.y < 0 ? visible.minY + offset : visible.maxY - offset)
+                    } else {
+                        point = CGPoint(x: direction.x < 0 ? visible.minX - 8 : direction.x > 0 ? visible.maxX + 8 : visible.midX, y: direction.y < 0 ? visible.minY - 8 : direction.y > 0 ? visible.maxY + 8 : visible.midY)
+                    }
+                    drag(board, from: point, to: point.offset(by: probe.delta), modifiers: .option)
+                    XCTAssertEqual(board.frame, probe.expected(start), "outside \(probe.name), size \(size)")
+                }
+            }
+        }
+    }
+
     func testReturnCrossesToDesktopWhileContentIsStillMovingAndCanReverse() async throws {
         let board = DesktopBoard(reduceMotion: { false })
         defer { board.close() }
@@ -267,7 +313,7 @@ final class DesktopBoardResizeTests: XCTestCase {
                 XCTAssertNotEqual(board.frame, start, "visible sixteen-point inner band must receive drag")
             }
             board.setFrame(start, display: false)
-            for point in [CGPoint(x: visible.minX + 3, y: visible.maxY - 3), CGPoint(x: visible.minX + 24, y: visible.maxY - 24), CGPoint(x: visible.minX + 32, y: visible.maxY - 36), CGPoint(x: visible.maxX - 32, y: visible.maxY - 36)] {
+            for point in [CGPoint(x: start.minX + 1, y: start.maxY - 1), CGPoint(x: visible.minX + 24, y: visible.maxY - 24), CGPoint(x: visible.minX + 20, y: visible.maxY - 36), CGPoint(x: visible.maxX - 20, y: visible.maxY - 36), CGPoint(x: visible.minX + 32, y: visible.maxY - 36), CGPoint(x: visible.maxX - 32, y: visible.maxY - 36)] {
                 XCTAssertTrue(board.contentView?.superview?.hitTest(windowPoint(point, board)) === board.webView)
             }
         }
@@ -298,14 +344,22 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
-    func testDraggingEachEdgeAndCornerMovesOnlyThatSide() throws {
-        try withBoard { board in
-            let start = board.frame
-            for probe in edgeProbes {
-                board.setFrame(start, display: false)
-                let point = probe.point(visibleFrame(board))
-                drag(board, from: point, to: point.offset(by: probe.delta))
-                XCTAssertEqual(board.frame, probe.expected(start), probe.name)
+    func testDraggingEachEdgeAndCornerMovesOnlyThatSide() async throws {
+        let board = DesktopBoard(reduceMotion: { true })
+        defer { board.close() }
+        for front in [false, true] {
+            if front {
+                board.showFront()
+                try await Task.sleep(nanoseconds: 600_000_000)
+            }
+            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+                let start = CGRect(origin: board.frame.origin, size: size)
+                for probe in edgeProbes {
+                    board.setFrame(start, display: false)
+                    let point = probe.point(visibleFrame(board))
+                    drag(board, from: point, to: point.offset(by: probe.delta), modifiers: .option)
+                    XCTAssertEqual(board.frame, probe.expected(start), "front \(front), \(probe.name), size \(size)")
+                }
             }
         }
     }
@@ -325,8 +379,8 @@ final class DesktopBoardResizeTests: XCTestCase {
             let start = board.frame
             let visible = visibleFrame(board)
             let interior: [(String, CGPoint)] = [
-                ("right", CGPoint(x: visible.maxX - 18, y: visible.midY)),
-                ("left", CGPoint(x: visible.minX + 18, y: visible.midY)),
+                ("right", CGPoint(x: visible.maxX - 28, y: visible.midY)),
+                ("left", CGPoint(x: visible.minX + 28, y: visible.midY)),
                 ("topbar", CGPoint(x: visible.midX, y: visible.maxY - 20)),
                 ("bottom", CGPoint(x: visible.midX, y: visible.minY + 18)),
                 ("corner", CGPoint(x: visible.minX + 24, y: visible.maxY - 24))
@@ -353,7 +407,7 @@ final class DesktopBoardResizeTests: XCTestCase {
             }
             let corner = try XCTUnwrap(board.contentView?.superview?.hitTest(windowPoint(CGPoint(x: frame.minX + 11, y: frame.maxY - 11), board)))
             NSCursor.arrow.set()
-            corner.mouseMoved(with: mouse(.mouseMoved, at: CGPoint(x: frame.minX + 3, y: frame.maxY - 3), board))
+            corner.mouseMoved(with: mouse(.mouseMoved, at: CGPoint(x: board.frame.minX + 1, y: board.frame.maxY - 1), board))
             XCTAssertTrue(NSCursor.current === NSCursor.arrow, "transparent corner must keep the arrow")
         }
     }

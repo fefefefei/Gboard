@@ -224,8 +224,9 @@ private final class BoardWebView: WKWebView {
 
 private final class BoardResizeView: NSView {
     private static let snapTolerance: CGFloat = 12
-    private static let band: CGFloat = 20
-    private static let outwardReach: CGFloat = 4
+    private static let sideReach: CGFloat = 24
+    private static let controlReach: CGFloat = 16
+    private static let outwardReach: CGFloat = 12
     private weak var shell: NSView?
     private let cornerRadius: CGFloat
     private var dragEdge: BoardResizeEdge?
@@ -266,16 +267,20 @@ private final class BoardResizeView: NSView {
 
     private func resizeEdge(at point: CGPoint) -> BoardResizeEdge? {
         guard bounds.contains(point), let layer = shell?.layer, bounds.width > 0 else { return nil }
+        guard CGPath(roundedRect: bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil).contains(point) else { return nil }
         let visible = layer.convert(layer.bounds, to: layer.superlayer)
         let outer = visible.insetBy(dx: -Self.outwardReach, dy: -Self.outwardReach)
         let radius = cornerRadius * visible.width / bounds.width + Self.outwardReach
         for edge in BoardResizeEdge.allCases {
-            let region = edge.placement(in: outer, band: Self.band, cornerRadius: radius)
+            let nearControls = point.y > visible.maxY - 2 * cornerRadius || point.y < visible.minY + 2 * cornerRadius
+            let reach = edge.horizontal != 0 && !edge.isCorner && !nearControls ? Self.sideReach : Self.controlReach
+            let band = Self.outwardReach + reach
+            let region = edge.placement(in: outer, band: band, cornerRadius: radius)
             guard region.contains(point) else { continue }
             if !edge.isCorner { return edge }
             let center = CGPoint(x: edge.horizontal < 0 ? region.maxX : region.minX, y: edge.vertical < 0 ? region.maxY : region.minY)
             let distance = hypot(point.x - center.x, point.y - center.y)
-            if distance <= radius && distance >= radius - Self.band { return edge }
+            if distance <= radius && distance >= radius - band { return edge }
         }
         return nil
     }
