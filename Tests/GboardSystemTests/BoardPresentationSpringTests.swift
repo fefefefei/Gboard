@@ -235,16 +235,18 @@ final class BoardPresentationSpringTests: XCTestCase {
         }
     }
 
-    func testDesktopShadeIsDarkerAndMoreOpaqueThanTheFrontShade() {
+    func testFrontShadeIsDarkerAndMoreOpaqueThanTheDesktopShade() {
+        XCTAssertEqual(BoardPresentationSpring.frontShade, BoardPlateShade(red: 0.045, green: 0.05, blue: 0.065, opacity: 1))
+        XCTAssertEqual(BoardPresentationSpring.desktopShade, BoardPlateShade(red: 0.07, green: 0.08, blue: 0.10, opacity: 0.96))
         let front = BoardPresentationSpring.frontShade
         let desktop = BoardPresentationSpring.desktopShade
-        XCTAssertLessThanOrEqual(desktop.red, front.red, "the desktop plate must not be lighter in red")
-        XCTAssertLessThanOrEqual(desktop.green, front.green, "the desktop plate must not be lighter in green")
-        XCTAssertLessThanOrEqual(desktop.blue, front.blue, "the desktop plate must not be lighter in blue")
-        XCTAssertGreaterThanOrEqual(desktop.opacity, front.opacity, "the desktop plate must not be more translucent")
+        XCTAssertGreaterThanOrEqual(desktop.red, front.red, "the desktop plate must not be darker in red")
+        XCTAssertGreaterThanOrEqual(desktop.green, front.green, "the desktop plate must not be darker in green")
+        XCTAssertGreaterThanOrEqual(desktop.blue, front.blue, "the desktop plate must not be darker in blue")
+        XCTAssertLessThanOrEqual(desktop.opacity, front.opacity, "the desktop plate must not be more opaque")
     }
 
-    func testReturnDarkensThePlateShadeMonotonicallyPerStep() {
+    func testReturnLightensThePlateShadeMonotonicallyPerStep() {
         for fps in [120.0, 60.0] {
             let dt = 1 / fps
             var time = 0.0
@@ -260,10 +262,10 @@ final class BoardPresentationSpringTests: XCTestCase {
                 time += dt
                 spring.step(at: time, reducedMotion: false, travelPixels: travelPixels)
                 let shade = spring.plateShade()
-                XCTAssertLessThanOrEqual(shade.red, previous.red, "the plate must not lighten in red while returning at \(fps) Hz")
-                XCTAssertLessThanOrEqual(shade.green, previous.green, "the plate must not lighten in green while returning at \(fps) Hz")
-                XCTAssertLessThanOrEqual(shade.blue, previous.blue, "the plate must not lighten in blue while returning at \(fps) Hz")
-                XCTAssertGreaterThanOrEqual(shade.opacity, previous.opacity, "the plate must not turn translucent while returning at \(fps) Hz")
+                XCTAssertGreaterThanOrEqual(shade.red, previous.red, "the plate must not darken in red while returning at \(fps) Hz")
+                XCTAssertGreaterThanOrEqual(shade.green, previous.green, "the plate must not darken in green while returning at \(fps) Hz")
+                XCTAssertGreaterThanOrEqual(shade.blue, previous.blue, "the plate must not darken in blue while returning at \(fps) Hz")
+                XCTAssertLessThanOrEqual(shade.opacity, previous.opacity, "the plate must not turn opaque while returning at \(fps) Hz")
                 previous = shade
             }
             XCTAssertTrue(spring.isSettled, "the return must settle at \(fps) Hz")

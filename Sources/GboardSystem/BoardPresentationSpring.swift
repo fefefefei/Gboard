@@ -22,8 +22,8 @@ public struct BoardPresentationSpring {
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
-    public static let frontShade = BoardPlateShade(red: 0.07, green: 0.08, blue: 0.10, opacity: 0.96)
-    public static let desktopShade = BoardPlateShade(red: 0.045, green: 0.05, blue: 0.065, opacity: 1)
+    public static let frontShade = BoardPlateShade(red: 0.045, green: 0.05, blue: 0.065, opacity: 1)
+    public static let desktopShade = BoardPlateShade(red: 0.07, green: 0.08, blue: 0.10, opacity: 0.96)
 
     public private(set) var progress: CGFloat = 0
     public private(set) var velocity: CGFloat = 0

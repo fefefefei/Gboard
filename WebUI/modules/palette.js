@@ -10,7 +10,7 @@
   let generation = 0;
   const names = catalog.map(item => item.name);
   const exampleTokens = Object.fromEntries(names.map(name => [name, '#A0A0A8']));
-  const exampleBackdrop = { front: { r: .07, g: .08, b: .10, opacity: .96 }, desktop: { r: .045, g: .05, b: .065, opacity: 1 } };
+  const exampleBackdrop = { front: { r: .045, g: .05, b: .065, opacity: 1 }, desktop: { r: .07, g: .08, b: .10, opacity: .96 } };
   const clone = value => JSON.parse(JSON.stringify(value));
   const message = text => { document.getElementById('message').textContent = text; };
   window.__paletteReply = reply => {
