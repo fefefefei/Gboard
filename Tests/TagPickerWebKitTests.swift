@@ -6,9 +6,14 @@ import XCTest
 @MainActor
 final class TagPickerWebKitTests: XCTestCase {
     func testCreateUsesGuardedColorAndIconStagesAndCommitsOnlyAfterRetraction() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
+        _ = try await board.evaluate("""
+            window.__tagTrace = [];
+            window.GboardBridge.subscribe(name => { if (name.startsWith('tagGesture')) window.__tagTrace.push(name); });
+            window.addEventListener('blur', () => window.__tagTrace.push('window blur'));
+            """)
         try await board.beginTagPicker()
         try board.tagMouse(.leftMouseDown)
         let early = try await board.orbState()
@@ -21,22 +26,48 @@ final class TagPickerWebKitTests: XCTestCase {
         try board.tagMouse(.leftMouseDown)
         let guarded = try await board.orbState()
         XCTAssertEqual(guarded["phase"] as? String, "icons")
-        try board.tagMove(dx: 18, dy: 0)
+        try board.tagMove(dx: 32, dy: 0)
         try await Task.sleep(nanoseconds: 400_000_000)
         try board.tagMouse(.leftMouseDown)
         let closing = try await board.orbState()
         XCTAssertEqual(closing["phase"] as? String, "closing")
         let before = try await board.tags()
         XCTAssertEqual(before.count, 1, "candidate must stay out of the store during retraction")
-        _ = try await board.evaluate("await window.__layout.waitUntil(() => !document.querySelector('[data-tag-gesture]') && document.querySelectorAll('#edTagZone [data-tag-id]').length === 2);")
+        _ = try await board.evaluate("await window.__layout.waitUntil(() => !document.querySelector('[data-tag-gesture]') && document.querySelectorAll('#edTagZone [data-tag-id]').length === 2).catch(error => { throw new Error(error.message + JSON.stringify(window.__tagTrace)); });")
         let tags = try await board.tags()
         XCTAssertEqual(tags.count, 2)
-        XCTAssertEqual(tags.last?["icon"] as? String, "activity")
+        XCTAssertEqual(tags.last?["icon"] as? String, "book")
         XCTAssertFalse(board.cursor.isLocked)
     }
 
+    func testMembraneFormsACircularNineIconGridAndScrollsBothAxes() async throws {
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
+        defer { board.close() }
+        try await board.open("editor")
+        try await board.beginTagPicker()
+        try await Task.sleep(nanoseconds: 350_000_000)
+        try board.tagMouse(.leftMouseDown)
+        let grid = try await board.iconGrid()
+        XCTAssertEqual(grid["visibleCount"] as? Int, 9)
+        XCTAssertEqual(grid["rowCounts"] as? [Int], [3, 3, 3])
+        XCTAssertEqual(grid["center"] as? String, "circle")
+        XCTAssertEqual(grid["cornersCompressed"] as? Bool, true)
+        XCTAssertEqual(grid["cornersFaded"] as? Bool, true)
+        for (dx, dy, expected) in [(32, 0, "book"), (0, 32, "flag"), (-32, 0, "bolt"), (0, -32, "circle"), (32, 32, "flag")] {
+            try board.tagMove(dx: Int64(dx), dy: Int64(dy))
+            let shifted = try await board.iconGrid()
+            XCTAssertEqual(shifted["visibleCount"] as? Int, 9)
+            XCTAssertEqual(shifted["rowCounts"] as? [Int], [3, 3, 3])
+            XCTAssertEqual(shifted["center"] as? String, expected, "\(dx), \(dy)")
+        }
+        try board.tagMouse(.leftMouseDown)
+        _ = try await board.evaluate("await window.__layout.waitUntil(() => !document.querySelector('[data-tag-gesture]') && document.querySelectorAll('#edTagZone [data-tag-id]').length === 2);")
+        let tags = try await board.tags()
+        XCTAssertEqual(tags.last?["icon"] as? String, "flag")
+    }
+
     func testImmediateConfirmationWaitsForTheIconSnapTarget() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         try await board.beginTagPicker()
@@ -44,16 +75,16 @@ final class TagPickerWebKitTests: XCTestCase {
         try board.tagMouse(.leftMouseDown)
         try await Task.sleep(nanoseconds: 350_000_000)
         // NSEvent 的合成位移截成 Int16，此长路径从桥接接缝进入。
-        board.board.bridge.send(event: "tagGestureInput", payload: ["kind": "move", "dx": 180018, "dy": 0])
+        board.board.bridge.send(event: "tagGestureInput", payload: ["kind": "move", "dx": 320032, "dy": 320032])
         try board.tagMouse(.leftMouseDown)
         _ = try await board.evaluate("await window.__layout.waitUntil(() => !document.querySelector('[data-tag-gesture]') && document.querySelectorAll('#edTagZone [data-tag-id]').length === 2);")
         let tags = try await board.tags()
-        XCTAssertEqual(tags.last?["icon"] as? String, "activity", "10,001 icon steps wrap 25 presets to activity")
+        XCTAssertEqual(tags.last?["icon"] as? String, "flag", "10,001 steps on each axis wrap the 5×5 index to flag")
         XCTAssertFalse(board.cursor.isLocked)
     }
 
     func testExistingColorUsesTenPointSnapAndTwentyPointReleaseWithoutWritingCancelledChanges() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 1)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 1, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         let before = try await board.tags()
@@ -82,7 +113,7 @@ final class TagPickerWebKitTests: XCTestCase {
     }
 
     func testDefaultTagOnlyChangesColorAndWheelChangesSaturationAtFixedLightness() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         let before = try await board.tags()
@@ -109,7 +140,7 @@ final class TagPickerWebKitTests: XCTestCase {
     }
 
     func testCustomTagDragWaitsForRetractionAndMigratesEventAndRuleToDefault() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 1)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 1, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         _ = try await board.evaluate("""
@@ -134,7 +165,7 @@ final class TagPickerWebKitTests: XCTestCase {
 
     func testMembraneAndProjectedIconsStayInsideEverySizePreset() async throws {
         for preset in BoardSizePreset.allCases {
-            let board = try await DesktopBoardHarness.loaded(size: preset.size, extraTags: 7)
+            let board = try await DesktopBoardHarness.loaded(size: preset.size, extraTags: 7, offscreen: true)
             defer { board.close() }
             try await board.open("editor")
             board.board.bridge.send(event: "reduceMotionDidChange", payload: ["reduceMotion": preset == .default])
@@ -155,10 +186,11 @@ final class TagPickerWebKitTests: XCTestCase {
             XCTAssertEqual((geometry["width"] as? Double) ?? 0, 92, accuracy: 0.5)
             XCTAssertEqual(geometry["membraneWithin"] as? Bool, true, "\(preset): \(geometry)")
             XCTAssertEqual(geometry["iconsWithin"] as? Bool, true, "\(preset): \(geometry)")
-            XCTAssertGreaterThan(geometry["visibleIcons"] as? Int ?? 0, 1)
+            XCTAssertEqual(geometry["visibleIcons"] as? Int, 9)
             XCTAssertEqual((geometry["membraneOpacity"] as? Double) ?? 0, 1, accuracy: 0.01)
             XCTAssertEqual(board.board.frame.size, preset.size)
             if preset == .default {
+                _ = try await board.evaluate("document.body.style.background = '#242426'; await window.__layout.pause(450);")
                 let snapshot: NSImage = try await withCheckedThrowingContinuation { continuation in
                     board.board.webView.takeSnapshot(with: nil) { image, error in
                         if let image { continuation.resume(returning: image) }
@@ -169,13 +201,19 @@ final class TagPickerWebKitTests: XCTestCase {
                 attachment.name = "Tag Picker at Default Size Preset"
                 attachment.lifetime = .keepAlways
                 add(attachment)
+                let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(snapshot.tiffRepresentation)))
+                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("Gboard-TagPicker-NineGrid.png")
+                try png.write(to: url)
+                print("Tag Picker nine-grid snapshot: \(url.path)")
+                _ = try await board.evaluate("document.body.style.removeProperty('background');")
             }
             try board.tagMouse(.rightMouseDown)
         }
     }
 
     func testColorAndIconCandidatesAreDiscardedOnEveryCancelPath() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         let before = try await board.tags()
@@ -209,7 +247,7 @@ final class TagPickerWebKitTests: XCTestCase {
     }
 
     func testSlowMotionGuardAndInterruptedRetractionRemainContinuousWithReducedMotion() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         _ = try await board.evaluate("document.getElementById('btnSlowMo').click();")
@@ -247,7 +285,7 @@ final class TagPickerWebKitTests: XCTestCase {
     }
 
     func testColorOrbOpensInPlaceWithoutChangingLayoutAndEscapeDiscardsIt() async throws {
-        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { board.close() }
         try await board.open("editor")
         let frame = board.board.frame
@@ -311,6 +349,24 @@ private extension DesktopBoardHarness {
             const gesture = document.querySelector('[data-tag-gesture]');
             return { phase: gesture?.dataset.tagGesture, color: gesture?.querySelector('[data-tag-orb]').style.background,
                 iconCount: gesture?.querySelectorAll('[data-tag-icon]').length ?? 0 };
+            """) as? [String: Any] ?? [:]
+    }
+
+    func iconGrid() async throws -> [String: Any] {
+        try await evaluate("""
+            await window.__layout.pause(550);
+            const orb = document.querySelector('[data-tag-orb]').getBoundingClientRect();
+            const cx = orb.x + orb.width / 2, cy = orb.y + orb.height / 2;
+            const icons = [...document.querySelectorAll('[data-tag-icon]')].filter(el => Number(el.style.opacity) > 0.01).map(el => {
+                const rect = el.getBoundingClientRect();
+                return { key: el.dataset.tagIcon, x: rect.x + rect.width / 2 - cx, y: rect.y + rect.height / 2 - cy, width: rect.width, height: rect.height, opacity: Number(el.style.opacity) };
+            });
+            const center = icons.reduce((best, icon) => Math.hypot(icon.x, icon.y) < Math.hypot(best.x, best.y) ? icon : best);
+            const corners = icons.filter(icon => Math.abs(icon.x) > 5 && Math.abs(icon.y) > 5);
+            return { visibleCount: icons.length, center: center.key,
+                rowCounts: [-1, 0, 1].map(row => icons.filter(icon => Math.sign(Math.round(icon.y)) === row).length),
+                cornersCompressed: corners.length === 4 && corners.every(icon => icon.width < center.width && icon.height < center.height),
+                cornersFaded: corners.length === 4 && corners.every(icon => icon.opacity < center.opacity) };
             """) as? [String: Any] ?? [:]
     }
 

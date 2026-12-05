@@ -11,17 +11,19 @@ final class DesktopBoardHarness {
     private let suite = "DesktopBoardHarness.\(UUID().uuidString)"
     private let defaults: UserDefaults
 
+    private let offscreen: Bool
     private var services: GboardSystemServices?
     let cursor = TagPickerCursorDouble()
 
-    private init(size: CGSize, extraTags: Int) throws {
+    private init(size: CGSize, extraTags: Int, offscreen: Bool) throws {
+        self.offscreen = offscreen
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
         try Self.seed(XCTUnwrap(engine), extraTags: extraTags)
         board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
         do {
             let services = GboardSystemServices(panel: board, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: LayoutNotifications(), launch: LayoutLaunch(), tagPickerCursor: cursor)
-            services.onSummon = { [board] in board.showFront() }
+            if !offscreen { services.onSummon = { [board] in board.showFront() } }
             services.onEvent = { [board] event, payload in board.bridge.send(event: event, payload: payload) }
             self.services = services
         }
@@ -36,11 +38,15 @@ final class DesktopBoardHarness {
         }
     }
 
-    static func loaded(size: CGSize, extraTags: Int = 0) async throws -> DesktopBoardHarness {
-        let instance = try DesktopBoardHarness(size: size, extraTags: extraTags)
+    static func loaded(size: CGSize, extraTags: Int = 0, offscreen: Bool = false) async throws -> DesktopBoardHarness {
+        let instance = try DesktopBoardHarness(size: size, extraTags: extraTags, offscreen: offscreen)
+        // 光标替身不分离真实鼠标，离屏窗口隔离用户的实体输入。
+        if offscreen { instance.board.setFrameOrigin(CGPoint(x: (NSScreen.screens.map { $0.frame.maxX }.max() ?? 0) + 1_000, y: 0)) }
         instance.board.load()
-        instance.board.showFront()
-        _ = instance.board.makeFirstResponder(instance.board.webView)
+        if !offscreen {
+            instance.board.showFront()
+            _ = instance.board.makeFirstResponder(instance.board.webView)
+        }
         for _ in 0..<200 {
             let ready = (try? await instance.board.webView.evaluateJavaScript("Boolean(document.querySelector('.overview-detail [data-card-id=\"today11\"]'))")) as? Bool
             if ready == true { break }
@@ -70,8 +76,10 @@ final class DesktopBoardHarness {
 
     func pressEscape() async throws {
         // 原生本地监听只接收 key window 的 first responder 路径。
-        board.showFront()
-        _ = board.makeFirstResponder(board.webView)
+        if !offscreen {
+            board.showFront()
+            _ = board.makeFirstResponder(board.webView)
+        }
         // keyCode 53 经 NSApp 覆盖原生 Escape 消费路径。
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))

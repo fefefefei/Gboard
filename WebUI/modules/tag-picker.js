@@ -10,13 +10,19 @@ import { TOKENS, clamp, engine, mk } from './motion.js';
 const TAG_PICKER = {
   size: 32, scale: 1.3, radius: 46, lightness: 58,
   huePerPoint: 1, saturationPerPoint: 0.4, snap: 10, release: 20,
-  openGuard: 0.24, phaseGuard: 0.22, iconStep: 18, iconRest: 0.12,
+  openGuard: 0.24, phaseGuard: 0.22, iconColumns: 5, iconStep: 32, iconRest: 0.14,
+  iconSize: 16, iconAngle: 0.66, iconEdgeFade: 0.5,
   restDistance: 0.002, restSpeed: 0.04
 };
 let gesture = null;
 
 function tagSpringAtRest(spring) {
   return Math.abs(spring.x - spring.t) < TAG_PICKER.restDistance && Math.abs(spring.v) < TAG_PICKER.restSpeed;
+}
+
+function tagIconIndex(column, row) {
+  const wrap = value => ((Math.round(value) % TAG_PICKER.iconColumns) + TAG_PICKER.iconColumns) % TAG_PICKER.iconColumns;
+  return wrap(row) * TAG_PICKER.iconColumns + wrap(column);
 }
 
 function renderTagPickerSection(d) {
@@ -132,6 +138,7 @@ function beginTagGesture(source, tag, commit) {
   overlay.setAttribute('aria-label', 'Tag Picker');
   overlay.style.setProperty('--tag-membrane-size', `${TAG_PICKER.radius * 2}px`);
   overlay.style.setProperty('--tag-orb-size', `${TAG_PICKER.size}px`);
+  overlay.style.setProperty('--tag-icon-size', `${TAG_PICKER.iconSize}px`);
   overlay.innerHTML = `<div class="tag-membrane" data-tag-membrane></div><div class="tag-gesture-orb orb-surface" data-tag-orb></div>
     <div class="tag-sphere-icons">${TAG_ICON_KEYS.map(key => `<span data-tag-icon="${key}">${getTagIconSvg(key)}</span>`).join('')}</div>`;
   document.body.appendChild(overlay);
@@ -141,14 +148,16 @@ function beginTagGesture(source, tag, commit) {
   const icons = [...overlay.querySelectorAll('[data-tag-icon]')];
   const expand = mk(0, TOKENS.tagOrb);
   const film = mk(0, TOKENS.tagOrb);
-  const iconScroll = mk(Math.max(0, TAG_ICON_KEYS.indexOf(tag?.icon || 'circle')), TOKENS.tagIcon);
+  const initialIcon = Math.max(0, TAG_ICON_KEYS.indexOf(tag?.icon || 'circle'));
+  const iconScrollX = mk(initialIcon % TAG_PICKER.iconColumns, TOKENS.tagIcon);
+  const iconScrollY = mk(Math.floor(initialIcon / TAG_PICKER.iconColumns), TOKENS.tagIcon);
   expand.t = 1;
   let phase = 'color', ready = !isNative, confirmed = false;
   let began = engine.clock, changed = engine.clock, moved = engine.clock;
   let [hue, saturation] = hexToHsl(tag?.color || '#BF5AF2');
   let color = tag?.color || hslColor(hue, saturation);
   let snapped = tag?.color || null;
-  let iconOffset = iconScroll.x;
+  let iconOffsetX = iconScrollX.x, iconOffsetY = iconScrollY.x;
   let pointer = null;
   const unsubscribe = isNative ? bridge.subscribe((event, payload) => {
     if (event === 'tagGestureDidBegin') {
@@ -172,8 +181,10 @@ function beginTagGesture(source, tag, commit) {
 
   function close(save) {
     if (save) {
-      iconOffset = Math.round(iconOffset);
-      iconScroll.t = iconOffset;
+      iconOffsetX = Math.round(iconOffsetX);
+      iconOffsetY = Math.round(iconOffsetY);
+      iconScrollX.t = iconOffsetX;
+      iconScrollY.t = iconOffsetY;
     }
     confirmed = save;
     phase = 'closing';
@@ -215,8 +226,10 @@ function beginTagGesture(source, tag, commit) {
       if (kind === 'scroll') saturation = clamp(saturation + dy * TAG_PICKER.saturationPerPoint, 0, 100);
       pickColor();
     } else if (kind === 'move') {
-      iconOffset += (Math.abs(dx) >= Math.abs(dy) ? dx : dy) / TAG_PICKER.iconStep;
-      iconScroll.t = iconOffset;
+      iconOffsetX -= dx / TAG_PICKER.iconStep;
+      iconOffsetY -= dy / TAG_PICKER.iconStep;
+      iconScrollX.t = iconOffsetX;
+      iconScrollY.t = iconOffsetY;
       moved = engine.clock;
     }
   }
@@ -241,11 +254,11 @@ function beginTagGesture(source, tag, commit) {
   }
 
   function finish() {
-    const selected = ((Math.round(iconScroll.x) % TAG_ICON_KEYS.length) + TAG_ICON_KEYS.length) % TAG_ICON_KEYS.length;
+    const selected = tagIconIndex(iconScrollX.x, iconScrollY.x);
     const result = { id: tag?.id || `tag_${crypto.randomUUID()}`, color, icon: tag?.id === 'default' ? 'circle' : TAG_ICON_KEYS[selected] };
     overlay.remove();
     source.classList.remove('tag-gesture-origin');
-    [expand, film, iconScroll].forEach(s => engine.springs.delete(s));
+    [expand, film, iconScrollX, iconScrollY].forEach(s => engine.springs.delete(s));
     engine.frameHooks.delete(draw);
     unsubscribe();
     document.removeEventListener('pointerdown', confirm, true);
@@ -268,17 +281,33 @@ function beginTagGesture(source, tag, commit) {
     orb.style.background = makeOrbBackground(color);
     membrane.style.opacity = String(clamp(film.x, 0, 1));
     membrane.style.transform = `translate(-50%, -50%) scale(${0.7 + 0.3 * film.x})`;
-    if (engine.clock - moved >= TAG_PICKER.iconRest) iconScroll.t = Math.round(iconOffset);
+    if (engine.clock - moved >= TAG_PICKER.iconRest) {
+      iconScrollX.t = Math.round(iconOffsetX);
+      iconScrollY.t = Math.round(iconOffsetY);
+    }
+    const column = Math.round(iconScrollX.x), row = Math.round(iconScrollY.x);
+    const halfGrid = (TAG_PICKER.iconColumns - 1) / 2;
     icons.forEach((el, index) => {
-      let offset = ((index - iconScroll.x) % icons.length + icons.length * 1.5) % icons.length - icons.length / 2;
-      const angle = offset * 0.72;
-      const depth = Math.max(0, Math.cos(angle));
-      const visible = Math.abs(angle) < Math.PI / 2 && tag?.id !== 'default';
-      el.style.transform = `translate(-50%, -50%) translate(${Math.sin(angle) * TAG_PICKER.radius * 0.72}px, ${Math.sin(angle) * TAG_PICKER.radius * 0.24}px) scale(${depth})`;
-      el.style.opacity = String(visible ? depth ** 3 * clamp(film.x, 0, 1) : 0);
-      el.setAttribute('aria-hidden', String(!visible || film.x < 0.01));
+      const c = column + index % TAG_PICKER.iconColumns - halfGrid;
+      const r = row + Math.floor(index / TAG_PICKER.iconColumns) - halfGrid;
+      const dx = c - iconScrollX.x, dy = r - iconScrollY.x;
+      const longitude = dx * TAG_PICKER.iconAngle, latitude = dy * TAG_PICKER.iconAngle;
+      const depth = Math.max(0, Math.cos(longitude) * Math.cos(latitude));
+      const edge = clamp((halfGrid - Math.max(Math.abs(dx), Math.abs(dy))) / TAG_PICKER.iconEdgeFade, 0, 1);
+      const visible = Math.abs(longitude) < Math.PI / 2 && Math.abs(latitude) < Math.PI / 2 && tag?.id !== 'default';
+      const key = TAG_ICON_KEYS[tagIconIndex(c, r)];
+      if (el.dataset.tagIcon !== key) {
+        el.dataset.tagIcon = key;
+        el.innerHTML = getTagIconSvg(key);
+      }
+      const x = Math.sin(longitude) * Math.cos(latitude) * TAG_PICKER.radius;
+      const y = Math.sin(latitude) * TAG_PICKER.radius;
+      el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${0.6 + 0.4 * depth}) scaleX(${Math.max(0.15, Math.cos(longitude))}) scaleY(${Math.max(0.15, Math.cos(latitude))})`;
+      const opacity = visible ? depth ** 3 * edge * clamp(film.x, 0, 1) : 0;
+      el.style.opacity = String(opacity);
+      el.setAttribute('aria-hidden', String(opacity < 0.01));
     });
-    if (phase === 'closing' && tagSpringAtRest(expand) && tagSpringAtRest(film) && (!confirmed || tagSpringAtRest(iconScroll))) finish();
+    if (phase === 'closing' && tagSpringAtRest(expand) && tagSpringAtRest(film) && (!confirmed || (tagSpringAtRest(iconScrollX) && tagSpringAtRest(iconScrollY)))) finish();
   }
 
   gesture = { source, cancel, get closing() { return phase === 'closing'; }, reopen() {
