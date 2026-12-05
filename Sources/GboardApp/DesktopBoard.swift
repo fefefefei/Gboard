@@ -360,7 +360,15 @@ private final class BoardResizeView: NSView {
     override func mouseMoved(with event: NSEvent) { refreshCursor(for: event) }
 
     override func mouseDown(with event: NSEvent) {
-        guard let edge = resizeEdge(at: convert(event.locationInWindow, from: nil)) else { return }
+        guard let edge = resizeEdge(at: convert(event.locationInWindow, from: nil)) else {
+            #if DEBUG
+            print("[Gboard resize] down outside band")
+            #endif
+            return
+        }
+        #if DEBUG
+        print("[Gboard resize] down edge=\(edge)")
+        #endif
         dragEdge = edge
         snappedWidth = nil
         snappedHeight = nil

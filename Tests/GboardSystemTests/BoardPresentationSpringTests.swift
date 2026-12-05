@@ -236,8 +236,8 @@ final class BoardPresentationSpringTests: XCTestCase {
     }
 
     func testFrontVeilIsDenserThanTheDesktopVeil() {
-        XCTAssertEqual(BoardPresentationSpring.frontShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8))
-        XCTAssertEqual(BoardPresentationSpring.desktopShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.6))
+        XCTAssertEqual(BoardPresentationSpring.frontShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92))
+        XCTAssertEqual(BoardPresentationSpring.desktopShade, BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4))
         let front = BoardPresentationSpring.frontShade
         let desktop = BoardPresentationSpring.desktopShade
         XCTAssertEqual(front.red, desktop.red, "both veils must share one color")

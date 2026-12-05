@@ -22,9 +22,9 @@ public struct BoardPresentationSpring {
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
-    // 黑纱画在玻璃内容层，alpha 决定玻璃透出多少；颜色接近黑，只保留玻璃高光
-    public static let frontShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8)
-    public static let desktopShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.6)
+    // 黑纱画在玻璃之上，alpha 决定玻璃透出多少；两组值拉开，聚焦接近实色，停留明显透
+    public static let frontShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.92)
+    public static let desktopShade = BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.4)
 
     public private(set) var progress: CGFloat = 0
     public private(set) var velocity: CGFloat = 0
