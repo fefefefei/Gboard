@@ -28,7 +28,7 @@
 
   function exportPalette(theme, tokens, defaults, veil, veilDefaults) {
     const lines = ['# Gboard palette', `# theme: ${theme}`];
-    for (const state of ['front', 'desktop']) {
+    for (const state of ['focused', 'unfocused']) {
       const value = formatVeil(veil[state]);
       const changed = formatVeil(veil[state]) !== formatVeil(veilDefaults[state]);
       lines.push(`veil.${state}: ${value}${changed ? ' (changed)' : ''}`);

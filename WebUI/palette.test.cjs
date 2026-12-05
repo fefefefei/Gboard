@@ -19,12 +19,12 @@ test('color parsing and serialization round trip', () => {
 test('export marks changes and includes both veils in either theme', () => {
   const tokens = Object.fromEntries(catalog.map(item => [item.name, '#FFFFFF']));
   const defaults = { ...tokens, '--card': '#000000' };
-  const veil = { front: { r: 5 / 255, g: 6 / 255, b: 8 / 255, opacity: 0.8 }, desktop: { r: 5 / 255, g: 6 / 255, b: 8 / 255, opacity: 0.6 } };
+  const veil = { focused: { r: 5 / 255, g: 6 / 255, b: 8 / 255, opacity: 0.8 }, unfocused: { r: 5 / 255, g: 6 / 255, b: 8 / 255, opacity: 0.6 } };
   const dark = exportPalette('dark', tokens, defaults, veil, veil);
-  assert.match(dark, /^# Gboard palette\n# theme: dark\nveil\.front: #050608 @ 0\.80\nveil\.desktop: #050608 @ 0\.60/m);
+  assert.match(dark, /^# Gboard palette\n# theme: dark\nveil\.focused: #050608 @ 0\.80\nveil\.unfocused: #050608 @ 0\.60/m);
   assert.match(dark, /--card: #FFFFFF \(changed\)/);
   assert.match(dark, /--surface: #FFFFFF\n/);
-  assert.match(exportPalette('light', tokens, defaults, veil, veil), /veil\.front: #050608 @ 0\.80\nveil\.desktop: #050608 @ 0\.60/);
+  assert.match(exportPalette('light', tokens, defaults, veil, veil), /veil\.focused: #050608 @ 0\.80\nveil\.unfocused: #050608 @ 0\.60/);
 });
 
 test('light theme overrides the palette that differs from dark', () => {
