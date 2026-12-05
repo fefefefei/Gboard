@@ -274,6 +274,32 @@ final class GboardWebKitTests: XCTestCase {
     }
     #endif
 
+    func testSettingsThemeSwitchChangesTheBoardAppearance() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        defer { harness.close() }
+        try await harness.open("settings")
+        let result = try await harness.evaluate("""
+            const card = document.createElement('div');
+            card.className = 'ex-card';
+            document.body.appendChild(card);
+            const pill = label => [...document.querySelectorAll('.seg-pill')].find(button => button.textContent.trim() === label);
+            const sample = () => ({ theme: document.body.dataset.theme, card: getComputedStyle(card).backgroundColor });
+            pill('浅色').click();
+            await new Promise(resolve => setTimeout(resolve, 300));
+            const light = sample();
+            pill('深色').click();
+            await new Promise(resolve => setTimeout(resolve, 300));
+            const dark = sample();
+            card.remove();
+            return { light, dark };
+            """) as? [String: [String: String]]
+        let samples = try XCTUnwrap(result)
+        XCTAssertEqual(samples["light"]?["theme"], "light", "the theme pill must switch the page to the light palette")
+        XCTAssertEqual(samples["light"]?["card"], "rgb(52, 52, 60)", "the light card must paint its own color")
+        XCTAssertEqual(samples["dark"]?["theme"], "dark", "the theme pill must switch the page back to the dark palette")
+        XCTAssertEqual(samples["dark"]?["card"], "rgb(31, 31, 34)", "the dark card must paint its own color")
+    }
+
     func testForegroundsStayWarmOffWhiteAndSelectedControlsUseWhiteFillAcrossThemes() async throws {
         let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
         defer { harness.close() }

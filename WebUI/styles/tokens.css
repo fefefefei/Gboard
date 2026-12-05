@@ -45,11 +45,11 @@
 
 body[data-theme="light"] {
   --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
-  --board: rgba(49, 49, 51, 0.90);
-  --vessel: rgba(255, 255, 255, 0.075);
-  --card: #252529;
-  --surface: #2a2a2f;
-  --popover: #313133;
+  --board: rgba(72, 72, 80, 0.92);
+  --vessel: rgba(255, 255, 255, 0.14);
+  --card: #34343c;
+  --surface: #3c3c45;
+  --popover: #45454f;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
