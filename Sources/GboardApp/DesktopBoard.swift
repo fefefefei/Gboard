@@ -8,7 +8,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
     private(set) var isUserAdjustingFrame = false
-    private(set) var isFront = false
+    var isFront: Bool { presentationSpring.isFront }
     private var presentationSpring = BoardPresentationSpring()
     private var presentationDisplayLink: CADisplayLink?
     private let reduceMotion: () -> Bool
@@ -109,18 +109,16 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func showFront() {
-        isFront = true
+        presentationSpring.summon(at: CACurrentMediaTime())
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
-        presentationSpring.summon(at: CACurrentMediaTime())
         animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
 
     func returnToDesktop() {
         presentationSpring.returnToDesktop(at: CACurrentMediaTime())
-        isFront = false
         animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
