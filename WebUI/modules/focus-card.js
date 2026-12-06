@@ -11,8 +11,8 @@ import { bindHoldConfirmBtn, bindHoldToArchiveBtn } from './hold-confirm.js';
 
 const CARD_GAP = 8;
 const TWO_COLUMN_MIN = 570;
-// 分层分隔线上下留白与卡片行距同源
-const DIVIDER_SPACE = CARD_GAP;
+// 分层分隔线上下严格居中，各留 10px 喘息空间
+const DIVIDER_SPACE = 10;
 // 列表子元素按 DOM 顺序对应到分隔线或行，未注册的子元素忽略
 const listItems = (el, rowsByCard) => [...el.children].flatMap(child =>
   child.classList.contains('tier-divider') ? [{ divider: child }] : rowsByCard.has(child) ? [{ row: rowsByCard.get(child) }] : []);
@@ -39,9 +39,10 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     let rowH = 0;
     container.items.forEach(item => {
       if (item.divider) {
+        if (colIdx) { accY += rowH; colIdx = 0; }
+        else if (accY > 0) accY -= CARD_GAP;
         item.divider.style.transform = `translateY(${accY + DIVIDER_SPACE}px)`;
         accY += DIVIDER_SPACE * 2 + item.divider.offsetHeight;
-        colIdx = 0;
         return;
       }
       const r = item.row;

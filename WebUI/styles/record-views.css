@@ -78,10 +78,16 @@
   position: relative;
   width: 100%;
 }
+.scroll-edge-fade {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent 100%);
+}
 .tier-divider {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 15%;
+  right: 15%;
   top: 0;
   height: 1px;
   background: color-mix(in srgb, var(--text) 20%, transparent);

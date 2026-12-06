@@ -2,7 +2,7 @@ import { engine } from './motion.js';
 import { boardState, nativeState, viewState } from './state.js';
 import { escapeHtml } from './event-note.js';
 import { ICONS } from './icons.js';
-import { mountElasticSegmented, syncTransient } from './view-effects.js';
+import { bindScrollEdgeFade, mountElasticSegmented, syncTransient } from './view-effects.js';
 import { isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { syncCalendar } from './calendar.js';
@@ -39,7 +39,7 @@ function setTheme(id) {
     root.classList.add('theme-fade');
     void root.offsetWidth;
     clearTimeout(themeFadeTimer);
-    themeFadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 340);
+    themeFadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 480);
   }
   themeApplied = true;
   document.body.dataset.theme = resolved;
@@ -100,6 +100,7 @@ function renderSettingsView(container) {
   `;
 
   container.querySelectorAll('.seg-pills').forEach(mountElasticSegmented);
+  bindScrollEdgeFade(container.querySelector('.settings-stack'));
   container.querySelectorAll('[data-pref]').forEach(btn => btn.addEventListener('click', () => {
     const key = btn.dataset.pref;
     const value = btn.dataset.value;

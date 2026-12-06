@@ -327,10 +327,10 @@ final class GboardWebKitTests: XCTestCase {
             const pill = label => [...document.querySelectorAll('.seg-pill')].find(button => button.textContent.trim() === label);
             const sample = () => ({ theme: document.body.dataset.theme, card: getComputedStyle(card).backgroundColor });
             pill('浅色').click();
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await new Promise(resolve => setTimeout(resolve, 560));
             const light = sample();
             pill('深色').click();
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await new Promise(resolve => setTimeout(resolve, 560));
             const dark = sample();
             card.remove();
             return { light, dark };
@@ -350,7 +350,7 @@ final class GboardWebKitTests: XCTestCase {
             probe.innerHTML = '<div class="ex-card overdue"><span class="card-time">late</span></div><div class="ex-card completed-card"><span class="card-title">done</span></div><div class="overdue-title">late</div><button class="sym-btn danger">delete</button><button class="weekday-pill on">day</button><button class="overdue-trigger-btn active"><span class="overdue-badge-num">3</span></button>';
             document.body.appendChild(probe);
             const sample = () => ({colors: [...probe.querySelectorAll('.card-time,.card-title,.overdue-title,.sym-btn,.weekday-pill,.overdue-badge-num')].map(node => getComputedStyle(node).color), selected: getComputedStyle(probe.querySelector('.weekday-pill')).backgroundColor, badge: getComputedStyle(probe.querySelector('.overdue-badge-num')).backgroundColor, card: getComputedStyle(document.querySelector('.ex-card:not(.overdue)') || probe.querySelector('.ex-card.completed-card')).backgroundColor});
-            const settle = () => new Promise(resolve => setTimeout(resolve, 350));
+            const settle = () => new Promise(resolve => setTimeout(resolve, 520));
             document.body.dataset.theme = 'dark'; await settle(); const dark = sample();
             document.body.dataset.theme = 'light'; await settle(); const light = sample();
             document.body.dataset.theme = 'dark'; await settle(); const again = sample();
@@ -368,6 +368,49 @@ final class GboardWebKitTests: XCTestCase {
             XCTAssertEqual(sample["selected"] as? String, expected.selected, "selected controls must use the \(theme) inverse fill")
             XCTAssertEqual(sample["badge"] as? String, "rgb(255, 255, 255)", "the badge on the active red trigger must invert to keep the count readable in \(theme)")
         }
+    }
+
+    func testAppearanceSwitchCrossfadesNativeGlassAndCancelsCleanlyOnReversal() async throws {
+        let board = DesktopBoard(reduceMotion: { false })
+        defer { board.close() }
+        board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        board.orderFrontRegardless()
+        XCTAssertFalse(board.isAnimatingThemeTransition)
+
+        board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        XCTAssertTrue(board.isAnimatingThemeTransition, "switching appearance must start a native crossfade instead of snapping")
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            XCTAssertEqual(shell.subviews.compactMap { $0 as? NSGlassEffectView }.count, 2, "crossfade keeps both old and new glass layers briefly during blend")
+        }
+        #endif
+
+        // 切回原主题应就地反转而不再叠第三层玻璃，并在 0.42s + 余量后干净收尾
+        try await Task.sleep(nanoseconds: 120_000_000)
+        board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            XCTAssertEqual(shell.subviews.compactMap { $0 as? NSGlassEffectView }.count, 2)
+        }
+        #endif
+
+        let deadline = CACurrentMediaTime() + 1.5
+        while board.isAnimatingThemeTransition && CACurrentMediaTime() < deadline {
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertFalse(board.isAnimatingThemeTransition, "reversed transition must finish and release the outgoing glass layer")
+        XCTAssertEqual(board.currentBackdropMaterial, board.darkGlass)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            let glasses = shell.subviews.compactMap { $0 as? NSGlassEffectView }
+            XCTAssertEqual(glasses.count, 1)
+            XCTAssertEqual(glasses.first?.alphaValue ?? 0, 1, accuracy: 0.001)
+            XCTAssertNil(glasses.first?.appearance)
+        }
+        #endif
     }
 
     func testDesktopContentScaleKeepsVisibleButtonHitAligned() async throws {

@@ -3,6 +3,7 @@ import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
+    private static let themeTransitionDuration: TimeInterval = 0.42
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
@@ -11,15 +12,26 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     var isFront: Bool { presentationSpring.isFront }
     private var presentationSpring = BoardPresentationSpring()
     private var presentationDisplayLink: CADisplayLink?
+    private var themeDisplayLink: CADisplayLink?
+    private var themeFallbackWorkItem: DispatchWorkItem?
+    private var themeFromDark = true
+    private var themeToDark = true
+    private var themeProgress: CGFloat = 1
+    private var themeTargetProgress: CGFloat = 1
+    private var themeLastStepTime: TimeInterval?
+    private var renderedDarkGlass = true
+    private(set) var currentBackdropMaterial = BoardPresentationSpring.darkGlass
+    private weak var outgoingGlassView: NSView?
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
     private(set) weak var backdropView: NSView?
-    private weak var glassView: NSView?
-    var darkGlass = BoardPresentationSpring.darkGlass { didSet { refreshGlassMaterial() } }
-    var lightGlass = BoardPresentationSpring.lightGlass { didSet { refreshGlassMaterial() } }
+    private(set) weak var glassView: NSView?
+    var darkGlass = BoardPresentationSpring.darkGlass { didSet { refreshGlassMaterial(animated: false) } }
+    var lightGlass = BoardPresentationSpring.lightGlass { didSet { refreshGlassMaterial(animated: false) } }
     private var usesDarkGlass: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     var activeGlassMaterial: BoardGlassMaterial { usesDarkGlass ? darkGlass : lightGlass }
+    var isAnimatingThemeTransition: Bool { themeDisplayLink != nil || outgoingGlassView != nil }
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
@@ -91,7 +103,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         // NSGlassEffectView 默认不建 layer；容器缩放依赖它，外层不裁边以保留玻璃高光
         shell.wantsLayer = true
         host.onEffectiveAppearanceChange = { [weak self] in
-            self?.refreshGlassMaterial()
+            self?.refreshGlassMaterial(animated: true)
             #if DEBUG
             self?.onEffectiveAppearanceChange?()
             #endif
@@ -104,7 +116,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         resizeOverlay = resize
         contentView = host
         // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始玻璃材质需显式刷新
-        refreshGlassMaterial()
+        refreshGlassMaterial(animated: false)
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
@@ -133,11 +145,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         return filter
     }
 
-    private func refreshGlassMaterial() {
-        let material = activeGlassMaterial
-        refreshBackdropFilters(for: material)
+    private func applyGlassViewMaterial(_ view: NSView?, material: BoardGlassMaterial) {
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let glass = glassView as? NSGlassEffectView {
+        if #available(macOS 26.0, *), let glass = view as? NSGlassEffectView {
             glass.style = material.style == "regular" ? .regular : .clear
             glass.tintColor = material.tintOpacity > 0
                 ? NSColor(srgbRed: material.tintRed, green: material.tintGreen, blue: material.tintBlue, alpha: material.tintOpacity)
@@ -150,6 +160,124 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
             }
         }
         #endif
+    }
+
+    private func refreshGlassMaterial(animated: Bool) {
+        let targetDark = usesDarkGlass
+        if !animated || (targetDark == renderedDarkGlass && outgoingGlassView == nil) {
+            cancelThemeTransition()
+            return
+        }
+        guard glassView != nil || backdropView != nil else { return }
+        startOrReverseThemeTransition(toDark: targetDark)
+    }
+
+    private func cancelThemeTransition() {
+        themeFallbackWorkItem?.cancel()
+        themeFallbackWorkItem = nil
+        themeDisplayLink?.invalidate()
+        themeDisplayLink = nil
+        themeLastStepTime = nil
+        outgoingGlassView?.removeFromSuperview()
+        outgoingGlassView = nil
+        glassView?.alphaValue = 1
+        glassView?.appearance = nil
+        renderedDarkGlass = usesDarkGlass
+        themeFromDark = renderedDarkGlass
+        themeToDark = renderedDarkGlass
+        themeProgress = 1
+        themeTargetProgress = 1
+        currentBackdropMaterial = activeGlassMaterial
+        applyGlassViewMaterial(glassView, material: currentBackdropMaterial)
+        refreshBackdropFilters(for: currentBackdropMaterial)
+    }
+
+    private func startOrReverseThemeTransition(toDark targetDark: Bool) {
+        if outgoingGlassView == nil && themeDisplayLink == nil {
+            themeFromDark = renderedDarkGlass
+            themeToDark = targetDark
+            themeProgress = 0
+            themeTargetProgress = 1
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *), let oldGlass = glassView as? NSGlassEffectView, let container = oldGlass.superview {
+                oldGlass.appearance = NSAppearance(named: themeFromDark ? .darkAqua : .aqua)
+                outgoingGlassView = oldGlass
+                let newGlass = NSGlassEffectView(frame: container.bounds)
+                newGlass.cornerRadius = Self.cornerRadius
+                newGlass.autoresizingMask = [.width, .height]
+                newGlass.appearance = NSAppearance(named: themeToDark ? .darkAqua : .aqua)
+                newGlass.alphaValue = 0
+                applyGlassViewMaterial(newGlass, material: themeToDark ? darkGlass : lightGlass)
+                container.addSubview(newGlass, positioned: .above, relativeTo: oldGlass)
+                glassView = newGlass
+            }
+            #endif
+        } else {
+            themeTargetProgress = targetDark == themeToDark ? 1 : 0
+        }
+        themeLastStepTime = CACurrentMediaTime()
+        if themeDisplayLink == nil {
+            let link = shell.displayLink(target: self, selector: #selector(stepThemeTransition))
+            themeDisplayLink = link
+            link.add(to: .main, forMode: .common)
+        }
+        themeFallbackWorkItem?.cancel()
+        let fallback = DispatchWorkItem { [weak self] in
+            guard let self, self.isAnimatingThemeTransition else { return }
+            self.finishThemeTransition(atEnd: self.themeTargetProgress == 1)
+        }
+        themeFallbackWorkItem = fallback
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.themeTransitionDuration + 0.25, execute: fallback)
+    }
+
+    @objc private func stepThemeTransition() {
+        let now = CACurrentMediaTime()
+        let dt = min(max(now - (themeLastStepTime ?? now), 0), 1.0 / 15.0)
+        themeLastStepTime = now
+        let delta = CGFloat(dt / Self.themeTransitionDuration)
+        themeProgress = themeTargetProgress > themeProgress
+            ? min(1, themeProgress + delta)
+            : max(0, themeProgress - delta)
+        let p = themeProgress
+        let eased = p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2
+        if let outgoing = outgoingGlassView, let incoming = glassView {
+            outgoing.alphaValue = 1 - eased
+            incoming.alphaValue = eased
+        }
+        let fromMaterial = themeFromDark ? darkGlass : lightGlass
+        let toMaterial = themeToDark ? darkGlass : lightGlass
+        currentBackdropMaterial = fromMaterial.interpolated(to: toMaterial, fraction: eased)
+        refreshBackdropFilters(for: currentBackdropMaterial)
+        if themeProgress == themeTargetProgress {
+            finishThemeTransition(atEnd: themeTargetProgress == 1)
+        }
+    }
+
+    private func finishThemeTransition(atEnd: Bool) {
+        themeFallbackWorkItem?.cancel()
+        themeFallbackWorkItem = nil
+        themeDisplayLink?.invalidate()
+        themeDisplayLink = nil
+        themeLastStepTime = nil
+        if atEnd {
+            outgoingGlassView?.removeFromSuperview()
+            outgoingGlassView = nil
+            glassView?.alphaValue = 1
+            glassView?.appearance = nil
+            renderedDarkGlass = themeToDark
+        } else {
+            glassView?.removeFromSuperview()
+            glassView = outgoingGlassView
+            outgoingGlassView = nil
+            glassView?.alphaValue = 1
+            glassView?.appearance = nil
+            renderedDarkGlass = themeFromDark
+        }
+        themeProgress = 1
+        themeTargetProgress = 1
+        currentBackdropMaterial = renderedDarkGlass ? darkGlass : lightGlass
+        applyGlassViewMaterial(glassView, material: currentBackdropMaterial)
+        refreshBackdropFilters(for: currentBackdropMaterial)
     }
 
     private func refreshBackdropFilters(for material: BoardGlassMaterial) {
@@ -280,6 +408,10 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         #endif
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
+        themeFallbackWorkItem?.cancel()
+        themeFallbackWorkItem = nil
+        themeDisplayLink?.invalidate()
+        themeDisplayLink = nil
         super.close()
     }
 

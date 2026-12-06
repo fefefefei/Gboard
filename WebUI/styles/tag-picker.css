@@ -14,6 +14,48 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
   mask-image: linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
 }
+.tag-zone.circular {
+  display: block;
+  overflow-y: hidden;
+  padding: 0;
+}
+.tag-zone.circular > .tag-icon-pill,
+.tag-zone.circular > #btnToggleTagCreate,
+.tag-zone.circular > .tag-wrap-mirror {
+  position: absolute;
+  left: 5px;
+  top: 0;
+}
+.tag-wrap-mirror {
+  border: none;
+  padding: 0;
+  width: var(--tag-picker-size);
+  height: var(--tag-picker-size);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.tag-wrap-mirror.is-pill { color: var(--on-accent); }
+.tag-wrap-mirror.is-pill.selected {
+  outline: 2.5px solid var(--on-accent);
+  outline-offset: 2px;
+  transform: scale(0.9);
+}
+.tag-wrap-mirror.is-add {
+  background: var(--fill-1);
+  color: var(--text);
+}
+.tag-wrap-mirror svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.tag-wrap-mirror.is-pill svg { width: 16px; height: 16px; stroke-width: 1.8; }
+.tag-wrap-mirror.is-add svg { width: 14px; height: 14px; stroke-width: 1.8; }
 .tag-zone.drag-active {
   background: var(--fill-1);
 }

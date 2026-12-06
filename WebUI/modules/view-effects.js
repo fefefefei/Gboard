@@ -152,4 +152,29 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
   });
 }
 
-export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented };
+function bindScrollEdgeFade(el, maxFade = 16) {
+  if (!el) return;
+  el.classList.add('scroll-edge-fade');
+  const sync = () => {
+    const overflow = Math.max(0, el.scrollHeight - el.clientHeight);
+    const top = overflow > 1 ? clamp(el.scrollTop, 0, maxFade) : 0;
+    const bottom = overflow > 1 ? clamp(overflow - el.scrollTop, 0, maxFade) : 0;
+    el.style.setProperty('--fade-top', `${f2(top)}px`);
+    el.style.setProperty('--fade-bottom', `${f2(bottom)}px`);
+  };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+  if (ro) {
+    ro.observe(el);
+    [...el.children].forEach(child => ro.observe(child));
+  }
+  el.addEventListener('scroll', sync, { passive: true });
+  sync();
+  const raf = requestAnimationFrame(sync);
+  viewDisposers.push(() => {
+    cancelAnimationFrame(raf);
+    el.removeEventListener('scroll', sync);
+    if (ro) ro.disconnect();
+  });
+}
+
+export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented, bindScrollEdgeFade };

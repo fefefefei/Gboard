@@ -6,6 +6,18 @@
 
 路径说明：下文是当时的记录，其中的 `.scratch/gboard-mvp/prototype/` 是 v.0.1 时期生产 WebUI 的所在目录。v0.1.1 起该目录已删除，同一套文件位于仓库顶层 `WebUI/`，当时的 `board-layouts-prototype.html` 即现在的 `WebUI/index.html`。记录中的命令与路径保持原样，以对应各次提交时的真实状态。
 
+## 2026-12-07 v0.2.1 定版验收
+
+用户要求将当前五项细节打磨定版发布为 v0.2.1（build 4）。范围包含：
+
+1. 原生 macOS 应用图标：全出血 `Resources/Assets.xcassets/AppIcon.appiconset` 与 `824 × 824` HIG 连续超椭圆 `Resources/AppIcon.icns`，消除 macOS 26/27 外层灰框。
+2. 滚动边缘淡化：四记录视角（**Overview** / **Plans** / **Archive** / **Overdue Board**）的滚动列表与 **App Settings** 面板接入动态 `16` pt 顶部/底部边缘淡化（`.scroll-edge-fade` + `bindScrollEdgeFade`）。
+3. **Overview** 分组分隔线（`.tier-divider`）缩短为居中 `70%` 宽度（`left: 15%; right: 15%`），并在卡片间隙保持上下对称 `10` pt 居中。
+4. 右侧纵向 **Tag Picker** 轨在总项数（含新建按钮）`>= 4` 且内容超出可视高度时启用无缝头尾相接环形滚动（`.tag-zone.circular`，含 `N = 4` 首尾同时跨越边界时的 `aria-hidden`/`inert` 镜像层），高窗口能完整容纳时退回线性列表。
+5. 深浅色外观切换同步 `0.42s` 平滑渐变：原生 `NSGlassEffectView` 叠层交叉淡化与 `BoardBackdropView` 四项 `CAFilter`（`blur`、`saturation`、`brightness`、`contrast`）经 `CADisplayLink` 同帧插值，快速反转在原双层上折返并带墙钟兜底；WebUI `html.theme-fade` 对齐 `0.42s cubic-bezier(0.42, 0, 0.58, 1)`。
+
+定版验证范围：`bash scripts/test.sh unit`（49 份 JS/离线静态检查、8 项 JS 单测、32 项脚本测试、60 项纯逻辑 XCTest，含新增 `testGlassMaterialInterpolationMixesBackdropAndTintProportionally`，0 失败）、11 项定向 WebKit/布局 XCTest（6 项 `DesktopBoardLayoutTests` + 5 项 `GboardWebKitTests`，含新增 `testAppearanceSwitchCrossfadesNativeGlassAndCancelsCleanlyOnReversal`、环形 **Tag Picker** 轨及分隔线/边缘淡化断言，0 失败）、静态复检 `bash scripts/test.sh static`，以及包内 `Assets.car`/`Info.plist` 与 `NSWorkspace.shared.icon(forFile:)` 图标核验通过；未重复运行全量 `bash scripts/test.sh full`。
+
 ## 2026-12-06 v0.2.0 定版验收
 
 用户确认将当前实现定版为 v0.2.0（build 3），收口 [#32](https://github.com/fefefefei/Gboard/issues/32)、[#38](https://github.com/fefefefei/Gboard/issues/38) 与 [#40](https://github.com/fefefefei/Gboard/issues/40)。范围包含原生 Liquid Glass 外壳与底层背景滤镜（`darkGlass` / `lightGlass`）、`90` pt 缩放吸附栅格与 `360 × 360` pt 默认最小尺寸、**Overview** 三级分组与全记录视角定高 `60` pt 双栏网格、右侧纵向 **Tag Picker** 轨与放大选中外环、深浅双色板与 `--vessel-hover`、`Alert Switch` 频次胶囊粘液分层修复，以及补齐 `scripts/install-release.sh` 的 `open_installed_app` 启动函数。
