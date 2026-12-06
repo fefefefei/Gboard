@@ -33,19 +33,31 @@ function formatEventTime(ev, now = simNow()) {
 }
 
 function getBuckets(now = simNow()) {
-  const today = formatYMD(now);
+  const day = formatYMD(now);
   const byID = (a, b) => (a.id < b.id ? -1 : 1);
   const byTime = (a, b) => eventTime(a).localeCompare(eventTime(b)) || byID(a, b);
   const open = boardState.store.events.filter(ev => ev.status === 'open');
   const overdue = open.filter(ev => isOverdue(ev, now)).sort(byTime);
   const onTime = open.filter(ev => !isOverdue(ev, now));
-  const dated = onTime.filter(ev => (ev.reopenedOn || eventTime(ev).slice(0, 10)) === today).sort(byTime);
+  // 第一层必须带排期时间，无排期事件才不会同时落入第一、二层
+  const today = onTime.filter(ev => eventTime(ev) && (ev.reopenedOn || eventTime(ev).slice(0, 10)) === day).sort(byTime);
   const anytime = onTime.filter(ev => !eventTime(ev)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || byID(a, b));
-  const future = onTime.filter(ev => ev.kind === 'adhoc' && eventTime(ev).slice(0, 10) > today && ev.reopenedOn !== today).sort(byTime);
+  const future = onTime.filter(ev => ev.kind === 'adhoc' && eventTime(ev).slice(0, 10) > day && ev.reopenedOn !== day).sort(byTime);
   const completed = boardState.store.events
-    .filter(ev => ev.status === 'completed' && ev.completedAt?.slice(0, 10) === today)
+    .filter(ev => ev.status === 'completed' && ev.completedAt?.slice(0, 10) === day)
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt) || byID(b, a));
-  return { overdue, pending: [...dated, ...anytime], completed, future };
+  return { overdue, today, anytime, pending: [...today, ...anytime, ...future], completed, future };
+}
+
+function formatCountdown(ev, now = simNow()) {
+  const today = formatYMD(now);
+  if (ev.status !== 'open' || isOverdue(ev, now) || ev.kind !== 'adhoc' || ev.reopenedOn === today) return '';
+  const due = (ev.dueAt ?? '').slice(0, 10);
+  if (!due || due <= today) return '';
+  const [year, month, day] = due.split('-').map(Number);
+  // UTC 日差按本地日历日期计数，不受夏令时的非整天偏移影响
+  const days = (Date.UTC(year, month - 1, day) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000;
+  return `${days} 天后`;
 }
 
 function doesScheduleMatchDate(schedule, date) {
@@ -97,4 +109,4 @@ function syncCalendar(now = simNow(), from = now) {
   return changed || oldEvents !== boardState.store.events.length || oldRules !== boardState.store.rules.length;
 }
 
-export { formatYMD, localTimestamp, recurringReminder, eventTime, weekdayNames, archiveEvent, isOverdue, formatEventTime, getBuckets, syncCalendar };
+export { formatYMD, localTimestamp, recurringReminder, eventTime, weekdayNames, archiveEvent, isOverdue, formatEventTime, formatCountdown, getBuckets, syncCalendar };

@@ -94,14 +94,5 @@
 .rail-card.ex-card { background: transparent; }
 .record-sections { display: flex; flex-direction: column; gap: 22px; }
 .record-section { flex: 0 0 auto; min-width: 0; }
-[data-module="plans"] .record-sections {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-content: start;
-}
-@container (max-width: 570px) {
-  [data-module="plans"] .record-sections { grid-template-columns: 1fr; }
-}
 .record-section h3 { margin: 0 0 8px; font-size: 12px; font-weight: 590; color: var(--text-2); }
 .overdue-title, .field-error { color: var(--text); }

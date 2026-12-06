@@ -1,7 +1,7 @@
 import { getBuckets } from './calendar.js';
 import { railPress, ui } from './state.js';
 import { getTag, renderTagBadgeHtml } from './tag.js';
-import { registerFocusLists, renderRecordContent, renderRecordList } from './record-components.js';
+import { registerFocusLists, renderRecordContent, renderTieredRecordList } from './record-components.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { setActiveCol } from './focus-card.js';
 
@@ -10,13 +10,21 @@ const OVERVIEW_COLUMNS = {
   completed: { label: '今日已完成' }
 };
 
+const PENDING_TIERS = [
+  { key: 'today', context: 'overview' },
+  { key: 'anytime', context: 'overview' },
+  { key: 'future', context: 'overview-future' }
+];
+
 function renderOverview(container) {
-  const { pending, completed } = getBuckets();
+  const buckets = getBuckets();
   const showingPending = ui.activeCol === 'pending';
-  const detail = showingPending ? pending : completed;
-  const rail = showingPending ? completed : pending;
+  const rail = showingPending ? buckets.completed : buckets.pending;
   const railKey = showingPending ? 'completed' : 'pending';
   const railLabel = OVERVIEW_COLUMNS[railKey].label;
+  const tiers = showingPending
+    ? PENDING_TIERS.map(tier => ({ records: buckets[tier.key], context: tier.context }))
+    : [{ records: buckets.completed, context: 'overview' }];
 
   container.innerHTML = `
     <div class="board-two-cols" data-module="overview">
@@ -29,7 +37,7 @@ function renderOverview(container) {
       </div>
       <div class="subview-card overview-detail">
         ${renderRecordContent(OVERVIEW_COLUMNS[ui.activeCol].label, 'overview-detail',
-          renderRecordList('overview-detail', detail, 'overview'))}
+          renderTieredRecordList('overview-detail', tiers))}
       </div>
     </div>
   `;

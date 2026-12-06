@@ -76,7 +76,7 @@ final class BoardEngineTests: XCTestCase {
         _ = try engine.execute(command: "saveEvent", payload: ["id": "past", "title": "Past", "dueAt": "2026-12-03T09:59:59"])
         _ = try engine.execute(command: "saveEvent", payload: ["id": "future", "title": "Future", "dueAt": "2026-12-04"])
         let buckets = try XCTUnwrap(try engine.snapshot()["buckets"] as? [String: Any])
-        XCTAssertEqual(Set((buckets["overviewPending"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }), ["all-day", "at-boundary"])
+        XCTAssertEqual((buckets["overviewPending"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["all-day", "at-boundary", "future"])
         XCTAssertEqual((buckets["overdue"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["past"])
         XCTAssertEqual((buckets["plansEvents"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["future"])
     }
@@ -146,6 +146,48 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertFalse(ids(try reopened.snapshot()["events"]).contains("older"))
     }
 
+    func testOverviewPendingGroupsTodayAnytimeAndFutureTiersInOrder() throws {
+        var now = try testDate("2026-12-03T08:30:00")
+        let engine = try makeEngine(clock: { now })
+        _ = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Standup", "schedule": ["kind": "daily", "time": "14:00"]])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "early", "title": "Early", "dueAt": "2026-12-03T09:00:00"])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "older", "title": "Older"])
+        now = try testDate("2026-12-03T08:31:00")
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "newer", "title": "Newer"])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "in3days", "title": "Later", "dueAt": "2026-12-06"])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "in1day", "title": "Soon", "dueAt": "2026-12-04"])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "reopened", "title": "Reopened", "dueAt": "2026-12-03T15:00:00"])
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "reopened"])
+        now = try testDate("2026-12-03T16:00:00")
+        _ = try engine.execute(command: "restoreRecord", payload: ["id": "reopened", "kind": "event"])
+        // 拨回当日早晨，保证 09:00 的到期事件在快照里仍未过期
+        now = try testDate("2026-12-03T08:45:00")
+        let buckets = try XCTUnwrap(try engine.snapshot()["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewPending"]), ["early", "event-daily:2026-12-03", "reopened", "newer", "older", "in1day", "in3days"])
+        XCTAssertEqual(ids(buckets["plansEvents"]), ["in1day", "in3days"])
+        XCTAssertEqual(ids(buckets["overviewCompleted"]), [])
+        XCTAssertEqual(ids(buckets["overdue"]), [])
+    }
+
+    func testCompletingFutureEventLandsInTodayCompletedAndCancelsItsReminder() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(notifications: recorder)
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "soon", "title": "Soon", "dueAt": "2026-12-06", "reminderLevel": "alert", "remindAt": "2026-12-06T09:00:00"])
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.soon.2026-12-06T09:00:00"])
+        var buckets = try XCTUnwrap(try engine.snapshot()["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["plansEvents"]), ["soon"])
+        XCTAssertEqual(ids(buckets["overviewPending"]), ["soon"])
+        let state = try engine.execute(command: "completeEvent", payload: ["id": "soon"])
+        let event = try XCTUnwrap((state["events"] as? [[String: Any]])?.first { $0["id"] as? String == "soon" })
+        XCTAssertEqual(event["status"] as? String, "completed")
+        XCTAssertEqual(event["completedAt"] as? String, "2026-12-03T10:00:00")
+        buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewCompleted"]), ["soon"])
+        XCTAssertEqual(ids(buckets["overviewPending"]), [])
+        XCTAssertEqual(ids(buckets["plansEvents"]), [])
+        XCTAssertEqual(recorder.latest, [])
+    }
+
     func testAllDayDueDateExpiresOnlyAtNextMidnight() throws {
         var now = try testDate("2026-12-02T23:59:59")
         let engine = try makeEngine(clock: { now })
@@ -155,7 +197,7 @@ final class BoardEngineTests: XCTestCase {
             return (ids(buckets["overdue"]), ids(buckets["overviewPending"]), ids(buckets["plansEvents"]))
         }
         XCTAssertEqual(try bucketIds().overdue, [])
-        XCTAssertEqual(try bucketIds().pending, [])
+        XCTAssertEqual(try bucketIds().pending, ["ddl"])
         XCTAssertEqual(try bucketIds().future, ["ddl"])
         now = try testDate("2026-12-03T00:00:00")
         XCTAssertEqual(try bucketIds().overdue, [])
@@ -334,7 +376,7 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(movedEvent["reopenedOn"] as? String, nil)
         let movedBuckets = try XCTUnwrap(moved["buckets"] as? [String: Any])
         XCTAssertEqual(ids(movedBuckets["plansEvents"]), ["old"])
-        XCTAssertEqual(ids(movedBuckets["overviewPending"]), [])
+        XCTAssertEqual(ids(movedBuckets["overviewPending"]), ["old"])
         XCTAssertEqual(ids(movedBuckets["overdue"]), [])
         let cleared = try engine.execute(command: "saveEvent", payload: ["id": "old", "title": "Anytime", "dueAt": NSNull()])
         let clearedEvent = try XCTUnwrap((cleared["events"] as? [[String: Any]])?.first { $0["id"] as? String == "old" })

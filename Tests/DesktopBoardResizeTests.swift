@@ -37,14 +37,14 @@ final class DesktopBoardResizeTests: XCTestCase {
     func testDesktopBoardStartsAtDefaultSizePreset() {
         let board = DesktopBoard()
         defer { board.close() }
-        XCTAssertEqual(board.frame.size, CGSize(width: 364, height: 382))
-        XCTAssertEqual(board.minSize, CGSize(width: 364, height: 382))
+        XCTAssertEqual(board.frame.size, BoardSizePreset.default.size)
+        XCTAssertEqual(board.minSize, BoardPlacementCalculator.minimumSize)
     }
 
     func testDraggingJustInsideVisibleDesktopEdgesResizesEverySizePreset() throws {
         try withBoard { board in
             let layer = try shellLayer(of: board)
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 for side in [-1, 1] {
                     let start = CGRect(origin: board.frame.origin, size: size)
                     board.setFrame(start, display: false)
@@ -65,7 +65,7 @@ final class DesktopBoardResizeTests: XCTestCase {
                 board.showFront()
                 try await Task.sleep(nanoseconds: 600_000_000)
             }
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 for side in [-1, 1] {
                     board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
                     let visible = visibleFrame(board)
@@ -82,7 +82,7 @@ final class DesktopBoardResizeTests: XCTestCase {
 
     func testDesktopResizeCanBeGrabbedOutsideVisibleEdgesAndCurvedCorners() throws {
         try withBoard { board in
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 for probe in edgeProbes {
                     let start = CGRect(origin: board.frame.origin, size: size)
                     board.setFrame(start, display: false)
@@ -108,14 +108,14 @@ final class DesktopBoardResizeTests: XCTestCase {
             let origin = board.frame.origin
             let start = CGRect(origin: origin, size: CGSize(width: 700, height: 470))
             let cases: [(CGSize, NSEvent.ModifierFlags, CGSize)] = [
-                (CGSize(width: 740, height: 506), [], CGSize(width: 752, height: 518)),
-                (CGSize(width: 764, height: 530), [], CGSize(width: 752, height: 518)),
-                (CGSize(width: 739, height: 505), [], CGSize(width: 739, height: 505)),
-                (CGSize(width: 745, height: 495), [], CGSize(width: 752, height: 495)),
-                (CGSize(width: 720, height: 510), [], CGSize(width: 720, height: 518)),
-                (CGSize(width: 741, height: 507), .option, CGSize(width: 741, height: 507)),
-                (CGSize(width: 376, height: 394), [], CGSize(width: 364, height: 382)),
-                (CGSize(width: 365, height: 383), .option, CGSize(width: 365, height: 383))
+                (CGSize(width: 731, height: 551), [], CGSize(width: 720, height: 540)),
+                (CGSize(width: 708, height: 528), [], CGSize(width: 720, height: 540)),
+                (CGSize(width: 708, height: 527), [], CGSize(width: 720, height: 527)),
+                (CGSize(width: 707, height: 528), [], CGSize(width: 707, height: 540)),
+                (CGSize(width: 707, height: 527), [], CGSize(width: 707, height: 527)),
+                (CGSize(width: 541, height: 901), [], CGSize(width: 540, height: 900)),
+                (CGSize(width: 366, height: 365), [], CGSize(width: 360, height: 360)),
+                (CGSize(width: 731, height: 551), .option, CGSize(width: 731, height: 551))
             ]
             for (requested, modifiers, expected) in cases {
                 board.setFrame(start, display: false)
@@ -168,19 +168,19 @@ final class DesktopBoardResizeTests: XCTestCase {
         let visible = visibleFrame(board)
         let point = pixelAligned(CGPoint(x: visible.maxX - 11, y: visible.maxY - 11), board)
         NSApp.sendEvent(mouse(.leftMouseDown, at: point, board))
-        for width in [741, 745, 750] {
+        for width in [712, 718, 726] {
             NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: width - 700, y: 0)), board))
         }
         XCTAssertEqual(haptics, 1)
-        XCTAssertEqual(board.frame.size, CGSize(width: 752, height: 470))
-        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 50, y: 40)), board))
+        XCTAssertEqual(board.frame.size, CGSize(width: 720, height: 470))
+        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 45, y: 61)), board))
         XCTAssertEqual(haptics, 2, "height enters independently")
-        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 51, y: 41)), board, modifiers: .option))
-        XCTAssertEqual(board.frame.size, CGSize(width: 751, height: 511))
+        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 26, y: 58)), board, modifiers: .option))
+        XCTAssertEqual(board.frame.size, CGSize(width: 726, height: 528))
         XCTAssertEqual(haptics, 2)
-        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 51, y: 41)), board))
+        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 26, y: 58)), board))
         XCTAssertEqual(haptics, 4, "releasing Option re-enters both axes")
-        NSApp.sendEvent(mouse(.leftMouseUp, at: point.offset(by: CGPoint(x: 51, y: 41)), board))
+        NSApp.sendEvent(mouse(.leftMouseUp, at: point.offset(by: CGPoint(x: 26, y: 58)), board))
     }
 
     func testWidenedBandsAndCurvedCornersKeepTopbarAndTransparentCornersClickable() throws {
@@ -213,15 +213,15 @@ final class DesktopBoardResizeTests: XCTestCase {
             board.setFrame(start, display: false)
             let visible = visibleFrame(board)
             let point = CGPoint(x: visible.minX + 11, y: visible.minY + 11)
-            drag(board, from: point, to: point.offset(by: CGPoint(x: -45, y: -40)))
-            XCTAssertEqual(board.frame, CGRect(x: 248, y: 252, width: 752, height: 518))
+            drag(board, from: point, to: point.offset(by: CGPoint(x: -20, y: -70)))
+            XCTAssertEqual(board.frame, CGRect(x: 280, y: 230, width: 720, height: 540))
         }
     }
 
     func testContentScalePreservesVisibleCenterAtEachSizePreset() throws {
         try withBoard { board in
             let layer = try shellLayer(of: board)
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
                 board.contentView?.layoutSubtreeIfNeeded()
                 let center = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: layer.superlayer)
@@ -239,7 +239,7 @@ final class DesktopBoardResizeTests: XCTestCase {
                 board.showFront()
                 try await Task.sleep(nanoseconds: 600_000_000)
             }
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 let start = CGRect(origin: board.frame.origin, size: size)
                 for probe in edgeProbes {
                     board.setFrame(start, display: false)
@@ -257,7 +257,7 @@ final class DesktopBoardResizeTests: XCTestCase {
             let start = board.frame
             let visible = visibleFrame(board)
             drag(board, from: CGPoint(x: visible.maxX - 6, y: visible.midY), to: CGPoint(x: visible.maxX - 406, y: visible.midY))
-            XCTAssertEqual(board.frame, CGRect(x: start.minX, y: start.minY, width: 364, height: start.height))
+            XCTAssertEqual(board.frame, CGRect(x: start.minX, y: start.minY, width: BoardPlacementCalculator.minimumSize.width, height: start.height))
         }
     }
 
@@ -300,7 +300,7 @@ final class DesktopBoardResizeTests: XCTestCase {
     }
 
     func testCursorUpdatesInsideTheResizeBandKeepTheResizeCursor() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 752, height: 518))
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.board.size)
         defer { harness.close() }
         let board = harness.board
         let shell = try XCTUnwrap(board.contentView?.subviews.first)

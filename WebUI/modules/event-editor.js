@@ -125,15 +125,15 @@ function renderEditorView(container) {
       </div>
       <form class="editor-stack" id="eventForm" novalidate>
         <div class="editor-block">
-          <div>
+          <div class="editor-main">
             <input id="edTitle" aria-label="标题" value="${escapeHtml(d.title)}" required />
-          </div>
-          <div class="editor-note">
-            <textarea class="field-textarea" id="edNote" aria-label="备注" ${d.note ? 'hidden' : ''}>${escapeHtml(d.note)}</textarea>
-            <div class="field-textarea markdown-note" id="edNotePreview" role="button" tabindex="0" aria-label="编辑备注" ${d.note ? '' : 'hidden'}>${renderEventNote(d.note)}</div>
+            <div class="editor-note">
+              <textarea class="field-textarea" id="edNote" aria-label="备注" ${d.note ? 'hidden' : ''}>${escapeHtml(d.note)}</textarea>
+              <div class="field-textarea markdown-note" id="edNotePreview" role="button" tabindex="0" aria-label="编辑备注" ${d.note ? '' : 'hidden'}>${renderEventNote(d.note)}</div>
+            </div>
+            <p id="editorError" class="field-error" role="alert" hidden></p>
           </div>
           <div data-module="tag-picker" id="tagPickerRoot"></div>
-          <p id="editorError" class="field-error" role="alert" hidden></p>
         </div>
       </form>
       ${renderScheduleFields(d)}

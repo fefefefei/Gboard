@@ -4,16 +4,26 @@ import XCTest
 final class BoardPlacementCalculatorTests: XCTestCase {
     func testFirstLaunchAndUndersizedMemoryUseDefaultSizePreset() {
         let screen = BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true)
-        XCTAssertEqual(BoardPlacementCalculator.defaultSize, CGSize(width: 364, height: 382))
-        XCTAssertEqual(BoardPlacementCalculator.minimumSize, CGSize(width: 364, height: 382))
-        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(x: 538, y: 259, width: 364, height: 382))
+        XCTAssertEqual(BoardPlacementCalculator.defaultSize, CGSize(width: 360, height: 360))
+        XCTAssertEqual(BoardPlacementCalculator.minimumSize, CGSize(width: 360, height: 360))
+        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(x: 540, y: 270, width: 360, height: 360))
         let memory = BoardPlacementMemory(screenID: "main", relativeOrigin: .zero, size: CGSize(width: 100, height: 100))
-        XCTAssertEqual(BoardPlacementCalculator.place(memory: memory, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame.size, CGSize(width: 364, height: 382))
+        XCTAssertEqual(BoardPlacementCalculator.place(memory: memory, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame.size, CGSize(width: 360, height: 360))
+    }
+
+    func testResizeSnapsToTheNearestGridPointWithinTwelvePointsAndKeepsFreeLengths() {
+        let cases: [(length: CGFloat, expected: CGFloat?)] = [
+            (360, 360), (372, 360), (373, nil), (527, nil), (528, 540), (540, 540),
+            (552, 540), (553, nil), (719, 720), (900, 900), (1080, 1080), (1800, 1800)
+        ]
+        for (length, expected) in cases {
+            XCTAssertEqual(BoardPlacementCalculator.snapLength(length, minimum: BoardPlacementCalculator.minimumSize.width), expected, "length \(length)")
+        }
     }
 
     func testSizePresetsFitAndRestoreIndependently() {
         let screen = BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true)
-        let sizes = [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)]
+        let sizes = [CGSize(width: 360, height: 360), CGSize(width: 720, height: 360), CGSize(width: 720, height: 540)]
         XCTAssertEqual(BoardSizePreset.allCases.map(\.size), sizes)
         for size in sizes {
             let memory = BoardPlacementMemory(screenID: "main", relativeOrigin: CGPoint(x: 20, y: 30), size: size)
@@ -56,7 +66,7 @@ final class BoardPlacementCalculatorTests: XCTestCase {
         let fallback = BoardPlacementCalculator.place(memory: laptopMemory, screens: [promoted], anchor: .resident, mouseLocation: .zero)
         XCTAssertEqual(fallback?.screenID, "external")
         XCTAssertEqual(fallback?.isFallback, true)
-        XCTAssertEqual(fallback?.frame, CGRect(x: -1870, y: 160, width: 364, height: 382))
+        XCTAssertEqual(fallback?.frame, CGRect(origin: CGPoint(x: -1870, y: 160), size: BoardPlacementCalculator.defaultSize))
     }
 
     func testMouseAnchorUsesCursorScreenWithoutChangingResidentMemory() {
@@ -76,7 +86,7 @@ final class BoardPlacementCalculatorTests: XCTestCase {
 
     func testTinyScreenKeepsEntireBoardVisibleAndEmptyScreensProduceNoPlacement() {
         let screen = BoardScreen(id: "tiny", visibleFrame: CGRect(x: 100, y: 80, width: 400, height: 300), isMain: true)
-        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(x: 118, y: 80, width: 364, height: 300))
+        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(x: 120, y: 80, width: 360, height: 300))
         XCTAssertNil(BoardPlacementCalculator.place(memory: nil, screens: [], anchor: .resident, mouseLocation: .zero))
     }
 

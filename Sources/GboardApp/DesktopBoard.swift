@@ -336,7 +336,6 @@ private final class BoardWebView: WKWebView {
 }
 
 private final class BoardResizeView: NSView {
-    private static let snapTolerance: CGFloat = 12
     private static let sideReach: CGFloat = 24
     private static let controlReach: CGFloat = 16
     private static let outwardReach: CGFloat = 12
@@ -447,7 +446,7 @@ private final class BoardResizeView: NSView {
         }
         let bypass = event.modifierFlags.contains(.option)
         if edge.horizontal != 0 {
-            let target = bypass ? nil : BoardSizePreset.allCases.map { $0.size.width }.first { $0 >= minimum.width && abs($0 - frame.width) <= Self.snapTolerance }
+            let target = bypass ? nil : BoardPlacementCalculator.snapLength(frame.width, minimum: minimum.width)
             if let target {
                 if target != snappedWidth { hapticFeedback() }
                 frame.size.width = target
@@ -456,7 +455,7 @@ private final class BoardResizeView: NSView {
             snappedWidth = target
         }
         if edge.vertical != 0 {
-            let target = bypass ? nil : BoardSizePreset.allCases.map { $0.size.height }.first { $0 >= minimum.height && abs($0 - frame.height) <= Self.snapTolerance }
+            let target = bypass ? nil : BoardPlacementCalculator.snapLength(frame.height, minimum: minimum.height)
             if let target {
                 if target != snappedHeight { hapticFeedback() }
                 frame.size.height = target

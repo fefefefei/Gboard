@@ -43,6 +43,10 @@
 .schedule-side.schedule-primary { gap: 7px; }
 .schedule-side.end { margin-inline-start: auto; }
 .schedule-anchor { position: relative; z-index: 3; flex-shrink: 0; }
+/* 频次胶囊不再是原子层，--seg-bg 轨道才能压在粘液桥之下、白球与图标之上 */
+.schedule-frequency.schedule-anchor { z-index: auto; }
+.schedule-frequency .elastic-seg-ind { z-index: 3; }
+.schedule-frequency .elastic-seg-top { z-index: 4; }
 .schedule-anchor svg { transition: none; }
 #scheduleCalendar:not(.on) { color: var(--text-2); }
 #scheduleCalendar svg { width: 22px; height: 22px; stroke-width: 1.65; }

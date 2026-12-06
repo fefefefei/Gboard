@@ -176,7 +176,8 @@ final class GboardSystemServicesTests: XCTestCase {
         _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
         XCTAssertEqual(animator.starts.count, 1, "reset must animate through the frame animator")
         XCTAssertEqual(animator.starts.first?.start, resized, "reset must animate from the frame the board currently has")
-        let target = CGRect(x: Harness.visibleArea.midX - 182, y: Harness.visibleArea.midY - 191, width: 364, height: 382)
+        let defaultSize = BoardPlacementCalculator.defaultSize
+        let target = CGRect(origin: CGPoint(x: Harness.visibleArea.midX - defaultSize.width / 2, y: Harness.visibleArea.midY - defaultSize.height / 2), size: defaultSize)
         XCTAssertEqual(animator.starts.first?.end, target, "reset must animate to the centered default size")
         XCTAssertEqual(harness.panel.frame, resized, "reset must transition smoothly instead of jumping to the target")
         XCTAssertEqual(harness.services.preferences.placement?.size, target.size, "reset must replace the remembered placement with the default size")

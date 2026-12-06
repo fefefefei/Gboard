@@ -78,6 +78,14 @@
   position: relative;
   width: 100%;
 }
+.tier-divider {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
 .ex-card {
   position: absolute;
   left: 0;
@@ -111,6 +119,11 @@
   gap: 4px;
   cursor: pointer;
 }
+/* 详情卡定高 60px 且内容垂直居中，标题与第二行才在两列间对齐 */
+.ex-card:not(.rail-card) .ex-head {
+  height: 60px;
+  justify-content: center;
+}
 .col-pane.compressed .ex-head {
   padding: 10px 0;
   align-items: center;
@@ -129,8 +142,7 @@
 }
 .col-pane.compressed .card-title,
 .col-pane.compressed .card-state-icons,
-.col-pane.compressed .card-time,
-.col-pane.compressed .card-note-preview {
+.col-pane.compressed .card-time {
   display: none;
 }
 .card-title {
@@ -169,16 +181,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 第二行合并时间与备注摘要，单行省略保证定高卡对齐 */
 .card-time {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 520;
+  line-height: 16px;
   color: var(--muted);
   padding-left: calc(var(--tag-size) + var(--card-title-gap));
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.ex-card.no-tag .card-time { padding-left: 0; }
+.card-time code { font-family: var(--mono); font-size: 0.95em; }
+.card-time a { color: var(--text); text-decoration: underline; }
 .ex-card.overdue .card-time { color: var(--text); font-weight: 620; }
 .markdown-note { overflow-wrap: anywhere; line-height: 1.5; }
 .markdown-note > :first-child { margin-top: 0; }
@@ -192,18 +207,6 @@
 .markdown-note pre code { padding: 0; background: none; }
 .markdown-note a { color: var(--text); text-decoration: underline; }
 .markdown-note table { border-spacing: 8px 3px; text-align: left; }
-.card-note-preview {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--muted);
-  padding-left: calc(var(--tag-size) + var(--card-title-gap));
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.ex-card.no-tag .card-note-preview { padding-left: 0; }
-.ex-card.expanded .card-note-preview { -webkit-line-clamp: 1; }
 
 .ex-more {
   position: absolute;

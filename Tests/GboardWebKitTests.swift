@@ -134,26 +134,26 @@ final class GboardWebKitTests: XCTestCase {
 
     #if DEBUG
     func testPaletteReadsWritesAndResetsBoardTokens() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { harness.close() }
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         let palette = BoardPaletteController(board: harness.board)
         defer { palette.stop() }
         let original = try await palette.perform(command: "read", payload: ["names": ["--card"]])
         let tokens = try XCTUnwrap(original["tokens"] as? [String: String])
-        XCTAssertEqual(tokens["--card"], "rgba(31, 31, 34, 0.6)")
+        XCTAssertEqual(tokens["--card"], "rgba(255, 255, 255, 0.1)")
         _ = try await palette.perform(command: "writeToken", payload: ["name": "--card", "value": "#123456"])
         let written = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String
         XCTAssertEqual(written, "#123456")
         _ = try await palette.perform(command: "resetAll", payload: [:])
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String
-        XCTAssertEqual(reset, "rgba(31, 31, 34, 0.6)")
+        XCTAssertEqual(reset, "rgba(255, 255, 255, 0.1)")
         _ = try await palette.perform(command: "setPreview", payload: ["preview": "front"])
         harness.board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: harness.board))
         XCTAssertTrue(harness.board.isFront)
     }
     func testPaletteReadsTheCurrentThemeWithoutTouchingOverrides() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { harness.close() }
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         _ = try await harness.evaluate("document.body.dataset.theme = 'dark';")
@@ -176,7 +176,7 @@ final class GboardWebKitTests: XCTestCase {
     }
 
     func testPaletteKeepsForegroundChangesWhenThemeChanges() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { harness.close() }
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         _ = try await harness.evaluate("document.body.dataset.theme = 'dark';")
@@ -221,7 +221,7 @@ final class GboardWebKitTests: XCTestCase {
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { harness.close() }
         harness.board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         let palette = BoardPaletteController(board: harness.board)
@@ -289,10 +289,10 @@ final class GboardWebKitTests: XCTestCase {
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
         for _ in 0..<100 {
             value = (try? await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String) ?? ""
-            if value == "rgba(31, 31, 34, 0.6)" && harness.board.darkGlass == BoardPresentationSpring.darkGlass { break }
+            if value == "rgba(255, 255, 255, 0.1)" && harness.board.darkGlass == BoardPresentationSpring.darkGlass { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(value, "rgba(31, 31, 34, 0.6)", "reset must restore the board color")
+        XCTAssertEqual(value, "rgba(255, 255, 255, 0.1)", "reset must restore the board color")
         XCTAssertEqual(harness.board.darkGlass, BoardPresentationSpring.darkGlass)
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -317,7 +317,7 @@ final class GboardWebKitTests: XCTestCase {
     #endif
 
     func testSettingsThemeSwitchChangesTheBoardAppearance() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { harness.close() }
         try await harness.open("settings")
         let result = try await harness.evaluate("""
@@ -337,13 +337,13 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: String]]
         let samples = try XCTUnwrap(result)
         XCTAssertEqual(samples["light"]?["theme"], "light", "the theme pill must switch the page to the light palette")
-        XCTAssertEqual(samples["light"]?["card"], "rgba(255, 255, 255, 0.15)", "the light card must paint its own color")
+        XCTAssertEqual(samples["light"]?["card"], "rgba(255, 255, 255, 0.1)", "the light card must paint its own color")
         XCTAssertEqual(samples["dark"]?["theme"], "dark", "the theme pill must switch the page back to the dark palette")
-        XCTAssertEqual(samples["dark"]?["card"], "rgba(31, 31, 34, 0.6)", "the dark card must paint its own color")
+        XCTAssertEqual(samples["dark"]?["card"], "rgba(255, 255, 255, 0.1)", "the dark card must paint its own color")
     }
 
-    func testForegroundsStayWarmOffWhiteAndSelectedControlsUseWhiteFillAcrossThemes() async throws {
-        let harness = try await DesktopBoardHarness.loaded(size: CGSize(width: 364, height: 382), offscreen: true)
+    func testForegroundsFollowEachThemeAndSelectedControlsUseWarmOffWhiteFill() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
         defer { harness.close() }
         let result = try await harness.evaluate("""
             const probe = document.createElement('div');
@@ -358,9 +358,9 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: Any]]
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
-            "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.6)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
+            "dark": (["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.8)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(0, 0, 0)", "rgb(255, 77, 66)"], "rgb(247, 246, 243)"),
             "light": (["rgb(0, 0, 0)", "rgba(24, 24, 26, 0.8)", "rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
-            "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.6)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
+            "again": (["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.8)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(0, 0, 0)", "rgb(255, 77, 66)"], "rgb(247, 246, 243)")
         ]
         for (theme, expected) in expectations {
             let sample = try XCTUnwrap(samples[theme])
@@ -439,7 +439,7 @@ final class GboardWebKitTests: XCTestCase {
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
         XCTAssertFalse((empty?["text"] as? String ?? "Bridge probe").contains("Bridge probe"))
         XCTAssertEqual(empty?["cards"] as? Int, 0)
-        XCTAssertEqual(board.minSize, NSSize(width: 364, height: 382))
+        XCTAssertEqual(board.minSize, NSSize(width: BoardPlacementCalculator.minimumSize.width, height: BoardPlacementCalculator.minimumSize.height))
         let frame = board.frame
         for (selector, expectedActive) in [("#btnToolNew", true), ("#btnToolSettings", true), ("#btnToolSettings", false)] {
             let active = try await board.webView.callAsyncJavaScript("""
@@ -548,6 +548,56 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(events.first { $0["id"] as? String == "probe" }?["status"] as? String, "completed")
     }
 
+    func testCompletingAFutureEventMovesItIntoTodaysCompleted() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let dueAt = formatter.string(from: Calendar.current.date(byAdding: .day, value: 2, to: Date())!)
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "probe", "title": "Future probe", "dueAt": dueAt])
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.bridge.commandHandler = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        board.bridge.commandHandler = { command, payload in try XCTUnwrap(engine).execute(command: command, payload: payload) }
+        let tracker = WKUserScript(source: "window.__gboardErrors = []; window.addEventListener('error', e => window.__gboardErrors.push(e.message)); window.addEventListener('unhandledrejection', e => window.__gboardErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        board.webView.configuration.userContentController.addUserScript(tracker)
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let completed = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            await waitUntil(() => document.querySelector('.overview-detail [data-card-id="probe"] [data-hold-complete]'));
+            const card = document.querySelector('.overview-detail [data-card-id="probe"]');
+            card.querySelector('.ex-head').click();
+            await waitUntil(() => card.classList.contains('expanded'));
+            const hold = card.querySelector('[data-hold-complete]');
+            hold.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            await waitUntil(() => hold.classList.contains('burst'));
+            for (let i = 0; i < 120 && document.querySelector('.overview-detail [data-card-id="probe"]'); i++) await new Promise(r => setTimeout(r, 50));
+            return { left: !document.querySelector('.overview-detail [data-card-id="probe"]'),
+                inCompleted: Boolean(document.querySelector('.rail-card[data-card-id="probe"]')) };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(completed?["left"] as? Bool, true, "the early-completed future event leaves 今日待办: \(completed ?? [:])")
+        XCTAssertEqual(completed?["inCompleted"] as? Bool, true, "it appears among 今日已完成: \(completed ?? [:])")
+        let events = try XCTUnwrap(try XCTUnwrap(engine).snapshot()["events"] as? [[String: Any]])
+        let probe = events.first { $0["id"] as? String == "probe" }
+        XCTAssertEqual(probe?["status"] as? String, "completed", "completing early records a completion, not an archive")
+        XCTAssertEqual((probe?["completedAt"] as? String).map { String($0.prefix(10)) }, formatter.string(from: Date()))
+        XCTAssertNil(probe?["archivedAt"] as? String, "a tier 3 completion must not archive the event")
+        let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
+        XCTAssertEqual(errors, [])
+    }
+
     func testRenderedBucketsMatchEngineBucketsAcrossDockViews() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
@@ -603,6 +653,16 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(overview?["completed"] as? [String], ids(expected["overviewCompleted"]))
         XCTAssertEqual(overview?["triggerHidden"] as? Bool, false)
         XCTAssertEqual(overview?["badge"] as? String, String((expected["overdue"] as? [[String: Any]])?.count ?? 0))
+        let pageBuckets = try await board.webView.callAsyncJavaScript("""
+            const { getBuckets } = await import('./modules/calendar.js');
+            const buckets = getBuckets();
+            return { today: buckets.today.map(ev => ev.id), anytime: buckets.anytime.map(ev => ev.id),
+                future: buckets.future.map(ev => ev.id), pending: buckets.pending.map(ev => ev.id) };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        let pendingIDs = ids(expected["overviewPending"])
+        XCTAssertEqual(pageBuckets?["pending"] as? [String] ?? [], pendingIDs)
+        XCTAssertEqual((pageBuckets?["today"] as? [String] ?? []) + (pageBuckets?["anytime"] as? [String] ?? []) + (pageBuckets?["future"] as? [String] ?? []), pendingIDs)
+        XCTAssertEqual(pageBuckets?["future"] as? [String] ?? [], ids(expected["plansEvents"]))
         let plans = try await board.webView.callAsyncJavaScript("""
             const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
             document.querySelector('#viewBaseIcons button[aria-label="今日"]').click();
@@ -648,6 +708,166 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(errors, [])
     }
 
+    func testOverviewPendingListGroupsThreeTiersWithDividersAndCountdowns() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        func day(_ offset: Int) -> String {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date())!)
+        }
+        _ = try XCTUnwrap(engine).execute(command: "saveRule", payload: ["id": "tier-rule", "title": "Tier rule", "schedule": ["kind": "daily", "time": "08:30"]])
+        // 23:59 保持全天内不逾期，测试窗口不落在当天最后几分钟之外
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tier-today", "title": "Due today", "dueAt": "\(day(0))T23:59:00"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tier-any-a", "title": "Anytime A"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tier-any-b", "title": "Anytime B"])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tier-future-1", "title": "Future 1", "dueAt": day(1)])
+        _ = try XCTUnwrap(engine).execute(command: "saveEvent", payload: ["id": "tier-future-3", "title": "Future 3", "dueAt": day(3)])
+        let snapshot = try XCTUnwrap(engine).snapshot()
+        let pending = ids(try XCTUnwrap(snapshot["buckets"] as? [String: Any])["overviewPending"])
+        let instanceID = ((snapshot["events"] as? [[String: Any]]) ?? []).first { ($0["ruleId"] as? String) == "tier-rule" }?["id"] as? String ?? ""
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        let tracker = WKUserScript(source: "window.__gboardErrors = []; window.addEventListener('error', e => window.__gboardErrors.push(e.message)); window.addEventListener('unhandledrejection', e => window.__gboardErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        board.webView.configuration.userContentController.addUserScript(tracker)
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        let overview = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            await waitUntil(() => document.querySelector('.overview-detail [data-card-id="tier-future-3"]'));
+            await new Promise(r => setTimeout(r, 400));
+            const list = document.querySelector('.overview-detail .ex-list');
+            const port = list.getBoundingClientRect();
+            const order = [...list.querySelectorAll(':scope > .ex-card')].map(el => el.dataset.cardId);
+            const dividers = [...list.querySelectorAll(':scope > .tier-divider')].map(el => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left - port.left, width: r.width };
+            });
+            const actions = id => { const card = list.querySelector(`[data-card-id="${id}"]`);
+                return { time: card.querySelector('.card-time')?.textContent ?? null,
+                    complete: Boolean(card.querySelector('[data-hold-complete]')),
+                    archive: Boolean(card.querySelector('[data-hold-archive]')),
+                    edit: Boolean(card.querySelector('[data-edit-event]')) }; };
+            return { order, dividers, listWidth: port.width, future1: actions('tier-future-1'), future3: actions('tier-future-3') };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(pending.count, 6, "the fixture yields one scheduled instance plus five ad-hoc events")
+        XCTAssertEqual(overview?["order"] as? [String], pending, "the rendered tiers must follow the tiered overviewPending order: \(overview?["order"] ?? "")")
+        let index = { (id: String) in pending.firstIndex(of: id) ?? -1 }
+        XCTAssertLessThan(index(instanceID), index("tier-today"), "tier 1 keeps the scheduled instance before the ad-hoc due today")
+        XCTAssertLessThan(index("tier-today"), min(index("tier-any-a"), index("tier-any-b")), "tier 2 anytime items follow today's items")
+        XCTAssertLessThan(max(index("tier-any-a"), index("tier-any-b")), min(index("tier-future-1"), index("tier-future-3")), "tier 3 future items close the list")
+        let dividers = overview?["dividers"] as? [[String: Any]] ?? []
+        XCTAssertEqual(dividers.count, 2, "one hairline divider between each adjacent non-empty tier pair")
+        let listWidth = overview?["listWidth"] as? Double ?? 0
+        for divider in dividers {
+            XCTAssertEqual(divider["left"] as? Double ?? -1, 0, accuracy: 0.5, "the divider starts at the list's left edge")
+            XCTAssertEqual(divider["width"] as? Double ?? -1, listWidth, accuracy: 0.5, "the divider spans the full list width across both columns")
+        }
+        for (key, countdown) in [("future1", "1 天后"), ("future3", "3 天后")] {
+            let card = overview?[key] as? [String: Any] ?? [:]
+            XCTAssertEqual(card["time"] as? String, countdown, "tier 3 shows the tabular countdown")
+            XCTAssertEqual(card["complete"] as? Bool, true, "tier 3 offers Hold-to-Complete: \(card)")
+            XCTAssertEqual(card["archive"] as? Bool, true, "tier 3 offers Hold-to-Archive: \(card)")
+            XCTAssertEqual(card["edit"] as? Bool, true, "tier 3 offers Edit: \(card)")
+        }
+
+        let plans = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            // 收拢的 Dock 条上只有选中视角的按钮：先点今日展开，再选计划
+            document.querySelector('#viewBaseIcons button[aria-label="今日"]').click();
+            await new Promise(r => setTimeout(r, 200));
+            document.querySelector('#viewBaseIcons button[aria-label="计划"]').click();
+            await waitUntil(() => document.querySelector('[data-list="future"] [data-card-id="tier-future-1"]'));
+            return [...document.querySelectorAll('[data-list="future"] .ex-card')].map(card => ({
+                id: card.dataset.cardId, time: card.querySelector('.card-time')?.textContent ?? '',
+                complete: Boolean(card.querySelector('[data-hold-complete]')) }));
+            """, arguments: [:], in: nil, contentWorld: .page) as? [[String: Any]]
+        let futureCards = plans ?? []
+        XCTAssertEqual(Set(futureCards.compactMap { $0["id"] as? String }), ["tier-future-1", "tier-future-3"], "Plans keeps the future ad-hoc events in 未来事项")
+        for card in futureCards {
+            XCTAssertEqual(card["complete"] as? Bool, false, "Plans never shows Hold-to-Complete")
+            XCTAssertEqual((card["time"] as? String)?.contains("/"), true, "Plans keeps the concrete date: \(card)")
+            XCTAssertEqual((card["time"] as? String)?.contains("天后"), false)
+        }
+
+        let singleTier = try await board.webView.callAsyncJavaScript("""
+            const waitUntil = async check => { for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50)); };
+            document.querySelector('#viewBaseIcons button[aria-label="今日"]').click();
+            await new Promise(r => setTimeout(r, 200));
+            document.querySelector('.col-pane.compressed').click();
+            await waitUntil(() => document.querySelector('.overview-detail .subview-title')?.textContent === '今日已完成');
+            // 切栏渐隐层快照还留着旧列表的分隔线，等它移除后再数
+            await waitUntil(() => !document.querySelector('.overview-detail .column-fall-layer'));
+            return document.querySelectorAll('.overview-detail .ex-list > .tier-divider').length;
+            """, arguments: [:], in: nil, contentWorld: .page) as? Int
+        XCTAssertEqual(singleTier, 0, "a single non-empty tier draws no divider")
+        let errors = try await board.webView.evaluateJavaScript("window.__gboardErrors") as? [String]
+        XCTAssertEqual(errors, [])
+    }
+
+    func testFormatCountdownCountsLocalCalendarDaysForTierThreeEvents() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let suite = "GboardWebKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        var engine: BoardEngine? = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let board = DesktopBoard()
+        defer {
+            board.bridge.bootstrapProvider = nil
+            board.close()
+            engine = nil
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bootstrap = expectation(description: "native bootstrap")
+        board.bridge.bootstrapProvider = { bootstrap.fulfill(); return ["state": try XCTUnwrap(engine).snapshot(), "appearance": "dark", "reduceMotion": true] }
+        board.load()
+        board.showFront()
+        await fulfillment(of: [bootstrap], timeout: 15)
+        // 2027-03-14 是美国夏令时切换日，跨它的日差必须仍按日历日计数
+        let result = try await board.webView.callAsyncJavaScript("""
+            const { formatCountdown } = await import('./modules/calendar.js');
+            const at = (y, m, d) => new Date(y, m - 1, d, 12);
+            const adhoc = (dueAt, extra = {}) => ({ kind: 'adhoc', status: 'open', dueAt, ...extra });
+            return {
+                allDay: formatCountdown(adhoc('2026-12-09'), at(2026, 12, 6)),
+                timed: formatCountdown(adhoc('2026-12-07T09:30:00'), at(2026, 12, 6)),
+                monthBoundary: formatCountdown(adhoc('2026-12-01'), at(2026, 11, 30)),
+                yearBoundary: formatCountdown(adhoc('2027-01-01'), at(2026, 12, 31)),
+                dstBoundary: formatCountdown(adhoc('2027-03-15'), at(2027, 3, 13)),
+                dueToday: formatCountdown(adhoc('2026-12-06'), at(2026, 12, 6)),
+                pastDay: formatCountdown(adhoc('2026-12-05'), at(2026, 12, 6)),
+                completed: formatCountdown(adhoc('2026-12-09', { status: 'completed' }), at(2026, 12, 6)),
+                scheduledKind: formatCountdown({ kind: 'scheduled', status: 'open', scheduledAt: '2026-12-09' }, at(2026, 12, 6)),
+                reopenedToday: formatCountdown(adhoc('2026-12-09', { reopenedOn: '2026-12-06' }), at(2026, 12, 6)),
+                reopenedPast: formatCountdown(adhoc('2026-12-09', { reopenedOn: '2026-12-01' }), at(2026, 12, 6)),
+                untimed: formatCountdown({ kind: 'adhoc', status: 'open' }, at(2026, 12, 6))
+            };
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: String]
+        XCTAssertEqual(result?["allDay"], "3 天后")
+        XCTAssertEqual(result?["timed"], "1 天后")
+        XCTAssertEqual(result?["monthBoundary"], "1 天后")
+        XCTAssertEqual(result?["yearBoundary"], "1 天后")
+        XCTAssertEqual(result?["dstBoundary"], "2 天后")
+        XCTAssertEqual(result?["dueToday"], "")
+        XCTAssertEqual(result?["pastDay"], "")
+        XCTAssertEqual(result?["completed"], "")
+        XCTAssertEqual(result?["scheduledKind"], "")
+        XCTAssertEqual(result?["reopenedToday"], "")
+        XCTAssertEqual(result?["reopenedPast"], "")
+        XCTAssertEqual(result?["untimed"], "")
+    }
+
     func testOverdueTriggerAppearsWhenPreciseDueTimePasses() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let suite = "GboardWebKitTests.\(UUID().uuidString)"
@@ -688,6 +908,41 @@ final class GboardWebKitTests: XCTestCase {
     }
 
 
+
+    func testGooSplitPaintsAboveTheFrequencyTrackAndBelowItsIndicator() async throws {
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, offscreen: true)
+        defer { board.close() }
+        try await board.open("editor")
+        let paint = try await board.evaluate("""
+            document.querySelector('.subview-head .editor-intent').click();
+            await window.__layout.pause(600);
+            const row = document.querySelector('[data-schedule-mode="recurring"]');
+            const fluid = row.querySelector('.goo-fluid');
+            const pill = row.querySelector('.schedule-frequency');
+            const seg = pill.querySelector('.seg-pill.on');
+            const box = seg.getBoundingClientRect();
+            // 指针事件不影响绘制顺序，仅为让 elementsFromPoint 报告各绘制层。
+            for (const el of [fluid, pill.querySelector('.elastic-seg-ind'), pill.querySelector('.elastic-seg-top')]) el.style.pointerEvents = 'auto';
+            const hits = document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            const track = getComputedStyle(pill).backgroundColor;
+            const name = el => el === fluid ? 'fluid' : el.classList.contains('elastic-seg-ind') ? 'indicator'
+                : el.classList.contains('elastic-seg-top') || el.classList.contains('seg-pill-ghost') ? 'foreground'
+                : el.classList.contains('seg-pills') ? 'track' : el.classList.contains('seg-pill') ? 'trackIcon' : 'other';
+            const order = hits.map(name);
+            const fluidIndex = order.indexOf('fluid');
+            return { order, trackAboveFluid: hits.slice(0, fluidIndex).some(el => getComputedStyle(el).backgroundColor === track) };
+            """) as? [String: Any] ?? [:]
+        let order = paint["order"] as? [String] ?? []
+        for layer in ["fluid", "indicator", "foreground", "track", "trackIcon"] {
+            XCTAssertTrue(order.contains(layer), "the frequency pill paint order is missing \(layer): \(order)")
+        }
+        let index = { order.firstIndex(of: $0) ?? -1 }
+        XCTAssertLessThan(index("indicator"), index("fluid"), "the white indicator ball must paint above the goo layer: \(order)")
+        XCTAssertLessThan(index("foreground"), index("fluid"), "the segment icon must paint above the goo layer: \(order)")
+        XCTAssertLessThan(index("fluid"), index("trackIcon"), "the goo orb must paint above the track icons: \(order)")
+        XCTAssertLessThan(index("fluid"), index("track"), "the goo orb must paint above the seg-bg track: \(order)")
+        XCTAssertEqual(paint["trackAboveFluid"] as? Bool, false, "nothing above the goo layer may paint the seg-bg track color: \(order)")
+    }
 
     func testEditorSavesThroughNativeBridgeAndReopensFromDatabase() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -831,11 +1086,11 @@ final class GboardWebKitTests: XCTestCase {
             };
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
         let result = try XCTUnwrap(measured)
-        XCTAssertEqual(result["width"] as? Int, 752)
-        XCTAssertEqual(result["height"] as? Int, 518)
+        XCTAssertEqual(result["width"] as? Int, Int(BoardSizePreset.board.size.width))
+        XCTAssertEqual(result["height"] as? Int, Int(BoardSizePreset.board.size.height))
         XCTAssertEqual(result["native"] as? Bool, true)
-        XCTAssertEqual(result["boardWidth"] as? Int, 752)
-        XCTAssertEqual(result["boardHeight"] as? Int, 518)
+        XCTAssertEqual(result["boardWidth"] as? Int, Int(BoardSizePreset.board.size.width))
+        XCTAssertEqual(result["boardHeight"] as? Int, Int(BoardSizePreset.board.size.height))
         XCTAssertEqual(result["scheduleCardHidden"] as? Bool, true)
         let stackClientHeight = try XCTUnwrap(result["stackClientHeight"] as? Int)
         let stackScrollHeight = try XCTUnwrap(result["stackScrollHeight"] as? Int)

@@ -34,7 +34,7 @@ test('light theme overrides the palette that differs from dark', () => {
   const light = css.match(/body\[data-theme="light"\]\s*\{([^}]*)\}/)[1];
   const overrides = [...light.matchAll(/(--[\w-]+):/g)].map(match => match[1]);
   assert.deepEqual(overrides, ['--stage-bg', '--board', '--vessel', '--card', '--surface', '--dock-bg', '--dock-icon', '--seg-bg', '--seg-icon', '--popover',
-    '--fill-1', '--fill-2', '--inverse', '--on-inverse', '--btn-solid',
+    '--fill-1', '--fill-2', '--btn-solid',
     '--text', '--text-2', '--muted', '--muted-2',
     '--overdue', '--overdue-wash', '--overdue-wash-hover', '--green', '--green-soft', '--green-text']);
 });
