@@ -34,7 +34,7 @@ jobs:
           xcodebuild -version
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
       - name: Create temporary signing identity
-        run: bash scripts/ci-signing.sh setup
+        run: bash scripts/ci-signing.sh
       - name: Run full validation
         run: bash scripts/test.sh full
       - name: Keep XCTest logs
@@ -45,6 +45,3 @@ jobs:
           path: build/test/logs/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Remove temporary signing identity
-        if: always()
-        run: bash scripts/ci-signing.sh cleanup

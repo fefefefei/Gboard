@@ -324,6 +324,21 @@ class EnsureProjectTests(Sandbox):
         self.assertEqual(self.generate(), [])
 
 
+class CISigningTests(Sandbox):
+    def test_local_and_self_hosted_runners_are_rejected_before_creating_files(self):
+        self.install_repo('ci-signing.sh')
+        for actions, runner in [('', ''), ('true', 'self-hosted')]:
+            with self.subTest(actions=actions, runner=runner):
+                result = subprocess.run(['bash', str(self.repo / 'scripts/ci-signing.sh')],
+                                        env={**self.environment(), 'GITHUB_ACTIONS': actions,
+                                             'RUNNER_ENVIRONMENT': runner, 'RUNNER_TEMP': str(self.root / 'runner'),
+                                             'GITHUB_ENV': str(self.root / 'env')}, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('disposable GitHub Actions runner', result.stderr)
+                self.assertFalse((self.root / 'runner').exists())
+                self.assertFalse((self.root / 'env').exists())
+
+
 class BuildFilterTests(Sandbox):
     def test_unmatched_filter_fails_instead_of_reporting_zero_passed_as_success(self):
         self.install_repo('test_build_scripts.sh', 'build-core.sh')

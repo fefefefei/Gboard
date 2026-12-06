@@ -55,7 +55,7 @@ WebUI 视角、布局、样式与动效改动需要对应 WebKit 或窗口测试
 
 工作流位于 `.github/workflows/ci.yml`，检查名固定为 `Full CI`，调用 `bash scripts/test.sh full`。托管 macOS 26 runner 使用指定的 Xcode，覆盖原生玻璃效果以及窗口、WebKit 和纯逻辑测试。Node 与 Python 版本在工作流固定，XcodeGen 在需要时安装。
 
-`scripts/ci-signing.sh` 在 runner 临时目录创建一天有效的 `Gboard CI` 自签身份及独立钥匙串。它不读取开发者签名私钥或发布凭证，也不使用 ad-hoc 签名代替现有签名校验。真实打包安装测试仍检查 Authority、Hardened Runtime、归档校验、安装与回滚。工作流结束时清理信任、钥匙串和临时文件，并保留 XCTest 日志七天。
+`scripts/ci-signing.sh` 只允许在 GitHub 托管 runner 运行，在临时目录创建一天有效的 `Gboard CI` 自签身份及独立钥匙串。它不读取开发者签名私钥或发布凭证，也不使用 ad-hoc 签名代替现有签名校验。真实打包安装测试仍检查 Authority、Hardened Runtime、归档校验、安装与回滚。导入后删除散落的证书与私钥文件；钥匙串与信任设置随一次性 VM 销毁，不额外执行手工撤销信任。该生命周期由 [GitHub 托管 runner](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications#required-clean-up-on-self-hosted-runners) 保证。XCTest 日志保留七天。
 
 远端首次接入或 runner/Xcode 更新后，必须以实际全量结果确认环境可用；不通过跳过窗口或签名测试取得绿灯。自动测试不代表真实鼠标、系统权限和发布放行等人工验收已完成。
 

@@ -58,7 +58,7 @@ run_xctest() {
         printf 'No XCTest ran. Check the selectors. Full log: %s\n' "$log" >&2
         return 1
     fi
-    grep -E "Executed [0-9]+ tests" "$log" | tail -n 1 || true
+    grep -E "Executed [0-9]+ tests?" "$log" | tail -n 1 || true
 }
 
 unit_tests() {

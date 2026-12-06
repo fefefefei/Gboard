@@ -194,15 +194,17 @@ final class DesktopBoardLayoutTests: XCTestCase {
             const title = document.getElementById('edTitle');
             const note = document.querySelector('.field-textarea');
             const a = getComputedStyle(title), b = getComputedStyle(note);
+            const result = { background: a.backgroundColor, radius: a.borderRadius, padding: a.padding,
+                noteBackground: b.backgroundColor, noteRadius: b.borderRadius, notePadding: b.padding,
+                transition: a.transitionProperty + ' ' + a.transitionDuration, noteTransition: b.transitionProperty + ' ' + b.transitionDuration };
             // 遮挡窗口下 WKWebView 不推进过渡，断言级联时先摘掉过渡。
             title.style.transition = 'none';
             title.focus();
-            const focused = getComputedStyle(title).backgroundColor;
+            result.focused = getComputedStyle(title).backgroundColor;
             title.blur();
+            result.blurred = getComputedStyle(title).backgroundColor;
             title.style.removeProperty('transition');
-            return { background: a.backgroundColor, radius: a.borderRadius, padding: a.padding,
-                noteBackground: b.backgroundColor, noteRadius: b.borderRadius, notePadding: b.padding, focused,
-                transition: a.transitionProperty + ' ' + a.transitionDuration, noteTransition: b.transitionProperty + ' ' + b.transitionDuration };
+            return result;
             """) as? [String: Any] ?? [:]
         XCTAssertEqual(titleStyle["background"] as? String, titleStyle["noteBackground"] as? String, "the title paints the same card block as the note: \(titleStyle)")
         XCTAssertEqual(titleStyle["radius"] as? String, titleStyle["noteRadius"] as? String, "the title uses the note's rounded block radius: \(titleStyle)")
@@ -210,6 +212,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
         XCTAssertEqual(titleStyle["transition"] as? String, titleStyle["noteTransition"] as? String, "the title background eases both ways like the note: \(titleStyle)")
         XCTAssertEqual(titleStyle["transition"] as? String, "background 0.15s", "the title background eases both ways like the note: \(titleStyle)")
         XCTAssertEqual(titleStyle["focused"] as? String, "rgba(255, 255, 255, 0.15)", "focusing the title lifts its block to --surface: \(titleStyle)")
+        XCTAssertEqual(titleStyle["blurred"] as? String, titleStyle["background"] as? String, "blurring the title restores its card background: \(titleStyle)")
 
         let ring = try await board.evaluate("""
             const zone = document.getElementById('edTagZone');
