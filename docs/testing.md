@@ -1,6 +1,6 @@
 # 测试说明
 
-本文件是 Gboard 测试入口的唯一说明。`AGENTS.md` 只保留指向本文件的导航。
+本文件是 Gboard 测试入口与测试维护规则的唯一来源。`AGENTS.md` 只保留指向本文件的导航；分支、合并与 CI 流程见 [development.md](development.md)。
 
 ## 唯一入口
 
@@ -26,6 +26,50 @@ bash scripts/test.sh build packaging
 耗时是既有开发环境的估计，不是远端 CI 的承诺。pre-commit 只运行 `static`；流程与合并门禁见 [development.md](development.md)。
 
 `unit` 档只运行不创建窗口的测试类：`BoardEngineTests`、`BoardPlacementCalculatorTests`、`BoardIdentityTests`、`NativeNotificationSyncPlanTests`、`NativeNotificationActionRouteTests`、`GboardBridgeTests` 与 `BoardPresentationSpringTests`。新增纯逻辑测试类时，把它加进 `scripts/test.sh` 的 `pure_logic_tests`，并同步更新 `scripts/test_test_entry.py` 的 `PURE_LOGIC_TESTS`。
+
+## 测试审阅规则
+
+每个测试与检查（含静态检查）按三个标准评估，不预设必须减少测试，不以测试数量、覆盖率或全部变绿为成功标准：
+
+1. **检错价值**：它保护什么仍然有效的行为、兼容性承诺或工程约束？
+2. **执行可靠性**：它能否控制数据、时间、随机性、系统状态和外部依赖？
+3. **维护成本**：行为不变的重构是否会迫使它修改？失败能否清楚定位？
+
+审阅或新增单个用例时，必须回答四个问题，并在 PR 描述中给出答案：
+
+1. 保护目标是什么？
+2. 预期结果的独立依据是什么？依据是规格、GLOSSARY、ADR 或已发布版本的行为，不是产品代码本身；断言不得复制产品算法来计算预期结果。
+3. 哪种需求变化应修改测试，哪种内部重构不应修改？
+4. 测试属于哪个执行阶段（见下表）？
+
+### 处置口径
+
+- **保留**：保护有效契约，预期结果有独立依据，运行可靠，成本合理。
+- **改写**：保护目标有价值，但断言绑定了内部对象、私有调用顺序、代码形状、不受控时序，或复制了产品算法计算预期结果。
+- **合并**：重复覆盖相同风险，额外用例没有独立检错价值。
+- **删除**：只证明一次性开发操作、已失效要求或旧实现仍保持原状，且没有兼容性或长期回归价值。
+- **调整执行阶段**：目标有价值，但依赖与成本不适合当前阶段；必须写明后移后失去的保障及补偿方式。
+- **隔离**：仅在有证据表明属于测试或环境故障时使用。必须记录失去的保障、对应 issue、修复责任与恢复条件，且隔离状态必须可见，不得表现为完整验证通过。已确认的产品故障必须修复，不能靠隔离放行。
+
+按具体用例和断言判断，不按整个文件或测试框架一刀切。明确的视觉要求（颜色、尺寸、动效）仍是有效契约，不因其涉及视觉就删除；兼容性测试不因其源自旧版本而自动删除；UI 测试可以是长期测试，纯逻辑测试也可能没有价值。
+
+### 需求变化与故障分类
+
+- 需求或实现变化时，同一次修改里检查已有断言是否仍有效，并完成相应的新增、更新、合并或删除。
+- TDD 过程中产生的测试不自动获得长期门禁资格；转正前按本节规则审阅。
+- 测试失败时先判断故障类别——产品故障修产品、测试故障修测试、环境故障修环境——再动手。重跑不能代替对失败原因的解释。
+- 不建立脱离执行配置、需要反复手工同步的测试台账；测试名单以 `scripts/test.sh` 与 `scripts/test_test_entry.py` 为准。
+
+## 执行阶段与门禁
+
+| 阶段 | 入口 | 触发条件 | 阻塞范围 |
+| --- | --- | --- | --- |
+| 开发中 | `bash scripts/test.sh <修改面>`（见下节） | 日常开发反馈 | 不阻塞合并；探索脚本、临时探针和一次性证据不自动进入长期回归套件 |
+| PR 门禁 | PR 创建或更新触发 GitHub `Full CI`；推送前先在本地运行静态检查与修改面测试 | 每个面向 `main` 的 PR | 阻塞合并：分支包含最新 `main` 且 `Full CI` 通过后才允许合并，不做局部豁免 |
+| main 验证 | `main` 每次 push 触发 `Full CI` | 每次合并或维护者指定的小改直推 | 失败即暂停新功能合入，先恢复主线；PR 检查通过不等于 main 已验证 |
+| 发布验收 | `bash scripts/package-release.sh` 与 `bash scripts/install-release.sh`，加人工实机验收清单 | 明确的发布候选 | 阻塞发布；人工项如实列出，不由自动测试代答；结果只对应同一候选提交 |
+
+PR 涉及窗口、WebKit 或构建脚本时，本地选择须追加对应回归；影响范围不明确时扩大对应测试层。发布候选的自动部分以 `build` 档与打包安装脚本测试为入口；真实鼠标、系统权限与发布放行等人工验收项见 [CODING_STANDARDS.md](../CODING_STANDARDS.md) 与相应 ADR，保持人工执行。
 
 ## 按修改面选择
 
@@ -61,7 +105,7 @@ WebUI 视角、布局、样式与动效改动需要对应 WebKit 或窗口测试
 
 ## 测试工作台与并发锁
 
-XCTest 固定使用独立工作台 `build/test/DerivedData`，与开发工作台 `build/dev/DerivedData` 互不覆盖。测试宿主的应用身份是 `com.fefefefei.Gboard.test`，不是正式身份，因此不会读写正式数据目录。
+XCTest 固定使用独立工作台 `build/test/DerivedData`，与开发工作台 `build/dev/DerivedData` 互不覆盖。测试宿主的应用身份是 `com.fefefefei.Gboard.test`（`xcodebuild` 以 `GBOARD_IDENTITY_SUFFIX=.test` 覆写应用包身份），不是正式身份，因此不会读写正式数据目录。
 
 每次 XCTest 运行先获取 `build/.locks/test.lock`。多个会话同时运行时，后到者等待并打印持有锁的进程号。持有锁的进程已经退出时，残留的锁会被自动回收。`GBOARD_BUILD_DIR` 可以把工作台与锁一起移到其他目录。
 
@@ -69,7 +113,7 @@ XCTest 固定使用独立工作台 `build/test/DerivedData`，与开发工作台
 
 ## XCTest 日志
 
-XCTest 的完整输出写入 `build/test/logs/xctest.log`。失败时入口把日志中的错误行与日志路径一起打印到标准错误。
+XCTest 的完整输出写入 `build/test/logs/xctest.log`。失败时入口先打印去重后的失败用例行与 `文件:行: error:` 断言行；没有这类结构化失败（例如编译失败）时，回退到通用的 `error:` / `failed` 摘要（前 40 行）。两种路径都把日志路径打印到标准错误。
 
 ## 手动验证开发隔离
 

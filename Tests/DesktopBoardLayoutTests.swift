@@ -583,10 +583,9 @@ final class DesktopBoardLayoutTests: XCTestCase {
                     await window.__layout.pause(600);
                     return [...window.__layout.shown().querySelectorAll('.ex-list')].filter(list => list.querySelector('.ex-card:not(.rail-card)')).map(list => {
                         const port = list.getBoundingClientRect();
-                        const grid = window.__layout.gridHomes(list);
-                        const cards = [...list.querySelectorAll(':scope > .ex-card:not(.rail-card)')].map((card, index) => {
+                        const cards = [...list.querySelectorAll(':scope > .ex-card:not(.rail-card)')].map(card => {
                             const r = card.getBoundingClientRect();
-                            return { home: grid.homes[index], rect: [r.left - port.left, r.top - port.top, r.width] };
+                            return [r.left - port.left, r.top - port.top, r.width, r.height];
                         });
                         const dividers = [...list.querySelectorAll(':scope > .tier-divider')].map(div => {
                             const d = div.getBoundingClientRect();
@@ -595,24 +594,16 @@ final class DesktopBoardLayoutTests: XCTestCase {
                             return { width: d.width, left: d.left - port.left, rightGap: port.right - d.right,
                                 topGap: d.top - prev.bottom, bottomGap: next.top - d.bottom };
                         });
-                        return { width: port.width, cols: grid.cols, cards, dividers };
+                        return { width: port.width, cards, dividers };
                     });
                     """)
                 XCTAssertFalse(lists.isEmpty, "\(name) exposes no detail list")
                 for list in lists {
                     let listWidth = CGFloat(number(list["width"]))
-                    let measuredCols = Int(number(list["cols"]))
-                    let cards = (list["cards"] as? [[String: Any]] ?? [])
+                    let cards = (list["cards"] as? [[Double]] ?? []).map { $0.map { CGFloat($0) } }
                     XCTAssertGreaterThanOrEqual(cards.count, 2, "\(name) needs two cards to prove the grid")
-                    XCTAssertEqual(measuredCols, columns, "\(name): column count at \(listWidth) pt list width")
-                    let columnWidth = columns == 2 ? (listWidth - 8) / 2 : listWidth
-                    for (index, card) in cards.enumerated() {
-                        let home = (card["home"] as? [Double] ?? []).map { CGFloat($0) }
-                        let rect = (card["rect"] as? [Double] ?? []).map { CGFloat($0) }
-                        XCTAssertEqual(rect[0], home[0], accuracy: 0.5, "\(name): card \(index) column home")
-                        XCTAssertEqual(rect[1], home[1], accuracy: 0.5, "\(name): card \(index) row home")
-                        XCTAssertEqual(rect[2], columnWidth, accuracy: 0.5, "\(name): card \(index) width")
-                    }
+                    XCTAssertEqual(listWidth >= 570 ? 2 : 1, columns, "\(name): column count at \(listWidth) pt list width")
+                    try assertSpecGrid(cards, listWidth: listWidth, minHeight: nil, name: name)
                     for div in list["dividers"] as? [[String: Any]] ?? [] {
                         XCTAssertEqual(number(div["width"]), Double(listWidth) * 0.7, accuracy: 0.5, "\(name): tier divider must span 70% centered width")
                         XCTAssertEqual(number(div["left"]), Double(listWidth) * 0.15, accuracy: 0.5, "\(name): tier divider left inset")
@@ -712,13 +703,12 @@ final class DesktopBoardLayoutTests: XCTestCase {
         defer { board.close() }
         let measure = """
             const list = window.__layout.shown().querySelector('.overview-detail .ex-list');
-            const grid = window.__layout.gridHomes(list);
             const read = () => {
                 const port = list.getBoundingClientRect();
                 return [...list.querySelectorAll('.ex-card:not(.rail-card)')].map(card => {
                     const r = card.getBoundingClientRect();
                     const m = getComputedStyle(card).transform.match(/matrix\\(([-0-9.e]+),/);
-                    return [r.left - port.left, r.top - port.top, r.width, m ? +m[1] : -999].map(v => Math.round(v * 1000));
+                    return [r.left - port.left, r.top - port.top, r.width, r.height, m ? +m[1] : -999].map(v => Math.round(v * 1000));
                 }).concat([[Math.round(list.getBoundingClientRect().height * 1000)]]);
             };
             // 弹簧落定：读数连续三轮不变才采集
@@ -732,8 +722,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
             const fresh = read();
             const cards = fresh.slice(0, -1).map(v => v.map(n => n / 1000));
             return { width: list.getBoundingClientRect().width,
-                height: fresh.at(-1)[0] / 1000, minHeight: parseFloat(list.style.minHeight),
-                expectedHeight: grid.height, homes: grid.homes, cards };
+                height: fresh.at(-1)[0] / 1000, minHeight: parseFloat(list.style.minHeight), cards };
             """
         let singleColumn = try await board.evaluate(measure) as? [String: Any] ?? [:]
         try assertGrid(singleColumn, columns: 1, name: "360×360")
@@ -781,22 +770,49 @@ final class DesktopBoardLayoutTests: XCTestCase {
         try assertGrid(narrow, columns: 1, name: "540×540")
     }
 
+    // 列落点只取规格栅格（570pt 两栏、8pt 栏距、60pt 定高），按行主序单调排列且互不重叠；
+    // 不逐坐标镜像产品的落点算式，避免测试复制实现。
+    private func assertSpecGrid(_ cards: [[CGFloat]], listWidth: CGFloat, minHeight: CGFloat?, name: String) throws {
+        XCTAssertFalse(cards.isEmpty, "\(name) exposes no detail cards")
+        let columns: Int = listWidth >= 570 ? 2 : 1
+        let columnWidth: CGFloat = columns == 2 ? (listWidth - 8) / 2 : listWidth
+        let columnLefts: [CGFloat] = columns == 2 ? [0, columnWidth + 8] : [0]
+        var previous: (left: CGFloat, top: CGFloat)?
+        var extent: CGFloat = 0
+        for (index, card) in cards.enumerated() {
+            XCTAssertEqual(card[2], columnWidth, accuracy: 0.5, "\(name): card \(index) width")
+            XCTAssertEqual(card[3], 60, accuracy: 0.5, "\(name): card \(index) height")
+            XCTAssertTrue(columnLefts.contains { abs(card[0] - $0) <= 0.5 }, "\(name): card \(index) column home \(card[0])")
+            if let previous {
+                XCTAssertGreaterThanOrEqual(card[1], previous.top - 0.5, "\(name): card \(index) breaks the row-major reading order")
+                if abs(card[1] - previous.top) <= 0.5 {
+                    XCTAssertGreaterThan(card[0], previous.left + 0.5, "\(name): card \(index) must follow the previous card on its row")
+                }
+            }
+            previous = (card[0], card[1])
+            extent = max(extent, card[1] + card[3])
+        }
+        for (index, card) in cards.enumerated() {
+            for other in cards[(index + 1)...] {
+                let separated = card[0] + card[2] <= other[0] + 0.5 || other[0] + other[2] <= card[0] + 0.5
+                    || card[1] + card[3] <= other[1] + 0.5 || other[1] + other[3] <= card[1] + 0.5
+                XCTAssertTrue(separated, "\(name): card \(index) overlaps another card at [\(card[0]), \(card[1])] vs [\(other[0]), \(other[1])]")
+            }
+        }
+        if let minHeight {
+            XCTAssertGreaterThanOrEqual(minHeight, extent - 0.5, "\(name): the list must reserve the grid extent")
+        }
+    }
+
     private func assertGrid(_ report: [String: Any], columns: Int, name: String) throws {
         let listWidth = CGFloat(number(report["width"]))
         let minHeight = CGFloat(number(report["minHeight"]))
         let cards = (report["cards"] as? [[Double]] ?? []).map { $0.map { CGFloat($0) } }
-        let homes = (report["homes"] as? [[Double]] ?? []).map { $0.map { CGFloat($0) } }
-        XCTAssertFalse(cards.isEmpty, "\(name) exposes no detail cards")
-        XCTAssertEqual(homes.count, cards.count, "\(name): every card has a spec home")
-        let columnWidth = columns == 2 ? (listWidth - 8) / 2 : listWidth
-        for (index, card) in cards.enumerated() {
-            let home = index < homes.count ? homes[index] : []
-            XCTAssertEqual(card[0], home.count > 0 ? home[0] : 0, accuracy: 0.5, "\(name): card \(index) sits at its column home")
-            XCTAssertEqual(card[1], home.count > 1 ? home[1] : 0, accuracy: 0.5, "\(name): card \(index) sits at its row home")
-            XCTAssertEqual(card[2], columnWidth, accuracy: 0.5, "\(name): card \(index) width")
-            XCTAssertEqual(card[3], 1, accuracy: 0.001, "\(name): card \(index) keeps no residual scale")
+        XCTAssertEqual(columns, listWidth >= 570 ? 2 : 1, "\(name): column count at \(listWidth) pt list width")
+        for card in cards {
+            XCTAssertEqual(card[4], 1, accuracy: 0.001, "\(name): card keeps no residual scale")
         }
-        XCTAssertEqual(minHeight, CGFloat(number(report["expectedHeight"])), accuracy: 0.6, "\(name): the list height matches its rows")
+        try assertSpecGrid(cards, listWidth: listWidth, minHeight: minHeight, name: name)
         XCTAssertEqual(number(report["height"]), Double(minHeight), accuracy: 1, "\(name): the list element fills its computed height")
     }
 

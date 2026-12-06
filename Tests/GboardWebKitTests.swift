@@ -57,18 +57,17 @@ final class GboardWebKitTests: XCTestCase {
         let board = DesktopBoard()
         defer { board.close() }
         let shell = try XCTUnwrap(board.contentView?.subviews.first)
-        let glass = try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first)
         let backdrop = try XCTUnwrap(board.backdropView)
         let boardAppearance = board.appearance
         addTeardownBlock { board.appearance = boardAppearance }
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
-        try await waitUntil { self.glassMatches(glass, BoardPresentationSpring.darkGlass) }
-        try assertGlass(glass, backdrop: backdrop, matches: BoardPresentationSpring.darkGlass)
+        try await waitUntil { self.shellSettled(on: board, shell: shell, matching: BoardPresentationSpring.darkGlass) }
+        try assertGlass(try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first), backdrop: backdrop, matches: BoardPresentationSpring.darkGlass)
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
-        try await waitUntil { self.glassMatches(glass, BoardPresentationSpring.lightGlass) }
-        try assertGlass(glass, backdrop: backdrop, matches: BoardPresentationSpring.lightGlass)
+        try await waitUntil { self.shellSettled(on: board, shell: shell, matching: BoardPresentationSpring.lightGlass) }
+        try assertGlass(try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first), backdrop: backdrop, matches: BoardPresentationSpring.lightGlass)
     }
 
     func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
@@ -91,6 +90,15 @@ final class GboardWebKitTests: XCTestCase {
             && abs(color.alphaComponent - expected.tintOpacity) < 0.005
     }
 
+    // 交叉淡入期间新旧两块玻璃并存；落定后只剩一块且材质等于目标外观
+    @available(macOS 26.0, *)
+    private func shellSettled(on board: DesktopBoard, shell: NSView, matching expected: BoardGlassMaterial) -> Bool {
+        guard !board.isAnimatingThemeTransition else { return false }
+        let glasses = shell.subviews.compactMap { $0 as? NSGlassEffectView }
+        guard glasses.count == 1, let glass = glasses.first else { return false }
+        return glassMatches(glass, expected)
+    }
+
     @available(macOS 26.0, *)
     private func assertGlass(_ glass: NSGlassEffectView, backdrop: NSView, matches expected: BoardGlassMaterial) throws {
         if expected.tintOpacity > 0 {
@@ -109,12 +117,17 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertFalse(backdrop.layer?.filters?.isEmpty ?? true)
     }
 
+    private struct PreparationTimeout: LocalizedError {
+        var errorDescription: String? { "preparation condition never became true within 3 s" }
+    }
+
     private func waitUntil(_ condition: () -> Bool) async throws {
         // 外观回调可能晚一轮 run loop 才更新玻璃材质，只能有界轮询等待
         for _ in 0..<300 {
             if condition() { return }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+        throw PreparationTimeout()
     }
 
     private func applyLightAppearance(_ harness: DesktopBoardHarness) async throws {
@@ -375,6 +388,13 @@ final class GboardWebKitTests: XCTestCase {
         defer { board.close() }
         board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
         board.orderFrontRegardless()
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            // 初始外观同样会启动交叉淡入，落定前不能假定静止
+            try await waitUntil { self.shellSettled(on: board, shell: shell, matching: BoardPresentationSpring.darkGlass) }
+        }
+        #endif
         XCTAssertFalse(board.isAnimatingThemeTransition)
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
@@ -411,6 +431,13 @@ final class GboardWebKitTests: XCTestCase {
             XCTAssertNil(glasses.first?.appearance)
         }
         #endif
+    }
+
+    func testThemeCrossfadeDurationMatchesTheWebUIToken() throws {
+        let css = try String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("WebUI/styles/tokens.css"), encoding: .utf8)
+        XCTAssertEqual(DesktopBoard.themeTransitionDuration, 0.42, accuracy: 0.001, "the native crossfade must keep the accepted 0.42 s theme transition")
+        XCTAssertTrue(css.range(of: #"html\.theme-fade[\s\S]*?0\.42s"#, options: .regularExpression) != nil,
+                      "the WebUI theme fade must use the same 0.42 s duration as the native crossfade")
     }
 
     func testDesktopContentScaleKeepsVisibleButtonHitAligned() async throws {
@@ -791,18 +818,14 @@ final class GboardWebKitTests: XCTestCase {
             await waitUntil(() => document.querySelector('.overview-detail [data-card-id="tier-future-3"]'));
             await new Promise(r => setTimeout(r, 400));
             const list = document.querySelector('.overview-detail .ex-list');
-            const port = list.getBoundingClientRect();
             const order = [...list.querySelectorAll(':scope > .ex-card')].map(el => el.dataset.cardId);
-            const dividers = [...list.querySelectorAll(':scope > .tier-divider')].map(el => {
-                const r = el.getBoundingClientRect();
-                return { left: r.left - port.left, width: r.width };
-            });
+            const dividerCount = list.querySelectorAll(':scope > .tier-divider').length;
             const actions = id => { const card = list.querySelector(`[data-card-id="${id}"]`);
                 return { time: card.querySelector('.card-time')?.textContent ?? null,
                     complete: Boolean(card.querySelector('[data-hold-complete]')),
                     archive: Boolean(card.querySelector('[data-hold-archive]')),
                     edit: Boolean(card.querySelector('[data-edit-event]')) }; };
-            return { order, dividers, listWidth: port.width, future1: actions('tier-future-1'), future3: actions('tier-future-3') };
+            return { order, dividerCount, future1: actions('tier-future-1'), future3: actions('tier-future-3') };
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
         XCTAssertEqual(pending.count, 6, "the fixture yields one scheduled instance plus five ad-hoc events")
         XCTAssertEqual(overview?["order"] as? [String], pending, "the rendered tiers must follow the tiered overviewPending order: \(overview?["order"] ?? "")")
@@ -810,13 +833,7 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertLessThan(index(instanceID), index("tier-today"), "tier 1 keeps the scheduled instance before the ad-hoc due today")
         XCTAssertLessThan(index("tier-today"), min(index("tier-any-a"), index("tier-any-b")), "tier 2 anytime items follow today's items")
         XCTAssertLessThan(max(index("tier-any-a"), index("tier-any-b")), min(index("tier-future-1"), index("tier-future-3")), "tier 3 future items close the list")
-        let dividers = overview?["dividers"] as? [[String: Any]] ?? []
-        XCTAssertEqual(dividers.count, 2, "one hairline divider between each adjacent non-empty tier pair")
-        let listWidth = overview?["listWidth"] as? Double ?? 0
-        for divider in dividers {
-            XCTAssertEqual(divider["left"] as? Double ?? -1, 0, accuracy: 0.5, "the divider starts at the list's left edge")
-            XCTAssertEqual(divider["width"] as? Double ?? -1, listWidth, accuracy: 0.5, "the divider spans the full list width across both columns")
-        }
+        XCTAssertEqual(overview?["dividerCount"] as? Int, 2, "one hairline divider between each adjacent non-empty tier pair")
         for (key, countdown) in [("future1", "1 天后"), ("future3", "3 天后")] {
             let card = overview?[key] as? [String: Any] ?? [:]
             XCTAssertEqual(card["time"] as? String, countdown, "tier 3 shows the tabular countdown")

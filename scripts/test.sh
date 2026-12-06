@@ -49,7 +49,14 @@ run_xctest() {
     printf 'Running XCTest in %s (log: %s)\n' "$build_root/test" "$log"
     # 不写绝对路径，脚本测试通过 PATH 替换 xcodebuild
     if ! xcodebuild -project "$project_dir/Gboard.xcodeproj" -scheme Gboard -configuration Debug -derivedDataPath "$build_root/test/DerivedData" CODE_SIGNING_ALLOWED=NO GBOARD_IDENTITY_SUFFIX=.test test "$@" > "$log" 2>&1; then
-        grep -iE "error:|failed" "$log" | head -n 40 >&2 || true
+        # 断言与用例行是 XCTest 固定格式；系统日志噪声太多时才回退到通用摘要
+        {
+            grep -E "^Test Case .* failed" "$log" || true
+            grep -E "\.swift:[0-9]+: error:" "$log" || true
+        } | awk '!seen[$0]++' >&2
+        if ! grep -Eq "^Test Case .* failed|\.swift:[0-9]+: error:" "$log"; then
+            grep -iE "error:|failed" "$log" | head -n 40 >&2 || true
+        fi
         printf 'XCTest failed. Full log: %s\n' "$log" >&2
         return 1
     fi

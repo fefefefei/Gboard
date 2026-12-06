@@ -182,29 +182,8 @@ final class DesktopBoardHarness {
                 else document.getElementById('btnToolSettings').click();
                 await settle(MODULES[name]);
             }
-            // 规格镜像：60pt 定高卡、8pt 行列距，分隔线取实测高度加两侧各 10pt 严格居中，每层从左列另起一行。
-            function gridHomes(list) {
-                const card = 60, gap = 8, divGap = 10;
-                const cols = list.getBoundingClientRect().width >= 570 ? 2 : 1;
-                const colW = cols === 2 ? (list.clientWidth - gap) / 2 : list.clientWidth;
-                const homes = [];
-                let accY = 0, colIdx = 0;
-                for (const child of list.children) {
-                    if (child.classList.contains('tier-divider')) {
-                        if (colIdx) { accY += card; colIdx = 0; }
-                        else if (accY > 0) accY -= gap;
-                        accY += divGap * 2 + child.offsetHeight;
-                        continue;
-                    }
-                    if (!child.classList.contains('ex-card') || child.classList.contains('rail-card')) continue;
-                    homes.push([colIdx ? colW + gap : 0, accY]);
-                    colIdx++;
-                    if (colIdx >= cols) { accY += card + gap; colIdx = 0; }
-                }
-                return { cols, colW, homes, height: accY + (colIdx ? card + gap : 0) };
-            }
             const viewName = () => Object.keys(MODULES).find(name => MODULES[name] === shown()?.firstElementChild?.dataset.module);
-            return { pause, waitUntil, shown, visible, isScroller, describe, open, overflow, viewName, gridHomes };
+            return { pause, waitUntil, shown, visible, isScroller, describe, open, overflow, viewName };
         })();
         """#
 }

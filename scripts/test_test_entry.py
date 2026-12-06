@@ -192,6 +192,17 @@ class TestEntryTests(Sandbox):
         self.assertFalse(any(line.startswith('build ') for line in self.recorded()))
         self.assertFalse(self.lock().exists())
 
+    def test_failure_summary_quotes_assertions_without_system_noise(self):
+        noise = '\n'.join(f'error: Error Domain=Noise connection {index} interrupted' for index in range(60))
+        output = f'{noise}\n/Users/x/Tests/FooTests.swift:12: error: -[FooTests.testA] : XCTAssertTrue failed\n' \
+                 "Test Case '-[GboardTests.FooTests testA]' failed (1.0 seconds)."
+        result = self.run_entry(['full'], GITHUB_ACTIONS='true', XCODEBUILD_STATUS='65', XCODEBUILD_OUTPUT=output)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('FooTests.swift:12: error: -[FooTests.testA] : XCTAssertTrue failed', result.stderr)
+        self.assertIn("Test Case '-[GboardTests.FooTests testA]' failed", result.stderr)
+        self.assertNotIn('Error Domain=Noise', result.stderr)
+        self.assertFalse(self.lock().exists())
+
     def test_concurrent_runs_wait_for_each_other(self):
         runs = [self.start_entry(['unit'], XCODEBUILD_SECONDS='1'), self.start_entry(['unit'])]
         results = [run.communicate() for run in runs]
