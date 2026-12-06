@@ -37,14 +37,12 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
         board.onEffectiveAppearanceChange = nil
         board.onClose = nil
         board.keepsFrontOnResignKey = false
-        board.previewVeilFocus = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "GboardPalette")
         window.close()
     }
 
     func toggle() {
         if window.isVisible {
-            board.previewVeilFocus = nil
             window.orderOut(nil)
         } else {
             window.makeKeyAndOrderFront(nil)
@@ -53,7 +51,6 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
     }
 
     func windowWillClose(_ notification: Notification) {
-        board.previewVeilFocus = nil
         window.orderOut(nil)
     }
 
@@ -104,6 +101,7 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
             let values = try await boardScript("""
                 const result = {};
                 const probe = document.createElement('span');
+                probe.style.setProperty('transition', 'none', 'important');
                 document.body.appendChild(probe);
                 for (const name of names) {
                     probe.style.color = `var(${name})`;
@@ -113,54 +111,83 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
                 probe.remove();
                 return result;
                 """, ["names": requested]) as? [String: String] ?? [:]
-            return ["theme": theme, "tokens": values, "veil": ["focused": shade(veilPair.focused), "unfocused": shade(veilPair.unfocused)], "preview": preview]
+            return [
+                "theme": theme,
+                "tokens": values,
+                "glass": [
+                    "style": glassMaterial.style,
+                    "tint": ["r": glassMaterial.tintRed, "g": glassMaterial.tintGreen, "b": glassMaterial.tintBlue, "opacity": glassMaterial.tintOpacity],
+                    "scrim": glassMaterial.scrim,
+                    "tintReduced": glassMaterial.tintOpacityReduced
+                ],
+                "backdrop": [
+                    "blur": glassMaterial.blur,
+                    "saturation": glassMaterial.saturation,
+                    "brightness": glassMaterial.brightness,
+                    "contrast": glassMaterial.contrast
+                ],
+                "preview": preview
+            ]
         case "writeToken":
             guard let name = payload["name"] as? String, names.contains(name), let value = payload["value"] as? String else { throw failure("颜色无效") }
             _ = try await boardScript("if (!CSS.supports('color', value)) throw new Error('Invalid color'); document.body.style.setProperty(name, value);", ["name": name, "value": value])
         case "resetTokens": try await resetTokens()
-        case "writeVeil":
-            guard let state = payload["state"] as? String, let color = payload["color"] as? [String: Double], let red = color["r"], let green = color["g"], let blue = color["b"], let opacity = payload["opacity"] as? Double, [red, green, blue, opacity].allSatisfy({ (0...1).contains($0) }) else { throw failure("黑纱颜色无效") }
-            let shade = BoardVeilShade(red: red, green: green, blue: blue, opacity: opacity)
-            var pair = veilPair
-            if state == "focused" { pair.focused = shade }
-            else if state == "unfocused" { pair.unfocused = shade }
-            else { throw failure("黑纱状态无效") }
-            veilPair = pair
-        case "resetVeil": resetVeil()
-        case "resetVeil": resetVeil()
+        case "setGlassStyle":
+            guard let style = payload["style"] as? String, ["clear", "regular"].contains(style) else { throw failure("玻璃样式无效") }
+            glassMaterial.style = style
+        case "writeGlassTint":
+            guard let color = payload["color"] as? [String: Double], let red = color["r"], let green = color["g"], let blue = color["b"], let opacity = payload["opacity"] as? Double, [red, green, blue, opacity].allSatisfy({ (0...1).contains($0) }) else { throw failure("玻璃着色无效") }
+            var material = glassMaterial
+            material.tintRed = red
+            material.tintGreen = green
+            material.tintBlue = blue
+            material.tintOpacity = opacity
+            glassMaterial = material
+        case "setGlassScrim":
+            guard let scrim = payload["scrim"] as? Int, (0...2).contains(scrim) else { throw failure("压暗状态无效") }
+            glassMaterial.scrim = scrim
+        case "setGlassTintReduced":
+            guard let reduced = payload["reduced"] as? Bool else { throw failure("降透开关无效") }
+            glassMaterial.tintOpacityReduced = reduced
+        case "writeBackdrop":
+            guard let blur = payload["blur"] as? Double, (0...60).contains(blur),
+                  let saturation = payload["saturation"] as? Double, (0...3).contains(saturation),
+                  let brightness = payload["brightness"] as? Double, (-0.5...0.5).contains(brightness),
+                  let contrast = payload["contrast"] as? Double, (0.5...2).contains(contrast) else {
+                throw failure("背景滤镜参数无效")
+            }
+            var material = glassMaterial
+            material.blur = blur
+            material.saturation = saturation
+            material.brightness = brightness
+            material.contrast = contrast
+            glassMaterial = material
         case "setPreview":
             guard let requested = payload["preview"] as? String, ["front", "desktop"].contains(requested) else { throw failure("预览状态无效") }
             board.keepsFrontOnResignKey = requested == "front"
             if requested == "front" { board.showFront(); window.makeKeyAndOrderFront(nil) }
             else if board.isFront { board.returnToDesktop() }
-        case "setVeilFocusPreview":
-            guard let focused = payload["focused"] as? Bool else { throw failure("黑纱预览状态无效") }
-            board.previewVeilFocus = focused
         case "copy":
             guard let text = payload["text"] as? String else { throw failure("参数无效") }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-        case "resetAll": try await resetTokens(); resetVeil()
+        case "resetAll": try await resetTokens(); resetGlass()
         default: throw failure("未知命令")
         }
         return [:]
     }
 
-    private var veilPair: BoardVeilPair {
-        get { theme == "dark" ? board.darkVeil : board.lightVeil }
+    private var glassMaterial: BoardGlassMaterial {
+        get { theme == "dark" ? board.darkGlass : board.lightGlass }
         set {
-            if theme == "dark" { board.darkVeil = newValue }
-            else { board.lightVeil = newValue }
+            if theme == "dark" { board.darkGlass = newValue }
+            else { board.lightGlass = newValue }
         }
     }
 
-    private func resetVeil() {
-        board.darkVeil = BoardPresentationSpring.darkVeil
-        board.lightVeil = BoardPresentationSpring.lightVeil
-    }
-
-    private func shade(_ shade: BoardVeilShade) -> [String: CGFloat] {
-        ["r": shade.red, "g": shade.green, "b": shade.blue, "opacity": shade.opacity]
+    private func resetGlass() {
+        board.darkGlass = BoardPresentationSpring.darkGlass
+        board.lightGlass = BoardPresentationSpring.lightGlass
     }
 
     private func failure(_ message: String) -> NSError {

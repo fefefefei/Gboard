@@ -173,22 +173,30 @@ final class BoardPresentationSpringTests: XCTestCase {
         }
     }
 
-    func testBothVeilsFollowFocusWithTheirAppearanceColors() {
-        XCTAssertEqual(BoardPresentationSpring.darkVeil, BoardVeilPair(
-            focused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8),
-            unfocused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.7)
-        ))
-        XCTAssertEqual(BoardPresentationSpring.lightVeil, BoardVeilPair(
-            focused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.8),
-            unfocused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.7)
-        ))
-        for pair in [BoardPresentationSpring.darkVeil, BoardPresentationSpring.lightVeil] {
-            XCTAssertEqual(pair.focused.red, pair.unfocused.red, "both veils in one appearance must share one color")
-            XCTAssertEqual(pair.focused.green, pair.unfocused.green, "both veils in one appearance must share one color")
-            XCTAssertEqual(pair.focused.blue, pair.unfocused.blue, "both veils in one appearance must share one color")
-            XCTAssertGreaterThan(pair.focused.opacity, pair.unfocused.opacity, "the focused veil must be denser than the unfocused veil")
-        }
-        XCTAssertLessThan(BoardPresentationSpring.darkVeil.focused.red, BoardPresentationSpring.lightVeil.focused.red, "the dark veil must be darker than the light veil")
+    func testGlassMaterialDefaultsMatchTunedDarkAndLightAppearances() {
+        let dark = BoardPresentationSpring.darkGlass
+        XCTAssertEqual(dark.blur, 3.0, accuracy: 0.0001)
+        XCTAssertEqual(dark.saturation, 2.5, accuracy: 0.0001)
+        XCTAssertEqual(dark.brightness, 0, accuracy: 0.0001)
+        XCTAssertEqual(dark.contrast, 1.5, accuracy: 0.0001)
+        XCTAssertEqual(dark.style, "clear")
+        XCTAssertEqual(dark.tintRed, 10.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(dark.tintGreen, 12.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(dark.tintBlue, 16.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(dark.tintOpacity, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(dark.scrim, 2)
+        XCTAssertFalse(dark.tintOpacityReduced)
+
+        let light = BoardPresentationSpring.lightGlass
+        XCTAssertEqual(light.blur, 4.0, accuracy: 0.0001)
+        XCTAssertEqual(light.saturation, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(light.brightness, -0.1, accuracy: 0.0001)
+        XCTAssertEqual(light.contrast, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(light.style, "clear")
+        XCTAssertEqual(light.tintOpacity, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(light.scrim, 0)
+        XCTAssertFalse(light.tintOpacityReduced)
+        XCTAssertLessThan(dark.tintRed, light.tintRed, "the dark tint must be darker than the light tint")
     }
 
     func testReducedMotionIsMonotonicWithinTheUnitRangeAndReachesBothTargets() {

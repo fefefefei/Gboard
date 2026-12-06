@@ -11,21 +11,23 @@ final class GboardWebKitTests: XCTestCase {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             let shell = try XCTUnwrap(board.contentView?.subviews.first)
+            let backdrop = try XCTUnwrap(board.backdropView)
             let glass = try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first)
             XCTAssertEqual(glass.cornerRadius, 28)
             XCTAssertEqual(glass.style, .clear, "the native glass shell must use the clear style")
-            let veil = try XCTUnwrap(board.veil)
-            XCTAssertTrue(veil.superview === shell, "the veil must sit in the shell above the glass")
+            XCTAssertTrue(backdrop.superview === shell, "the backdrop must sit in the shell below the glass")
             XCTAssertTrue(board.webView.superview === shell, "the page must sit in the shell above the glass")
             let order = shell.subviews
+            let backdropIndex = try XCTUnwrap(order.firstIndex(of: backdrop))
             let glassIndex = try XCTUnwrap(order.firstIndex(of: glass))
-            let veilIndex = try XCTUnwrap(order.firstIndex(of: veil))
             let pageIndex = try XCTUnwrap(order.firstIndex(of: board.webView))
-            XCTAssertLessThan(glassIndex, veilIndex, "the glass must sit below the veil")
-            XCTAssertLessThan(veilIndex, pageIndex, "the veil must sit below the page")
+            XCTAssertLessThan(backdropIndex, glassIndex, "the backdrop must sit below the glass")
+            XCTAssertLessThan(glassIndex, pageIndex, "the glass must sit below the page")
+            XCTAssertEqual(order.count, 3, "the shell must hold only backdrop, glass, and webView without a veil")
             XCTAssertEqual(board.contentView?.subviews.count, 2, "the board must hold only the shell and the resize overlay")
-            XCTAssertEqual(shell.layer?.cornerRadius, 28)
-            XCTAssertTrue(shell.layer?.masksToBounds == true, "the shell layer must clip the page to the board corners")
+            XCTAssertNotEqual(shell.layer?.masksToBounds, true, "the outer shell must not clip glass edge highlights")
+            XCTAssertEqual(board.webView.layer?.cornerRadius, 28)
+            XCTAssertTrue(board.webView.layer?.masksToBounds == true, "the page layer must clip to the board corners")
             XCTAssertTrue(board._hasActiveAppearance(), "the glass material must stay in the active appearance when the panel is not key")
         } else {
             XCTAssertTrue(board.contentView?.subviews.first is NSVisualEffectView)
@@ -50,35 +52,23 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(result?["body"], "rgba(0, 0, 0, 0)")
     }
 
-    func testVeilFollowsAppearanceAndWindowFocus() async throws {
+    func testGlassMaterialFollowsAppearance() async throws {
         guard #available(macOS 26.0, *) else { return }
         let board = DesktopBoard()
         defer { board.close() }
-        let veilLayer = try XCTUnwrap(veilLayer(of: board))
+        let shell = try XCTUnwrap(board.contentView?.subviews.first)
+        let glass = try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+        let backdrop = try XCTUnwrap(board.backdropView)
         let boardAppearance = board.appearance
         addTeardownBlock { board.appearance = boardAppearance }
-        let dark = BoardPresentationSpring.darkVeil
-        let light = BoardPresentationSpring.lightVeil
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
-        try await waitForVeilShade { veilShadeMatches(veilLayer, dark.unfocused) }
-        try assertVeilLayer(veilLayer, equals: dark.unfocused, "a board that never took focus must use the unfocused dark veil")
-
-        board.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: board))
-        try assertVeilLayer(veilLayer, equals: dark.focused, "gaining key must use the focused dark veil")
+        try await waitUntil { self.glassMatches(glass, BoardPresentationSpring.darkGlass) }
+        try assertGlass(glass, backdrop: backdrop, matches: BoardPresentationSpring.darkGlass)
 
         board.appearance = try XCTUnwrap(NSAppearance(named: .aqua))
-        try await waitForVeilShade { veilShadeMatches(veilLayer, light.focused) }
-        try assertVeilLayer(veilLayer, equals: light.focused, "the light appearance must paint its own veil")
-        XCTAssertNotNil(veilLayer.animation(forKey: "veilFade"), "changing appearance must fade the veil instead of jumping")
-
-        board.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: board))
-        try assertVeilLayer(veilLayer, equals: light.unfocused, "losing key must use the unfocused light veil")
-
-        board.previewVeilFocus = true
-        try assertVeilLayer(veilLayer, equals: light.focused, "the palette preview must force the focused shade without key")
-        board.previewVeilFocus = nil
-        try assertVeilLayer(veilLayer, equals: light.unfocused, "clearing the palette preview must return to the real focus state")
+        try await waitUntil { self.glassMatches(glass, BoardPresentationSpring.lightGlass) }
+        try assertGlass(glass, backdrop: backdrop, matches: BoardPresentationSpring.lightGlass)
     }
 
     func testDebugStayFrontToggleKeepsTheBoardSummonedWhenKeyIsLost() async throws {
@@ -94,32 +84,33 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertFalse(board.isFront, "with stay-front off, resigning key must return the board to the desktop")
     }
 
-    private func veilLayer(of board: DesktopBoard) -> CALayer? {
-        guard #available(macOS 26.0, *) else { return nil }
-        return board.veil?.layer
+    @available(macOS 26.0, *)
+    private func glassMatches(_ glass: NSGlassEffectView, _ expected: BoardGlassMaterial) -> Bool {
+        guard let color = glass.tintColor?.usingColorSpace(.sRGB) else { return expected.tintOpacity == 0 }
+        return abs(color.redComponent - expected.tintRed) < 0.005
+            && abs(color.alphaComponent - expected.tintOpacity) < 0.005
     }
 
-    private func veilShadeMatches(_ layer: CALayer, _ expected: BoardVeilShade) -> Bool {
-        guard let color = layer.backgroundColor, let components = color.components, components.count >= 4 else { return false }
-        return abs(components[0] - expected.red) < 0.0001
-            && abs(components[1] - expected.green) < 0.0001
-            && abs(components[2] - expected.blue) < 0.0001
-            && abs(CGFloat(components[3]) - expected.opacity) < 0.0001
+    @available(macOS 26.0, *)
+    private func assertGlass(_ glass: NSGlassEffectView, backdrop: NSView, matches expected: BoardGlassMaterial) throws {
+        if expected.tintOpacity > 0 {
+            let color = try XCTUnwrap(glass.tintColor?.usingColorSpace(.sRGB))
+            XCTAssertEqual(color.redComponent, expected.tintRed, accuracy: 0.005)
+            XCTAssertEqual(color.greenComponent, expected.tintGreen, accuracy: 0.005)
+            XCTAssertEqual(color.blueComponent, expected.tintBlue, accuracy: 0.005)
+            XCTAssertEqual(color.alphaComponent, expected.tintOpacity, accuracy: 0.005)
+        } else {
+            XCTAssertNil(glass.tintColor)
+        }
+        if glass.responds(to: NSSelectorFromString("_scrimState")) {
+            XCTAssertEqual(glass.value(forKey: "_scrimState") as? Int, expected.scrim)
+        }
+        XCTAssertFalse(backdrop.isHidden)
+        XCTAssertFalse(backdrop.layer?.filters?.isEmpty ?? true)
     }
 
-    private func assertVeilLayer(_ layer: CALayer, equals expected: BoardVeilShade, _ message: String) throws {
-        let color = try XCTUnwrap(layer.backgroundColor, message)
-        let components = try XCTUnwrap(color.components, message)
-        XCTAssertEqual(components.count, 4, message)
-        XCTAssertEqual(components[0], expected.red, accuracy: 0.0001, "\(message) (red)")
-        XCTAssertEqual(components[1], expected.green, accuracy: 0.0001, "\(message) (green)")
-        XCTAssertEqual(components[2], expected.blue, accuracy: 0.0001, "\(message) (blue)")
-        XCTAssertEqual(CGFloat(components[3]), expected.opacity, accuracy: 0.0001, "\(message) (opacity)")
-        XCTAssertEqual(CGFloat(layer.opacity), 1, accuracy: 0.0001, "\(message) (layer opacity must stay 1 so the page does not fade)")
-    }
-
-    private func waitForVeilShade(_ condition: () -> Bool) async throws {
-        // 外观与弹簧落点可能晚一轮 run loop 才写进 layer，只能有界轮询等待
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        // 外观回调可能晚一轮 run loop 才更新玻璃材质，只能有界轮询等待
         for _ in 0..<300 {
             if condition() { return }
             try await Task.sleep(nanoseconds: 10_000_000)
@@ -210,7 +201,7 @@ final class GboardWebKitTests: XCTestCase {
         var status: [String: Any] = [:]
         for _ in 0..<200 {
             status = (try? await palette.webView.evaluateJavaScript("""
-                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, veilEnabled: !document.querySelector('[data-name="veil.focused"] input').disabled })
+                ({ theme: document.getElementById('theme').textContent, foreground: document.querySelector('[data-name="--text"] input[type=text]').value, changed: document.querySelector('[data-name="--text"]').classList.contains('changed'), background: document.querySelector('[data-name="--card"] input[type=text]').value, tintEnabled: !document.querySelector('[data-name="glass.tint"] input').disabled })
                 """) as? [String: Any]) ?? [:]
             if status["theme"] as? String == "浅色" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
@@ -219,14 +210,14 @@ final class GboardWebKitTests: XCTestCase {
         XCTAssertEqual(status["foreground"] as? String, "#ABCDEF")
         XCTAssertEqual(status["changed"] as? Bool, true, "the foreground edit must remain marked against the original default")
         XCTAssertEqual(status["background"] as? String, "#123456", "the light theme shares the dark palette, so background edits must survive")
-        XCTAssertEqual(status["veilEnabled"] as? Bool, true)
+        XCTAssertEqual(status["tintEnabled"] as? Bool, true)
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
         for _ in 0..<100 {
             if (try? await harness.evaluate("return document.body.style.getPropertyValue('--text');") as? String) == "" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--text').trim();") as? String
-        XCTAssertEqual(reset, "#18181a", "reset must restore the current theme default rather than the edited color")
+        XCTAssertEqual(reset, "#000000", "reset must restore the current theme default rather than the edited color")
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
@@ -238,10 +229,10 @@ final class GboardWebKitTests: XCTestCase {
         var count = 0
         for _ in 0..<200 {
             count = (try? await palette.webView.evaluateJavaScript("document.querySelectorAll('.row').length") as? Int) ?? 0
-            if count == 27 { break }
+            if count == 33 { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(count, 27, "the palette must display both veils and every catalog token")
+        XCTAssertEqual(count, 33, "the palette must display backdrop filters, glass tint, and every catalog token")
         let overflow = try await palette.webView.evaluateJavaScript("document.documentElement.scrollWidth - document.documentElement.clientWidth") as? Int
         XCTAssertEqual(overflow, 0, "the palette must fit its window without horizontal overflow")
         _ = try await palette.webView.evaluateJavaScript("""
@@ -255,25 +246,66 @@ final class GboardWebKitTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(value, "#123456", "editing the palette must change the board")
+        _ = try await palette.webView.evaluateJavaScript("""
+            document.getElementById('glassRegular').click();
+            document.getElementById('scrim1').click();
+            document.getElementById('tintReducedOn').click();
+            const tint = document.querySelector('[data-name="glass.tint"] input[type=text]');
+            tint.value = '#123456 @ 0.40'; tint.dispatchEvent(new Event('change', {bubbles:true}));
+            for (const [name, next] of [['backdrop.blur', '24'], ['backdrop.saturation', '1.20'], ['backdrop.brightness', '-0.10'], ['backdrop.contrast', '1.15']]) {
+                const input = document.querySelector(`[data-name="${name}"] input[type=text]`);
+                input.value = next; input.dispatchEvent(new Event('change', {bubbles:true}));
+            }
+            """)
+        for _ in 0..<100 {
+            let current = harness.board.darkGlass
+            if current.style == "regular",
+               abs(current.tintOpacity - 0.40) < 0.01,
+               current.scrim == 1,
+               current.tintOpacityReduced,
+               abs(current.blur - 24) < 0.1 { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let edited = harness.board.darkGlass
+        XCTAssertEqual(edited.style, "regular")
+        XCTAssertEqual(edited.scrim, 1)
+        XCTAssertTrue(edited.tintOpacityReduced)
+        XCTAssertEqual(edited.blur, 24, accuracy: 0.01)
+        XCTAssertEqual(edited.saturation, 1.20, accuracy: 0.01)
+        XCTAssertEqual(edited.brightness, -0.10, accuracy: 0.01)
+        XCTAssertEqual(edited.contrast, 1.15, accuracy: 0.01)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let shell = try XCTUnwrap(harness.board.contentView?.subviews.first)
+            let glass = try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+            XCTAssertEqual(glass.style, .regular)
+            let srgbTint = try XCTUnwrap(glass.tintColor?.usingColorSpace(.sRGB))
+            XCTAssertEqual(srgbTint.redComponent, 0x12 / 255.0, accuracy: 0.005)
+            XCTAssertEqual(srgbTint.greenComponent, 0x34 / 255.0, accuracy: 0.005)
+            XCTAssertEqual(srgbTint.blueComponent, 0x56 / 255.0, accuracy: 0.005)
+            XCTAssertEqual(srgbTint.alphaComponent, 0.40, accuracy: 0.005)
+        }
+        #endif
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('reset').click()")
         for _ in 0..<100 {
             value = (try? await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--card').trim();") as? String) ?? ""
-            if value == "rgba(31, 31, 34, 0.6)" { break }
+            if value == "rgba(31, 31, 34, 0.6)" && harness.board.darkGlass == BoardPresentationSpring.darkGlass { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(value, "rgba(31, 31, 34, 0.6)", "reset must restore the board color")
-        _ = try await palette.webView.evaluateJavaScript("document.getElementById('veilFocused').click()")
-        for _ in 0..<100 {
-            if harness.board.previewVeilFocus == true { break }
-            try await Task.sleep(nanoseconds: 20_000_000)
+        XCTAssertEqual(harness.board.darkGlass, BoardPresentationSpring.darkGlass)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let shell = try XCTUnwrap(harness.board.contentView?.subviews.first)
+            let glass = try XCTUnwrap(shell.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+            XCTAssertEqual(glass.style, .clear)
+            let srgbTint = try XCTUnwrap(glass.tintColor?.usingColorSpace(.sRGB))
+            XCTAssertEqual(srgbTint.redComponent, 10.0 / 255.0, accuracy: 0.005)
+            XCTAssertEqual(srgbTint.greenComponent, 12.0 / 255.0, accuracy: 0.005)
+            XCTAssertEqual(srgbTint.blueComponent, 16.0 / 255.0, accuracy: 0.005)
+            XCTAssertEqual(srgbTint.alphaComponent, 0.80, accuracy: 0.005)
         }
-        XCTAssertTrue(harness.board.previewVeilFocus == true, "the focused preview button must force the focused veil")
-        _ = try await palette.webView.evaluateJavaScript("document.getElementById('veilUnfocused').click()")
-        for _ in 0..<100 {
-            if harness.board.previewVeilFocus == false { break }
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertTrue(harness.board.previewVeilFocus == false, "the unfocused preview button must release the focused veil")
+        #endif
         _ = try await palette.webView.evaluateJavaScript("document.getElementById('front').click()")
         for _ in 0..<100 {
             if harness.board.keepsFrontOnResignKey { break }
@@ -305,7 +337,7 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: String]]
         let samples = try XCTUnwrap(result)
         XCTAssertEqual(samples["light"]?["theme"], "light", "the theme pill must switch the page to the light palette")
-        XCTAssertEqual(samples["light"]?["card"], "rgba(255, 255, 255, 0.6)", "the light card must paint its own color")
+        XCTAssertEqual(samples["light"]?["card"], "rgba(255, 255, 255, 0.15)", "the light card must paint its own color")
         XCTAssertEqual(samples["dark"]?["theme"], "dark", "the theme pill must switch the page back to the dark palette")
         XCTAssertEqual(samples["dark"]?["card"], "rgba(31, 31, 34, 0.6)", "the dark card must paint its own color")
     }
@@ -318,7 +350,7 @@ final class GboardWebKitTests: XCTestCase {
             probe.innerHTML = '<div class="ex-card overdue"><span class="card-time">late</span></div><div class="ex-card completed-card"><span class="card-title">done</span></div><div class="overdue-title">late</div><button class="sym-btn danger">delete</button><button class="weekday-pill on">day</button><button class="overdue-trigger-btn active"><span class="overdue-badge-num">3</span></button>';
             document.body.appendChild(probe);
             const sample = () => ({colors: [...probe.querySelectorAll('.card-time,.card-title,.overdue-title,.sym-btn,.weekday-pill,.overdue-badge-num')].map(node => getComputedStyle(node).color), selected: getComputedStyle(probe.querySelector('.weekday-pill')).backgroundColor, badge: getComputedStyle(probe.querySelector('.overdue-badge-num')).backgroundColor, card: getComputedStyle(document.querySelector('.ex-card:not(.overdue)') || probe.querySelector('.ex-card.completed-card')).backgroundColor});
-            const settle = () => new Promise(resolve => setTimeout(resolve, 250));
+            const settle = () => new Promise(resolve => setTimeout(resolve, 350));
             document.body.dataset.theme = 'dark'; await settle(); const dark = sample();
             document.body.dataset.theme = 'light'; await settle(); const light = sample();
             document.body.dataset.theme = 'dark'; await settle(); const again = sample();
@@ -327,7 +359,7 @@ final class GboardWebKitTests: XCTestCase {
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
             "dark": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.6)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)"),
-            "light": (["rgb(24, 24, 26)", "rgba(24, 24, 26, 0.56)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(24, 24, 26)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
+            "light": (["rgb(0, 0, 0)", "rgba(24, 24, 26, 0.8)", "rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
             "again": (["rgb(243, 242, 238)", "rgba(243, 242, 238, 0.6)", "rgb(243, 242, 238)", "rgb(243, 242, 238)", "rgb(23, 23, 26)", "rgb(255, 77, 66)"], "rgb(222, 220, 214)")
         ]
         for (theme, expected) in expectations {

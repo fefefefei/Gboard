@@ -20,6 +20,8 @@ h2 { font-size: 13px; color: #a8a8b1; margin: 21px 0 9px; }
 .row.changed .row-label::after { content: ' •'; color: #ffba6b; }
 .row-name { font: 10px ui-monospace, monospace; color: #9999a2; overflow-wrap: anywhere; text-align: right; }
 .controls { display: grid; grid-template-columns: 31px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 8px; }
+.controls-number { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 8px; align-items: center; margin-top: 8px; }
 input[type=color] { width: 31px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; flex: none; }
 input[type=range] { min-width: 30px; flex: 1; accent-color: #d3d3dc; }
 input[type=text] { grid-column: 1 / -1; width: 100%; min-width: 0; border: 1px solid #494950; border-radius: 5px; background: #1c1c20; color: #efeff2; padding: 5px; font: 11px ui-monospace, monospace; }
+.controls-number input[type=text] { grid-column: auto; text-align: right; }

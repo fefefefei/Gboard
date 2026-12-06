@@ -14,18 +14,15 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
-    private(set) weak var veil: NSView?
-    var darkVeil = BoardPresentationSpring.darkVeil { didSet { refreshVeilShade() } }
-    var lightVeil = BoardPresentationSpring.lightVeil { didSet { refreshVeilShade() } }
-    private var veilIsFocused = false
-    private var usesDarkVeil: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    private(set) weak var backdropView: NSView?
+    private weak var glassView: NSView?
+    var darkGlass = BoardPresentationSpring.darkGlass { didSet { refreshGlassMaterial() } }
+    var lightGlass = BoardPresentationSpring.lightGlass { didSet { refreshGlassMaterial() } }
+    private var usesDarkGlass: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    var activeGlassMaterial: BoardGlassMaterial { usesDarkGlass ? darkGlass : lightGlass }
     #if DEBUG
     // 调色盘预览呼出态时需压住失焦退回
     var keepsFrontOnResignKey = false
-    // 调色盘是 key 窗口时看板必然失焦，预览聚焦黑纱需要覆盖真实 key 状态
-    var previewVeilFocus: Bool? {
-        didSet { refreshVeilShade() }
-    }
     var onEffectiveAppearanceChange: (() -> Void)?
     var onClose: (() -> Void)?
     #endif
@@ -62,24 +59,27 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
         webView.autoresizingMask = [.width, .height]
         webView.wantsLayer = true
+        webView.layer?.cornerRadius = Self.cornerRadius
+        webView.layer?.masksToBounds = true
         let host = BoardShellHostView(frame: NSRect(origin: .zero, size: frame.size))
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            // 玻璃的 contentView 仍会被材质提亮，黑纱与网页必须放在玻璃之上的自有容器里
+            // 玻璃的 contentView 会把内容压入材质管线，网页放在自有容器里与玻璃分层合成
             let container = NSView(frame: host.bounds)
             container.wantsLayer = true
+            let backdrop = BoardBackdropView(frame: container.bounds)
+            backdrop.autoresizingMask = [.width, .height]
+            backdrop.layer?.cornerRadius = Self.cornerRadius
+            container.addSubview(backdrop)
+            backdropView = backdrop
             let glass = NSGlassEffectView(frame: container.bounds)
             glass.cornerRadius = Self.cornerRadius
             glass.style = .clear
             glass.autoresizingMask = [.width, .height]
             container.addSubview(glass)
-            let veilView = NSView(frame: container.bounds)
-            veilView.wantsLayer = true
-            veilView.autoresizingMask = [.width, .height]
-            container.addSubview(veilView)
+            glassView = glass
             webView.frame = container.bounds
             container.addSubview(webView)
-            veil = veilView
             shell = container
         } else {
             shell = makeFallbackShell(in: host.bounds)
@@ -88,13 +88,10 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         shell = makeFallbackShell(in: host.bounds)
         #endif
         shell.autoresizingMask = [.width, .height]
-        // NSGlassEffectView 默认不建 layer；缩放、圆角裁切与投影裁剪都依赖它
+        // NSGlassEffectView 默认不建 layer；容器缩放依赖它，外层不裁边以保留玻璃高光
         shell.wantsLayer = true
-        // 玻璃投影由私有子层画在视图边界外，裁进圆角避免桌面态露边距时被窗口边界切平出硬边
-        shell.layer?.cornerRadius = Self.cornerRadius
-        shell.layer?.masksToBounds = true
         host.onEffectiveAppearanceChange = { [weak self] in
-            self?.refreshVeilShade(animated: true)
+            self?.refreshGlassMaterial()
             #if DEBUG
             self?.onEffectiveAppearanceChange?()
             #endif
@@ -106,8 +103,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         host.addSubview(resize)
         resizeOverlay = resize
         contentView = host
-        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始黑纱浓淡需显式刷新
-        refreshVeilShade()
+        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始玻璃材质需显式刷新
+        refreshGlassMaterial()
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
@@ -121,40 +118,66 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         material.blendingMode = .behindWindow
         material.state = .active
         material.wantsLayer = true
+        material.layer?.cornerRadius = Self.cornerRadius
+        material.layer?.masksToBounds = true
         material.addSubview(webView)
         return material
     }
 
-    private func refreshVeilShade(animated: Bool = false) {
-        guard let veilLayer = veil?.layer else { return }
-        let color = resolvedVeilColor()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if animated, let previous = veilLayer.backgroundColor {
-            let fade = CABasicAnimation(keyPath: "backgroundColor")
-            fade.fromValue = previous
-            fade.toValue = color
-            fade.duration = 0.28
-            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            veilLayer.backgroundColor = color
-            veilLayer.add(fade, forKey: "veilFade")
-        } else {
-            veilLayer.removeAnimation(forKey: "veilFade")
-            veilLayer.backgroundColor = color
+    private func makeCAFilter(_ type: String, _ params: [String: Any] = [:]) -> AnyObject? {
+        guard let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
+              let filter = filterClass.perform(NSSelectorFromString("filterWithType:"), with: type)?.takeUnretainedValue() as? NSObject else {
+            return nil
         }
-        CATransaction.commit()
+        for (key, value) in params { filter.setValue(value, forKey: key) }
+        return filter
     }
 
-    private func resolvedVeilColor() -> CGColor {
-        let pair = usesDarkVeil ? darkVeil : lightVeil
-        #if DEBUG
-        let focused = previewVeilFocus ?? veilIsFocused
-        #else
-        let focused = veilIsFocused
+    private func refreshGlassMaterial() {
+        let material = activeGlassMaterial
+        refreshBackdropFilters(for: material)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), let glass = glassView as? NSGlassEffectView {
+            glass.style = material.style == "regular" ? .regular : .clear
+            glass.tintColor = material.tintOpacity > 0
+                ? NSColor(srgbRed: material.tintRed, green: material.tintGreen, blue: material.tintBlue, alpha: material.tintOpacity)
+                : nil
+            if glass.responds(to: NSSelectorFromString("set_scrimState:")) {
+                glass.setValue(min(max(material.scrim, 0), 2), forKey: "_scrimState")
+            }
+            if glass.responds(to: NSSelectorFromString("set_tintOpacityReduced:")) {
+                glass.setValue(material.tintOpacityReduced, forKey: "_tintOpacityReduced")
+            }
+        }
         #endif
-        let shade = focused ? pair.focused : pair.unfocused
-        // alpha 写在背景色上，layer.opacity 保持 1，避免连同网页内容一起淡出
-        return CGColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: shade.opacity)
+    }
+
+    private func refreshBackdropFilters(for material: BoardGlassMaterial) {
+        guard let view = backdropView, let layer = view.layer else { return }
+        let active = material.blur > 0
+            || abs(material.saturation - 1) > 0.001
+            || abs(material.brightness) > 0.001
+            || abs(material.contrast - 1) > 0.001
+        guard active else {
+            layer.filters = []
+            view.isHidden = true
+            return
+        }
+        var filters: [AnyObject] = []
+        if material.blur > 0, let blur = makeCAFilter("gaussianBlur", ["inputRadius": material.blur, "inputNormalizeEdges": true]) {
+            filters.append(blur)
+        }
+        if abs(material.saturation - 1) > 0.001, let saturation = makeCAFilter("colorSaturate", ["inputAmount": material.saturation]) {
+            filters.append(saturation)
+        }
+        if abs(material.brightness) > 0.001, let brightness = makeCAFilter("colorBrightness", ["inputAmount": material.brightness]) {
+            filters.append(brightness)
+        }
+        if abs(material.contrast - 1) > 0.001, let contrast = makeCAFilter("colorContrast", ["inputAmount": material.contrast]) {
+            filters.append(contrast)
+        }
+        layer.filters = filters
+        view.isHidden = false
     }
 
     override var canBecomeKey: Bool { true }
@@ -274,14 +297,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         performDrag(with: event)
     }
 
-    func windowDidBecomeKey(_ notification: Notification) {
-        veilIsFocused = true
-        refreshVeilShade()
-    }
-
     func windowDidResignKey(_ notification: Notification) {
-        veilIsFocused = false
-        refreshVeilShade()
         #if DEBUG
         if keepsFrontOnResignKey { return }
         #endif
@@ -527,5 +543,25 @@ private final class BoardShellHostView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         onEffectiveAppearanceChange?()
+    }
+}
+
+private final class BoardBackdropView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func makeBackingLayer() -> CALayer {
+        guard let backdropClass = NSClassFromString("CABackdropLayer") as? CALayer.Type else { return CALayer() }
+        let layer = backdropClass.init()
+        if layer.responds(to: NSSelectorFromString("setWindowServerAware:")) {
+            layer.setValue(true, forKey: "windowServerAware")
+        }
+        layer.masksToBounds = true
+        return layer
     }
 }

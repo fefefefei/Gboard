@@ -29,9 +29,9 @@
 }
 .tag-icon-pill:hover { transform: scale(1.08); }
 .tag-icon-pill.selected {
-  outline: 2px solid var(--text);
-  outline-offset: 3px;
-  transform: scale(1.06);
+  outline: 2.5px solid var(--on-accent);
+  outline-offset: 2.5px;
+  transform: scale(0.76);
 }
 .tag-icon-pill.selected:focus-visible { box-shadow: inset 0 0 0 2px currentColor; }
 .tag-icon-pill.dragging-origin { opacity: 0.16; transform: scale(0.9); }

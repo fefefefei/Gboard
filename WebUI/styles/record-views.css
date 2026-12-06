@@ -60,14 +60,15 @@
   gap: 0;
 }
 .col-pane.compressed:hover {
-  background: var(--fill-1);
+  background: var(--surface);
 }
 .ex-list-scroll {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px 12px 16px;
+  /* Focus Card 放大到 1.018 时四周须留在滚动区内边距内 */
+  padding: 6px;
 }
 .col-pane.compressed .ex-list-scroll {
   position: relative;

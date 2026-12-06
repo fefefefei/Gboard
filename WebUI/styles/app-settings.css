@@ -7,12 +7,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   align-content: start;
-  padding: 2px 2px 12px;
+  padding: 2px 5px 6px;
 }
 @container (max-width: 640px) { .settings-stack { grid-template-columns: 1fr; } }
-@container (max-width: 430px) {
-  .subview-card { padding: 12px; }
-}
 .settings-panel {
   display: flex;
   flex-direction: column;
@@ -39,7 +36,7 @@
   position: relative;
   display: inline-flex;
   gap: 3px;
-  background: var(--card);
+  background: var(--seg-bg);
   padding: 3px;
   border-radius: 999px;
   flex-shrink: 0;
@@ -50,11 +47,10 @@
   padding: 3px;
   line-height: 1;
   font-size: 0;
-  background: color-mix(in srgb, var(--vessel) 92.5%, var(--inverse));
   cursor: pointer;
   transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.seg-pills.editor-intent:hover { background: color-mix(in srgb, var(--vessel) 87%, var(--inverse)); transform: scale(1.04); }
+.seg-pills.editor-intent:hover { background: color-mix(in srgb, var(--seg-bg) 87%, var(--inverse)); transform: scale(1.04); }
 .seg-pills.editor-intent:active { transform: scale(0.95); }
 .editor-intent .seg-pill,
 .editor-intent .seg-pill-ghost {
@@ -73,9 +69,6 @@
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.settings-panel .seg-pills {
-  background: var(--fill-1);
 }
 .seg-pills-track {
   position: relative;
@@ -116,7 +109,7 @@
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--seg-icon);
   font-family: var(--font);
   font-size: 11px;
   font-weight: 560;

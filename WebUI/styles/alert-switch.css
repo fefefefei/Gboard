@@ -5,6 +5,7 @@
   position: relative;
   flex: 0 0 auto;
   min-height: var(--foot-height);
+  padding-inline: 6px;
   z-index: 20;
 }
 .editor-foot [hidden] { display: none; }
@@ -71,7 +72,8 @@
   border-color: var(--rim);
   box-shadow: 0 0 0 var(--sh) transparent;
   max-width: 100%;
-  max-height: min(296px, calc(100cqh - var(--foot-height) - var(--schedule-card-gap)));
+  /* cqh 按容器内容盒计，回补顶部内边距才能让卡片顶到视口上沿 */
+  max-height: min(296px, calc(100cqh + var(--subview-pad-y, 0px) - var(--foot-height) - var(--schedule-card-gap)));
   overflow-y: auto;
   pointer-events: auto;
   will-change: transform, opacity, clip-path;

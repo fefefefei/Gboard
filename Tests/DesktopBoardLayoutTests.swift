@@ -42,14 +42,14 @@ final class DesktopBoardLayoutTests: XCTestCase {
                     el.scrollTop = start + 24;
                     const moved = el.scrollTop - start;
                     el.scrollTop = start;
-                    results.push({ name: describe(el), moved });
+                    results.push({ name: describe(el), moved, expected: Math.min(24, el.scrollHeight - el.clientHeight - start) });
                 }
                 return results;
                 """#)
             if view != "editor" { XCTAssertFalse(scrolling.isEmpty, "\(view) should hold overflowing content that scrolls internally") }
             for scroller in scrolling {
                 let name = scroller["name"] as? String ?? "?"
-                XCTAssertGreaterThanOrEqual(number(scroller["moved"]), 23, "\(view): \(name) no longer scrolls vertically")
+                XCTAssertGreaterThanOrEqual(number(scroller["moved"]), number(scroller["expected"]) - 1, "\(view): \(name) no longer scrolls vertically inside the view")
             }
         }
     }
@@ -177,9 +177,9 @@ final class DesktopBoardLayoutTests: XCTestCase {
         defer { board.close() }
         try await board.open("editor")
         let layout = try await board.editorLayout()
-        XCTAssertEqual(layout["shells"] as? [String], [], "Event Editor keeps a wrapper shell: \(layout["shells"] ?? "")")
+        XCTAssertEqual(layout["shells"] as? [String], ["editor"], "the Event Editor container paints the vessel while the form and Tag Picker stay shell-free: \(layout["shells"] ?? "")")
         XCTAssertEqual(layout["scrolls"] as? Bool, false, "the default editor state must fit without internal scrolling")
-        for (key, expected) in [("title", [16.0, 332, 32]), ("note", [16.0, 332, 97]), ("tagZone", [16.0, 332, 44])] {
+        for (key, expected) in [("title", [26.0, 312, 32]), ("note", [26.0, 312, 81]), ("tagZone", [26.0, 312, 44])] {
             let box = layout[key] as? [Double] ?? []
             XCTAssertEqual(box.count, 3, "\(key) box: \(box)")
             // 视角弹簧残留约 0.005 pt 的缩放，几何使用 0.5 pt 容差。
@@ -298,8 +298,8 @@ final class DesktopBoardLayoutTests: XCTestCase {
                 lastRowLabel: rows.at(-1).querySelector('span').textContent, lightPressed: theme.getAttribute('aria-pressed') };
             """) as? [String: Any] ?? [:]
         XCTAssertEqual(settings["heading"] as? String, nil, "App Settings repeats its heading")
-        XCTAssertEqual(number(settings["painted"]), 0, "App Settings keeps a wrapper shell")
-        XCTAssertEqual(number(settings["padded"]), 0, "App Settings keeps wrapper padding")
+        XCTAssertEqual(number(settings["painted"]), 1, "the App Settings container paints the vessel while the setting panels stay unpainted: \(settings["painted"] ?? "")")
+        XCTAssertEqual(number(settings["padded"]), 1, "the App Settings container holds the standard padding: \(settings["padded"] ?? "")")
         XCTAssertEqual(settings["groups"] as? [String], ["窗口", "系统与数据"], "short group headings stay")
         XCTAssertGreaterThanOrEqual(number(settings["rowMinHeight"]), 31.5, "setting rows stay easy to hit")
         XCTAssertEqual(settings["segmentsPainted"] as? Bool, true, "segmented controls keep their control background")
@@ -339,6 +339,68 @@ final class DesktopBoardLayoutTests: XCTestCase {
                     try assertNoHorizontalOverflow(try await board.overflow(), "\(name) with an expanded Focus Card")
                 }
                 XCTAssertEqual(board.board.frame, frame, "\(name) moved or resized the board")
+            }
+        }
+    }
+
+    func testHoverScaledControlsStayInsideTheirClippingAncestorsAtDefaultSizePreset() async throws {
+        let board = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size)
+        defer { board.close() }
+        for view in Self.views {
+            try await board.open(view)
+            let controls = try await board.evaluate("""
+                const { visible, describe } = window.__layout;
+                const opaque = el => {
+                    let fade = 1;
+                    for (let node = el; node && node.nodeType === 1; node = node.parentElement) fade *= parseFloat(getComputedStyle(node).opacity);
+                    return fade > 0.9;
+                };
+                const clipping = el => {
+                    for (let node = el.parentElement; node; node = node.parentElement) {
+                        const style = getComputedStyle(node);
+                        if (['hidden', 'auto', 'scroll', 'clip'].includes(style.overflowX) || ['hidden', 'auto', 'scroll', 'clip'].includes(style.overflowY)) return node;
+                    }
+                    return null;
+                };
+                // 悬停以可见为前提：把滚动折叠下的控件滚入视野，且保留滚动区内边距。
+                const fitScroll = el => {
+                    for (let node = el.parentElement; node; node = node.parentElement) {
+                        const style = getComputedStyle(node);
+                        if (!['auto', 'scroll'].includes(style.overflowY)) continue;
+                        const port = node.getBoundingClientRect();
+                        const box = el.getBoundingClientRect();
+                        const pad = parseFloat(style.paddingBottom) || 0;
+                        const want = Math.max(0, box.bottom - port.bottom + pad);
+                        node.scrollTop = Math.min(node.scrollHeight - node.clientHeight, node.scrollTop + want);
+                        const shown = el.getBoundingClientRect();
+                        if (shown.top < port.top) node.scrollTop = Math.max(0, node.scrollTop - (port.top - shown.top));
+                        break;
+                    }
+                };
+                // Focus Card 操作钮的裁切余量不在本断言范围，见 ADR-0004
+                return [...document.querySelectorAll('.sym-btn, .seg-pills.editor-intent')]
+                    .filter(el => !el.closest('.ex-card') && visible(el) && !el.disabled && opaque(el))
+                    .map(el => {
+                        fitScroll(el);
+                        const box = el.getBoundingClientRect();
+                        // 合成 :hover 在 WKWebView 不可靠，悬停放大盒按 1.06 / 1.04 绕中心推算。
+                        const scale = el.classList.contains('editor-intent') ? 1.04 : 1.06;
+                        const width = box.width * scale, height = box.height * scale;
+                        const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+                        const clip = clipping(el);
+                        const frame = clip.getBoundingClientRect();
+                        const slack = [cx - width / 2 - frame.left, frame.right - cx - width / 2, cy - height / 2 - frame.top, frame.bottom - cy - height / 2];
+                        return { name: describe(el), clip: describe(clip), slack: slack.map(v => Math.round(v * 100) / 100) };
+                    });
+                """) as? [[String: Any]] ?? []
+            XCTAssertFalse(controls.isEmpty, "\(view) exposes no hover-scaled circular control at the Default Size Preset")
+            for control in controls {
+                let name = control["name"] as? String ?? "?"
+                let slacks = control["slack"] as? [Double] ?? []
+                XCTAssertEqual(slacks.count, 4, "\(view): \(name) has no ancestor with hidden, auto or scroll overflow")
+                for (side, slack) in zip(["left", "right", "top", "bottom"], slacks) {
+                    XCTAssertGreaterThanOrEqual(slack, 3, "\(view): \(name) hover scale would clip at its \(side) edge inside \(control["clip"] ?? "") with only \(slack) pt to spare")
+                }
             }
         }
     }

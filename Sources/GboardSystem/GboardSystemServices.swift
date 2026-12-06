@@ -122,7 +122,6 @@ public final class GboardSystemServices: NSObject {
         case "beginTagGesture":
             guard !tagGesturePending && !tagGestureLocked else { return snapshot() }
             tagGesturePending = true
-            onSummon?()
             tagPickerCursor.activate(panel)
             tryLockTagGesture()
             if tagGesturePending {

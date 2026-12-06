@@ -20,6 +20,7 @@ final class GboardSystemServicesTests: XCTestCase {
         for (name, object) in exits {
             events = []
             XCTAssertNotNil(try services.handle(command: "beginTagGesture", payload: [:]))
+            XCTAssertEqual(harness.summons, 0, "opening the Tag Picker must not summon the board")
             for _ in 0..<40 where !events.contains("tagGestureDidBegin") { try await Task.sleep(nanoseconds: 25_000_000) }
             XCTAssertTrue(events.contains("tagGestureDidBegin"), "a focused board must acknowledge the lock")
             XCTAssertEqual(cursor.operations.suffix(2), ["activate", "lock"])
@@ -46,6 +47,7 @@ final class GboardSystemServicesTests: XCTestCase {
         harness.services.onEvent = { name, _ in events.append(name) }
         harness.services.onError = { errors.append($0) }
         _ = try harness.services.handle(command: "beginTagGesture", payload: [:])
+        XCTAssertEqual(harness.summons, 0, "an unfocused board must be activated without a summon")
         XCTAssertEqual(cursor.operations, ["activate"])
         XCTAssertFalse(cursor.isLocked)
         XCTAssertTrue(events.isEmpty)
@@ -58,6 +60,7 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(events.last, "tagGestureDidCancel")
         cursor.failsLock = true
         _ = try harness.services.handle(command: "beginTagGesture", payload: [:])
+        XCTAssertEqual(harness.summons, 0, "a failed lock must not summon the board")
         XCTAssertFalse(cursor.isLocked)
         XCTAssertEqual(events.last, "tagGestureDidCancel")
         XCTAssertEqual(errors.count, 1)
@@ -180,7 +183,9 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: target.minX - Harness.visibleArea.minX, y: target.minY - Harness.visibleArea.minY), "reset must replace the remembered placement with the centered origin")
         harness.panel.setFrame(target, display: false)
         animator.deliverCompletion()
-        XCTAssertEqual(harness.panel.frame, target)
+        XCTAssertEqual(harness.panel.frame.minX, target.minX, accuracy: 0.5, "completion must keep the centered frame")
+        XCTAssertEqual(harness.panel.frame.minY, target.minY, accuracy: 0.5, "AppKit snaps a window origin to whole points")
+        XCTAssertEqual(harness.panel.frame.size, target.size)
         XCTAssertEqual(harness.services.preferences.placement?.relativeOrigin, CGPoint(x: harness.panel.frame.minX - Harness.visibleArea.minX, y: harness.panel.frame.minY - Harness.visibleArea.minY), "completion must remember the settled panel frame")
         XCTAssertEqual(harness.services.preferences.placement?.size, target.size, "completion must keep the centered size")
     }

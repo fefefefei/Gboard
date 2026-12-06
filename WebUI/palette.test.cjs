@@ -16,23 +16,25 @@ test('color parsing and serialization round trip', () => {
   assert.equal(formatColor(parseColor('rgba(255, 77, 66, 0.14)')), 'rgba(255, 77, 66, 0.14)');
 });
 
-test('export marks changes and includes both veils in either theme', () => {
+test('export marks changes and includes glass and backdrop settings in either theme', () => {
   const tokens = Object.fromEntries(catalog.map(item => [item.name, '#FFFFFF']));
   const defaults = { ...tokens, '--card': '#000000' };
-  const veil = { focused: { r: 5 / 255, g: 6 / 255, b: 8 / 255, opacity: 0.8 }, unfocused: { r: 5 / 255, g: 6 / 255, b: 8 / 255, opacity: 0.6 } };
-  const dark = exportPalette('dark', tokens, defaults, veil, veil);
-  assert.match(dark, /^# Gboard palette\n# theme: dark\nveil\.focused: #050608 @ 0\.80\nveil\.unfocused: #050608 @ 0\.60/m);
-  assert.match(dark, /--card: #FFFFFF \(changed\)/);
-  assert.match(dark, /--surface: #FFFFFF\n/);
-  assert.match(exportPalette('light', tokens, defaults, veil, veil), /veil\.focused: #050608 @ 0\.80\nveil\.unfocused: #050608 @ 0\.60/);
+  const glassDefaults = { style: 'clear', tint: { r: 10 / 255, g: 12 / 255, b: 16 / 255, opacity: 0.8 }, scrim: 2, tintReduced: false };
+  const glass = { style: 'regular', tint: { r: 10 / 255, g: 12 / 255, b: 16 / 255, opacity: 0.55 }, scrim: 1, tintReduced: true };
+  const backdropDefaults = { blur: 3, saturation: 2.5, brightness: 0, contrast: 1.5 };
+  const backdrop = { blur: 24, saturation: 1.8, brightness: -0.1, contrast: 1.5 };
+  const exported = exportPalette('dark', tokens, defaults, glass, glassDefaults, backdrop, backdropDefaults);
+  assert.match(exported, /^# Gboard palette\n# theme: dark\nbackdrop\.blur: 24\.0 \(changed\)\nbackdrop\.saturation: 1\.80 \(changed\)\nbackdrop\.brightness: -0\.10 \(changed\)\nbackdrop\.contrast: 1\.50\nglass\.style: regular \(changed\)\nglass\.tint: #0A0C10 @ 0\.55 \(changed\)\nglass\.scrim: 1 \(changed\)\nglass\.tintReduced: true \(changed\)\n--card: #FFFFFF \(changed\)/m);
+  assert.match(exported, /--surface: #FFFFFF\n/);
+  assert.match(exportPalette('light', tokens, defaults, glass, glassDefaults, backdrop, backdropDefaults), /# theme: light\nbackdrop\.blur: 24\.0 \(changed\)/);
 });
 
 test('light theme overrides the palette that differs from dark', () => {
   const css = fs.readFileSync(`${__dirname}/styles/tokens.css`, 'utf8');
   const light = css.match(/body\[data-theme="light"\]\s*\{([^}]*)\}/)[1];
   const overrides = [...light.matchAll(/(--[\w-]+):/g)].map(match => match[1]);
-  assert.deepEqual(overrides, ['--stage-bg', '--board', '--vessel', '--card', '--surface', '--popover',
-    '--fill-1', '--fill-2', '--fill-3', '--inverse', '--on-inverse', '--btn-solid',
+  assert.deepEqual(overrides, ['--stage-bg', '--board', '--vessel', '--card', '--surface', '--dock-bg', '--dock-icon', '--seg-bg', '--seg-icon', '--popover',
+    '--fill-1', '--fill-2', '--inverse', '--on-inverse', '--btn-solid',
     '--text', '--text-2', '--muted', '--muted-2',
     '--overdue', '--overdue-wash', '--overdue-wash-hover', '--green', '--green-soft', '--green-text']);
 });

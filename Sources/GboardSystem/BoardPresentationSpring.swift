@@ -1,29 +1,34 @@
 import Foundation
 import CoreGraphics
 
-public struct BoardVeilShade: Equatable {
-    public let red: CGFloat
-    public let green: CGFloat
-    public let blue: CGFloat
-    public let opacity: CGFloat
+public struct BoardGlassMaterial: Equatable {
+    public var blur: CGFloat
+    public var saturation: CGFloat
+    public var brightness: CGFloat
+    public var contrast: CGFloat
+    public var style: String
+    public var tintRed: CGFloat
+    public var tintGreen: CGFloat
+    public var tintBlue: CGFloat
+    public var tintOpacity: CGFloat
+    public var scrim: Int
+    public var tintOpacityReduced: Bool
 
-    public init(red: CGFloat, green: CGFloat, blue: CGFloat, opacity: CGFloat) {
-        self.red = red
-        self.green = green
-        self.blue = blue
-        self.opacity = opacity
+    public init(blur: CGFloat, saturation: CGFloat, brightness: CGFloat, contrast: CGFloat, style: String, tintRed: CGFloat, tintGreen: CGFloat, tintBlue: CGFloat, tintOpacity: CGFloat, scrim: Int, tintOpacityReduced: Bool) {
+        self.blur = blur
+        self.saturation = saturation
+        self.brightness = brightness
+        self.contrast = contrast
+        self.style = style
+        self.tintRed = tintRed
+        self.tintGreen = tintGreen
+        self.tintBlue = tintBlue
+        self.tintOpacity = tintOpacity
+        self.scrim = scrim
+        self.tintOpacityReduced = tintOpacityReduced
     }
 }
 
-public struct BoardVeilPair: Equatable {
-    public var focused: BoardVeilShade
-    public var unfocused: BoardVeilShade
-
-    public init(focused: BoardVeilShade, unfocused: BoardVeilShade) {
-        self.focused = focused
-        self.unfocused = unfocused
-    }
-}
 public struct BoardPresentationSpring {
     public static let stiffness: CGFloat = 400
     public static let damping: CGFloat = 36
@@ -31,14 +36,31 @@ public struct BoardPresentationSpring {
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
-    // 黑纱只跟窗口是否聚焦；颜色跟外观：深色近黑，浅色近白
-    public static let darkVeil = BoardVeilPair(
-        focused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.8),
-        unfocused: BoardVeilShade(red: 0.02, green: 0.022, blue: 0.03, opacity: 0.7)
+    public static let darkGlass = BoardGlassMaterial(
+        blur: 3.0,
+        saturation: 2.5,
+        brightness: 0,
+        contrast: 1.5,
+        style: "clear",
+        tintRed: 10.0 / 255.0,
+        tintGreen: 12.0 / 255.0,
+        tintBlue: 16.0 / 255.0,
+        tintOpacity: 0.8,
+        scrim: 2,
+        tintOpacityReduced: false
     )
-    public static let lightVeil = BoardVeilPair(
-        focused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.8),
-        unfocused: BoardVeilShade(red: 0.968, green: 0.964, blue: 0.953, opacity: 0.7)
+    public static let lightGlass = BoardGlassMaterial(
+        blur: 4.0,
+        saturation: 1.0,
+        brightness: -0.1,
+        contrast: 1.0,
+        style: "clear",
+        tintRed: 0.968,
+        tintGreen: 0.964,
+        tintBlue: 0.953,
+        tintOpacity: 0.0,
+        scrim: 0,
+        tintOpacityReduced: false
     )
 
     public private(set) var progress: CGFloat = 0
