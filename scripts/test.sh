@@ -3,11 +3,11 @@ set -Eeuo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/build-core.sh"
 
-pure_logic_tests=(BoardEngineTests BoardPlacementCalculatorTests BoardIdentityTests NativeNotificationSyncPlanTests NativeNotificationActionRouteTests GboardBridgeTests)
+pure_logic_tests=(BoardEngineTests BoardPlacementCalculatorTests BoardIdentityTests NativeNotificationSyncPlanTests NativeNotificationActionRouteTests GboardBridgeTests BoardPresentationSpringTests)
 
 static_checks() {
     python3 "$project_dir/scripts/verify-source.py"
-    node --test "$project_dir/WebUI/GboardBridge.test.cjs"
+    node --test "$project_dir/WebUI/GboardBridge.test.cjs" "$project_dir/WebUI/palette.test.cjs"
     for script in "$project_dir"/scripts/*.sh "$project_dir/启动开发版.command"; do /bin/bash -n "$script"; done
     python3 "$project_dir/scripts/test_verify_source.py"
     python3 "$project_dir/scripts/test_run_dev.py"

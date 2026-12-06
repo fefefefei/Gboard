@@ -9,7 +9,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 # 有意与 test.sh 的名单分开抄录；读取对方的名单会让下面的断言恒真
 PURE_LOGIC_TESTS = ['BoardEngineTests', 'BoardPlacementCalculatorTests', 'BoardIdentityTests',
-                    'NativeNotificationSyncPlanTests', 'NativeNotificationActionRouteTests', 'GboardBridgeTests']
+                    'NativeNotificationSyncPlanTests', 'NativeNotificationActionRouteTests', 'GboardBridgeTests',
+                    'BoardPresentationSpringTests']
 WINDOW_TESTS = ['GboardWebKitTests', 'DesktopBoardLayoutTests', 'DesktopBoardResizeTests', 'GboardSystemServicesTests']
 ENTRY = '''
 source "$TEST_REPO/scripts/test.sh"

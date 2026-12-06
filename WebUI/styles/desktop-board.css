@@ -24,8 +24,6 @@
   user-select: none;
 }
 .board-window[hidden], .proto-chip[hidden] { display: none; }
-body[data-theme="light"] { color-scheme: light; }
-body[data-theme="light"] .macos-menubar { background: rgba(255, 255, 255, 0.36); }
 .menubar-left { display: flex; align-items: center; gap: 10px; }
 
 .stage {
@@ -96,14 +94,5 @@ body[data-theme="light"] .macos-menubar { background: rgba(255, 255, 255, 0.36);
 .rail-card.ex-card { background: transparent; }
 .record-sections { display: flex; flex-direction: column; gap: 22px; }
 .record-section { flex: 0 0 auto; min-width: 0; }
-[data-module="plans"] .record-sections {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-content: start;
-}
-@container (max-width: 570px) {
-  [data-module="plans"] .record-sections { grid-template-columns: 1fr; }
-}
 .record-section h3 { margin: 0 0 8px; font-size: 12px; font-weight: 590; color: var(--text-2); }
-.overdue-title, .field-error { color: var(--overdue); }
+.overdue-title, .field-error { color: var(--text); }

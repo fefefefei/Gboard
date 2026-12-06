@@ -26,7 +26,7 @@
   width: var(--perspective-size);
   height: 48px;
   border-radius: 24px;
-  background: var(--surface);
+  background: var(--dock-bg);
   transform-origin: 24px 24px;
   will-change: width, transform;
 }
@@ -66,7 +66,7 @@
 .view-icons.base button {
   background: none;
   border: 0;
-  color: var(--muted);
+  color: var(--dock-icon);
   cursor: pointer;
   border-radius: 20px;
   outline: none;
@@ -129,7 +129,7 @@
   border-radius: 50%;
   border: none;
   background: var(--overdue-wash);
-  color: var(--overdue);
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -139,7 +139,7 @@
 }
 .overdue-trigger-btn:hover { background: var(--overdue-wash-hover); transform: scale(1.06); }
 .overdue-trigger-btn:active { transform: scale(0.9); }
-.overdue-trigger-btn.active { background: var(--overdue); color: #ffffff; }
+.overdue-trigger-btn.active { background: var(--overdue); color: var(--on-accent); }
 .overdue-trigger-btn svg {
   width: 17px; height: 17px;
   fill: none; stroke: currentColor; stroke-width: 1.9;
@@ -154,14 +154,14 @@
   padding: 0 4px;
   border-radius: 999px;
   background: var(--overdue);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
   line-height: 15px;
   text-align: center;
 }
 .overdue-trigger-btn.active .overdue-badge-num {
-  background: var(--on-inverse);
+  background: var(--on-accent);
   color: var(--overdue);
 }
 

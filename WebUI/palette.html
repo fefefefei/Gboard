@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gboard 调色盘</title>
+  <link rel="stylesheet" href="styles/palette.css">
+  <script defer src="modules/palette-values.js"></script>
+  <script defer src="modules/palette.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Gboard 调色盘</h1>
+    <div class="theme">当前主题 <strong id="theme">深色</strong></div>
+    <div class="preview"><span>窗口</span><button id="front" type="button">呼出</button><button id="desktop" type="button">停留</button></div>
+    <div class="preview"><span>玻璃</span><button id="glassClear" type="button">clear</button><button id="glassRegular" type="button">regular</button></div>
+    <div class="preview"><span>压暗</span><button id="scrim0" type="button">0</button><button id="scrim1" type="button">1</button><button id="scrim2" type="button">2</button></div>
+    <div class="preview"><span>降透</span><button id="tintReducedOff" type="button">关</button><button id="tintReducedOn" type="button">开</button></div>
+    <div class="actions"><button id="copy" type="button">复制参数</button><button id="reset" type="button">全部复位</button></div>
+    <p id="message" role="status"></p>
+  </header>
+  <main id="groups"></main>
+</body>
+</html>

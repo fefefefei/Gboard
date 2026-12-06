@@ -22,7 +22,7 @@ public protocol BoardPresenting: AnyObject {
 }
 
 @MainActor
-public final class GboardSystemServices: NSObject, NSAnimationDelegate {
+public final class GboardSystemServices: NSObject {
     public var onSummon: (() -> Void)?
     public var onReturnToDesktop: (() -> Void)?
     public var onCalendarSync: (() -> Void)?
@@ -33,6 +33,7 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     public let notifications: any BoardNotificationServicing
     public let preferences: BoardPreferences
     private let tagPickerCursor: any TagPickerCursor
+    private let boardFrameAnimator: any BoardFrameAnimating
     private let panel: NSPanel
     private let dataDirectory: URL
     private let launch: any BoardLaunchServicing
@@ -40,7 +41,7 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     private let calendarScheduler = BoardCalendarScheduler()
     private var appearanceObservation: NSKeyValueObservation?
     private var applyingFrame = false
-    private var frameAnimation: NSViewAnimation?
+    private var frameAnimationGeneration = 0
     private var fallbackFrame = false
     private var temporaryMouseFrame = false
     private var notificationPermission = "notDetermined"
@@ -50,8 +51,9 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
     private var tagGestureMonitor: Any?
     private var tagGestureActivationTimeout: DispatchWorkItem?
 
-    public init(panel: NSPanel, dataDirectory: URL, preferences: BoardPreferences = BoardPreferences(), notifications: any BoardNotificationServicing = NativeNotificationClient(), launch: any BoardLaunchServicing = SMAppLaunchService(), tagPickerCursor: (any TagPickerCursor)? = nil) {
+    public init(panel: NSPanel, dataDirectory: URL, preferences: BoardPreferences = BoardPreferences(), notifications: any BoardNotificationServicing = NativeNotificationClient(), launch: any BoardLaunchServicing = SMAppLaunchService(), tagPickerCursor: (any TagPickerCursor)? = nil, boardFrameAnimator: (any BoardFrameAnimating)? = nil) {
         self.tagPickerCursor = tagPickerCursor ?? NativeTagPickerCursor()
+        self.boardFrameAnimator = boardFrameAnimator ?? NativeBoardFrameAnimating()
         self.panel = panel
         self.dataDirectory = dataDirectory
         self.preferences = preferences
@@ -120,7 +122,6 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
         case "beginTagGesture":
             guard !tagGesturePending && !tagGestureLocked else { return snapshot() }
             tagGesturePending = true
-            onSummon?()
             tagPickerCursor.activate(panel)
             tryLockTagGesture()
             if tagGesturePending {
@@ -276,35 +277,22 @@ public final class GboardSystemServices: NSObject, NSAnimationDelegate {
         temporaryMouseFrame = anchor == .mouse && placement.screenID != preferences.placement?.screenID
         panel.minSize = CGSize(width: min(BoardPlacementCalculator.minimumSize.width, placement.frame.width), height: min(BoardPlacementCalculator.minimumSize.height, placement.frame.height))
         if animated {
-            let animation = NSViewAnimation(viewAnimations: [[
-                .target: panel, .startFrame: NSValue(rect: panel.frame), .endFrame: NSValue(rect: placement.frame)
-            ]])
-            animation.duration = 0.3
-            animation.frameRate = 120
-            animation.animationCurve = .easeInOut
-            animation.animationBlockingMode = .nonblocking
-            animation.delegate = self
-            frameAnimation = animation
-            applyingFrame = false
-            animation.start()
+            frameAnimationGeneration += 1
+            let generation = frameAnimationGeneration
+            boardFrameAnimator.animateFrame(of: panel, from: panel.frame, to: placement.frame) { [weak self] in
+                // NSViewAnimation 停止后仍会补发完成回调，代数不符的迟到完成必须忽略
+                guard let self, generation == self.frameAnimationGeneration else { return }
+                self.rememberFrame()
+            }
         } else {
             panel.setFrame(placement.frame, display: true)
-            applyingFrame = false
         }
-    }
-
-    nonisolated public func animationDidEnd(_ animation: NSAnimation) {
-        MainActor.assumeIsolated {
-            guard frameAnimation === animation else { return }
-            frameAnimation = nil
-            rememberFrame()
-        }
+        applyingFrame = false
     }
 
     private func cancelFrameAnimation() {
-        let animation = frameAnimation
-        frameAnimation = nil
-        animation?.stop()
+        frameAnimationGeneration += 1
+        boardFrameAnimator.cancelAnimation()
     }
 
     @objc private func windowFrameChanged() {

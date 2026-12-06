@@ -5,6 +5,7 @@
   position: relative;
   flex: 0 0 auto;
   min-height: var(--foot-height);
+  padding-inline: 6px;
   z-index: 20;
 }
 .editor-foot [hidden] { display: none; }
@@ -42,6 +43,13 @@
 .schedule-side.schedule-primary { gap: 7px; }
 .schedule-side.end { margin-inline-start: auto; }
 .schedule-anchor { position: relative; z-index: 3; flex-shrink: 0; }
+/* 频次胶囊不再是原子层，--seg-bg 轨道才能压在粘液桥之下、白球与图标之上 */
+.schedule-frequency.schedule-anchor { z-index: auto; }
+/* 频次胶囊禁缩放，避免 transform 建层叠上下文把白球与图标压到粘液之下 */
+.seg-pills.editor-intent.schedule-frequency:hover,
+.seg-pills.editor-intent.schedule-frequency:active { transform: none; }
+.schedule-frequency .elastic-seg-ind { z-index: 3; }
+.schedule-frequency .elastic-seg-top { z-index: 4; }
 .schedule-anchor svg { transition: none; }
 #scheduleCalendar:not(.on) { color: var(--text-2); }
 #scheduleCalendar svg { width: 22px; height: 22px; stroke-width: 1.65; }
@@ -71,7 +79,8 @@
   border-color: var(--rim);
   box-shadow: 0 0 0 var(--sh) transparent;
   max-width: 100%;
-  max-height: min(296px, calc(100cqh - var(--foot-height) - var(--schedule-card-gap)));
+  /* cqh 按容器内容盒计，回补顶部内边距才能让卡片顶到视口上沿 */
+  max-height: min(296px, calc(100cqh + var(--subview-pad-y, 0px) - var(--foot-height) - var(--schedule-card-gap)));
   overflow-y: auto;
   pointer-events: auto;
   will-change: transform, opacity, clip-path;

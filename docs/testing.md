@@ -20,7 +20,7 @@ bash scripts/test.sh full
 | `unit` | `static` 全部内容，加上纯逻辑 XCTest | 约 1 分钟 | 是 |
 | `full` | `static` 全部内容、全量 XCTest、`test_build_scripts.sh`（含真实 Release 构建与打包安装演练） | 约 5 分钟 | 是 |
 
-`unit` 档只运行不创建窗口的测试类：`BoardEngineTests`、`BoardPlacementCalculatorTests`、`BoardIdentityTests`、`NativeNotificationSyncPlanTests`、`NativeNotificationActionRouteTests` 与 `GboardBridgeTests`。新增纯逻辑测试类时，把它加进 `scripts/test.sh` 的 `pure_logic_tests`，并同步更新 `scripts/test_test_entry.py` 的 `PURE_LOGIC_TESTS`。
+`unit` 档只运行不创建窗口的测试类：`BoardEngineTests`、`BoardPlacementCalculatorTests`、`BoardIdentityTests`、`NativeNotificationSyncPlanTests`、`NativeNotificationActionRouteTests`、`GboardBridgeTests` 与 `BoardPresentationSpringTests`。新增纯逻辑测试类时，把它加进 `scripts/test.sh` 的 `pure_logic_tests`，并同步更新 `scripts/test_test_entry.py` 的 `PURE_LOGIC_TESTS`。
 
 ## 测试工作台与并发锁
 

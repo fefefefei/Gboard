@@ -39,20 +39,28 @@ public struct BoardPlacement: Equatable, Sendable {
 public enum BoardSizePreset: CaseIterable {
     case `default`, extraLarge, board
 
-    private static let expandedWidth: CGFloat = 752
+    private static let step = BoardPlacementCalculator.gridStep
 
     public var size: CGSize {
         switch self {
-        case .default: return CGSize(width: 364, height: 382)
-        case .extraLarge: return CGSize(width: Self.expandedWidth, height: Self.default.size.height)
-        case .board: return CGSize(width: Self.expandedWidth, height: 518)
+        case .default: return CGSize(width: 4 * Self.step, height: 4 * Self.step)
+        case .extraLarge: return CGSize(width: 8 * Self.step, height: 4 * Self.step)
+        case .board: return CGSize(width: 8 * Self.step, height: 6 * Self.step)
         }
     }
 }
 
 public enum BoardPlacementCalculator {
+    // 预设尺寸与缩放吸附共用与原生桌面组件对齐的 90pt 栅格
+    public static let gridStep: CGFloat = 90
+    public static let snapTolerance: CGFloat = 12
     public static let defaultSize = BoardSizePreset.default.size
     public static let minimumSize = defaultSize
+
+    public static func snapLength(_ length: CGFloat, minimum: CGFloat) -> CGFloat? {
+        let target = max(minimum, (length / gridStep).rounded() * gridStep)
+        return abs(target - length) <= snapTolerance ? target : nil
+    }
 
     public static func place(memory: BoardPlacementMemory?, screens: [BoardScreen], anchor: BoardDisplayAnchor, mouseLocation: CGPoint) -> BoardPlacement? {
         let available = screens.filter { $0.visibleFrame.width > 0 && $0.visibleFrame.height > 0 }

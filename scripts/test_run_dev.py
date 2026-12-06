@@ -19,6 +19,12 @@ quit_running_dev_app() { echo quit >> "$TEST_CALLS"; }
 '''
 QUITTING_STEPS = STUBBED_STEPS.replace('quit_running_dev_app() { echo quit >> "$TEST_CALLS"; }\n', '') + '''
 quit_gboard_pids() {
+    for pid in "$@"; do
+        if ! /usr/bin/grep -Fxq "$pid" "$TEST_PIDS"; then
+            printf 'Refusing unknown test PID %s\\n' "$pid" >&2
+            return 1
+        fi
+    done
     printf "quit %s\\n" "$*" >> "$TEST_CALLS"
     for pid in "$@"; do kill "$pid" 2>/dev/null; done
 }
@@ -49,6 +55,7 @@ class RunDevTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.build = self.root / 'build'
         self.calls = self.root / 'calls'
+        self.pids = self.root / 'pids'
         self.processes = []
         self.addCleanup(self.stop_processes)
 
@@ -61,9 +68,11 @@ class RunDevTests(unittest.TestCase):
             launcher.write_text(LAUNCHER)
             launcher.chmod(0o755)
         self.calls.unlink(missing_ok=True)
+        self.pids.write_text(''.join(f'{process.pid}\n' for process in self.processes))
         env = {**os.environ, 'TEST_REPO': str(ROOT), 'GBOARD_BUILD_DIR': str(self.build),
-               'TEST_CALLS': str(self.calls), **settings}
-        result = subprocess.run(['bash', '-c', 'source "$TEST_REPO/scripts/run-dev.sh"\n' + steps + '\nrun_dev "$@"',
+               'TEST_CALLS': str(self.calls), 'TEST_PIDS': str(self.pids), **settings}
+        isolate_candidates = 'gboard_pids() { cat "$TEST_PIDS"; }\n'
+        result = subprocess.run(['bash', '-c', 'source "$TEST_REPO/scripts/run-dev.sh"\n' + isolate_candidates + steps + '\nrun_dev "$@"',
                                  'run-dev-test', *args], env=env, capture_output=True, text=True)
         return result, self.calls.read_text().splitlines() if self.calls.exists() else []
 
@@ -132,6 +141,41 @@ class RunDevTests(unittest.TestCase):
         result, calls = self.run_script(steps=QUITTING_STEPS)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, ['build', 'resources', 'sign', f'quit {pid}', 'run'])
+
+    def test_external_development_process_is_not_a_candidate(self):
+        candidate = self.root / 'owned/Gboard.app'
+        other = self.root / 'external/Gboard.app'
+        make_app(candidate, DEVELOPMENT_IDENTITY)
+        make_app(other, DEVELOPMENT_IDENTITY)
+        candidate_pid = self.start_process(candidate / 'Contents/MacOS/Gboard').pid
+        external = self.start_process(other / 'Contents/MacOS/Gboard')
+        self.processes.remove(external)
+        self.addCleanup(lambda: (external.kill(), external.wait()))
+        steps = STUBBED_STEPS.replace('quit_running_dev_app() { echo quit >> "$TEST_CALLS"; }\n', '') + """
+quit_gboard_pids() { printf 'quit %s\n' "$*" >> "$TEST_CALLS"; }
+wait_for_pids_to_exit() { :; }
+"""
+        result, calls = self.run_script(steps=steps)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ['build', 'resources', 'sign', f'quit {candidate_pid}', 'run'])
+        self.assertIsNone(external.poll())
+
+    def test_quit_rejects_unknown_pid_before_killing_any_process(self):
+        candidate = self.root / 'owned/Gboard.app'
+        other = self.root / 'external/Gboard.app'
+        make_app(candidate, DEVELOPMENT_IDENTITY)
+        make_app(other, DEVELOPMENT_IDENTITY)
+        owned = self.start_process(candidate / 'Contents/MacOS/Gboard')
+        external = self.start_process(other / 'Contents/MacOS/Gboard')
+        self.processes.remove(external)
+        self.addCleanup(lambda: (external.kill(), external.wait()))
+        steps = QUITTING_STEPS + '\ngboard_pids() { cat "$TEST_PIDS"; echo "$TEST_EXTERNAL_PID"; }\n'
+        result, calls = self.run_script(steps=steps, TEST_EXTERNAL_PID=str(external.pid))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Refusing unknown test PID', result.stderr)
+        self.assertEqual(calls, ['build', 'resources', 'sign'])
+        self.assertIsNone(owned.poll())
+        self.assertIsNone(external.poll())
 
     def test_process_inside_the_dev_bundle_is_quit_even_without_a_readable_identity(self):
         pid = self.start_process(self.dev_app() / 'Contents/Helpers/Gboard').pid

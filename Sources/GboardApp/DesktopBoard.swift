@@ -3,27 +3,30 @@ import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
-    private static let presentationStiffness: CGFloat = 400
-    private static let presentationDamping: CGFloat = 36
-    private static let desktopScale: CGFloat = 0.94
-    private static let desktopOpacity: CGFloat = 0.92
-    private static let desktopCrossingProgress: CGFloat = 0.18
-    private static let presentationRestPixels: CGFloat = 0.5
-    private static let presentationRestPixelsPerSecond: CGFloat = 6
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
     private(set) var isUserAdjustingFrame = false
-    private(set) var isFront = false
-    private var presentationProgress: CGFloat = 0
-    private var presentationVelocity: CGFloat = 0
-    private var returnPeakProgress: CGFloat = 0
+    var isFront: Bool { presentationSpring.isFront }
+    private var presentationSpring = BoardPresentationSpring()
     private var presentationDisplayLink: CADisplayLink?
-    private var presentationTime = CACurrentMediaTime()
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
+    private(set) weak var backdropView: NSView?
+    private weak var glassView: NSView?
+    var darkGlass = BoardPresentationSpring.darkGlass { didSet { refreshGlassMaterial() } }
+    var lightGlass = BoardPresentationSpring.lightGlass { didSet { refreshGlassMaterial() } }
+    private var usesDarkGlass: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    var activeGlassMaterial: BoardGlassMaterial { usesDarkGlass ? darkGlass : lightGlass }
+    #if DEBUG
+    // 调色盘预览呼出态时需压住失焦退回
+    var keepsFrontOnResignKey = false
+    var onEffectiveAppearanceChange: (() -> Void)?
+    var onClose: (() -> Void)?
+    #endif
+    private weak var resizeOverlay: BoardResizeView?
 
     init(hapticFeedback: @escaping () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }, reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
         self.reduceMotion = reduceMotion
@@ -43,7 +46,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         isMovableByWindowBackground = false
         becomesKeyOnlyIfNeeded = true
         acceptsMouseMovedEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
+        // stationary 会让看板在 Mission Control 里原地可见，transient 才随桌面一起退场
+        collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
         delegate = self
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(resourceHandler, forURLScheme: "gboard")
@@ -57,14 +61,26 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         webView.wantsLayer = true
         webView.layer?.cornerRadius = Self.cornerRadius
         webView.layer?.masksToBounds = true
-        let host = NSView(frame: NSRect(origin: .zero, size: frame.size))
+        let host = BoardShellHostView(frame: NSRect(origin: .zero, size: frame.size))
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView(frame: host.bounds)
+            // 玻璃的 contentView 会把内容压入材质管线，网页放在自有容器里与玻璃分层合成
+            let container = NSView(frame: host.bounds)
+            container.wantsLayer = true
+            let backdrop = BoardBackdropView(frame: container.bounds)
+            backdrop.autoresizingMask = [.width, .height]
+            backdrop.layer?.cornerRadius = Self.cornerRadius
+            container.addSubview(backdrop)
+            backdropView = backdrop
+            let glass = NSGlassEffectView(frame: container.bounds)
             glass.cornerRadius = Self.cornerRadius
-            glass.style = .regular
-            glass.contentView = webView
-            shell = glass
+            glass.style = .clear
+            glass.autoresizingMask = [.width, .height]
+            container.addSubview(glass)
+            glassView = glass
+            webView.frame = container.bounds
+            container.addSubview(webView)
+            shell = container
         } else {
             shell = makeFallbackShell(in: host.bounds)
         }
@@ -72,13 +88,23 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         shell = makeFallbackShell(in: host.bounds)
         #endif
         shell.autoresizingMask = [.width, .height]
+        // NSGlassEffectView 默认不建 layer；容器缩放依赖它，外层不裁边以保留玻璃高光
         shell.wantsLayer = true
+        host.onEffectiveAppearanceChange = { [weak self] in
+            self?.refreshGlassMaterial()
+            #if DEBUG
+            self?.onEffectiveAppearanceChange?()
+            #endif
+        }
         host.addSubview(shell)
         let resize = BoardResizeView(shell: shell, cornerRadius: Self.cornerRadius, hapticFeedback: hapticFeedback)
         resize.frame = host.bounds
         resize.autoresizingMask = [.width, .height]
         host.addSubview(resize)
+        resizeOverlay = resize
         contentView = host
+        // AppKit 不保证初次解析外观时回调 viewDidChangeEffectiveAppearance，初始玻璃材质需显式刷新
+        refreshGlassMaterial()
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
@@ -98,14 +124,76 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         return material
     }
 
+    private func makeCAFilter(_ type: String, _ params: [String: Any] = [:]) -> AnyObject? {
+        guard let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
+              let filter = filterClass.perform(NSSelectorFromString("filterWithType:"), with: type)?.takeUnretainedValue() as? NSObject else {
+            return nil
+        }
+        for (key, value) in params { filter.setValue(value, forKey: key) }
+        return filter
+    }
+
+    private func refreshGlassMaterial() {
+        let material = activeGlassMaterial
+        refreshBackdropFilters(for: material)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), let glass = glassView as? NSGlassEffectView {
+            glass.style = material.style == "regular" ? .regular : .clear
+            glass.tintColor = material.tintOpacity > 0
+                ? NSColor(srgbRed: material.tintRed, green: material.tintGreen, blue: material.tintBlue, alpha: material.tintOpacity)
+                : nil
+            if glass.responds(to: NSSelectorFromString("set_scrimState:")) {
+                glass.setValue(min(max(material.scrim, 0), 2), forKey: "_scrimState")
+            }
+            if glass.responds(to: NSSelectorFromString("set_tintOpacityReduced:")) {
+                glass.setValue(material.tintOpacityReduced, forKey: "_tintOpacityReduced")
+            }
+        }
+        #endif
+    }
+
+    private func refreshBackdropFilters(for material: BoardGlassMaterial) {
+        guard let view = backdropView, let layer = view.layer else { return }
+        let active = material.blur > 0
+            || abs(material.saturation - 1) > 0.001
+            || abs(material.brightness) > 0.001
+            || abs(material.contrast - 1) > 0.001
+        guard active else {
+            layer.filters = []
+            view.isHidden = true
+            return
+        }
+        var filters: [AnyObject] = []
+        if material.blur > 0, let blur = makeCAFilter("gaussianBlur", ["inputRadius": material.blur, "inputNormalizeEdges": true]) {
+            filters.append(blur)
+        }
+        if abs(material.saturation - 1) > 0.001, let saturation = makeCAFilter("colorSaturate", ["inputAmount": material.saturation]) {
+            filters.append(saturation)
+        }
+        if abs(material.brightness) > 0.001, let brightness = makeCAFilter("colorBrightness", ["inputAmount": material.brightness]) {
+            filters.append(brightness)
+        }
+        if abs(material.contrast - 1) > 0.001, let contrast = makeCAFilter("colorContrast", ["inputAmount": material.contrast]) {
+            filters.append(contrast)
+        }
+        layer.filters = filters
+        view.isHidden = false
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    // 非 key 面板的玻璃会退成平面材质；私有钩子让材质始终按活跃外观渲染
+    @objc func _hasActiveAppearance() -> Bool { true }
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
             lastMouseDown = event
             isUserAdjustingFrame = false
+            #if DEBUG
+            if event.modifierFlags.contains(.option) { reportHitChain(at: event.locationInWindow) }
+            #endif
         case .leftMouseUp where isUserAdjustingFrame:
             // 松开鼠标后 Window Server 可能再补发一帧位置，下一轮 run loop 才结束标记
             DispatchQueue.main.async { [weak self] in self?.isUserAdjustingFrame = false }
@@ -114,12 +202,26 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         super.sendEvent(event)
     }
 
+    #if DEBUG
+    // ⌥ 点一下打印命中链与热区判定，用来区分按钮被热区抢走还是网页没收到点击
+    private func reportHitChain(at point: NSPoint) {
+        var names: [String] = []
+        var node = contentView?.superview?.hitTest(point)
+        while let view = node {
+            names.append(String(describing: type(of: view)))
+            node = view.superview
+        }
+        let edge = resizeEdge(atWindowPoint: point).map { String(describing: $0) } ?? "none"
+        print("[Gboard hit] edge=\(edge) hit=\(names.first ?? "nil") chain=\(names.joined(separator: "<"))")
+    }
+    #endif
+
     func load() {
         webView.load(URLRequest(url: URL(string: "gboard://app/index.html")!))
     }
 
     func showFront() {
-        isFront = true
+        presentationSpring.summon(at: CACurrentMediaTime())
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
@@ -128,77 +230,65 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func returnToDesktop() {
-        if isFront { returnPeakProgress = max(0, presentationProgress) }
-        isFront = false
+        presentationSpring.returnToDesktop(at: CACurrentMediaTime())
         animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
+    // 实测原生 Widgets 的投影与内容分别在 desktopIcon+1 和 +2，看板要压在两者之上
+    static let desktopLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 3)
+
     private func lowerToDesktop() {
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        level = Self.desktopLevel
         orderFrontRegardless()
     }
 
     private func animatePresentation() {
         guard presentationDisplayLink == nil else { return }
-        presentationTime = CACurrentMediaTime()
         let link = shell.displayLink(target: self, selector: #selector(stepPresentation))
         presentationDisplayLink = link
         link.add(to: .main, forMode: .common)
     }
 
     @objc private func stepPresentation() {
-        let now = CACurrentMediaTime()
-        let step = CGFloat(min(now - presentationTime, 1 / 30)) / 4
-        presentationTime = now
-        let target: CGFloat = isFront ? 1 : 0
-        let reduced = reduceMotion()
-        let damping = reduced ? 2 * sqrt(Self.presentationStiffness) : Self.presentationDamping
-        for _ in 0..<4 {
-            let previous = presentationProgress
-            presentationVelocity += (Self.presentationStiffness * (target - presentationProgress) - damping * presentationVelocity) * step
-            presentationProgress += presentationVelocity * step
-            if reduced && (previous - target) * (presentationProgress - target) <= 0 {
-                presentationProgress = target
-                presentationVelocity = 0
-            }
-        }
-        if !isFront { returnPeakProgress = max(returnPeakProgress, presentationProgress) }
-        let travelPixels = max(shell.bounds.width, shell.bounds.height) * (1 - Self.desktopScale) / 2 * backingScaleFactor
-        let distance = abs(presentationProgress - target)
-        let settled = distance * travelPixels < Self.presentationRestPixels
-            && abs(presentationVelocity) * travelPixels < Self.presentationRestPixelsPerSecond
-            && distance * (1 - Self.desktopOpacity) < 1 / 255
-        if settled {
-            presentationProgress = target
-            presentationVelocity = 0
+        let travelPixels = max(shell.bounds.width, shell.bounds.height) * (1 - BoardPresentationSpring.desktopScale) / 2 * backingScaleFactor
+        let crossed = presentationSpring.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion(), travelPixels: travelPixels)
+        if presentationSpring.isSettled {
             presentationDisplayLink?.invalidate()
             presentationDisplayLink = nil
         }
         applyPresentation()
         // 趁镜头仍在收回时切换材质采样背景，避免静止后再跳变。
-        if !isFront && presentationVelocity <= 0 && presentationProgress <= returnPeakProgress * Self.desktopCrossingProgress && level == .floating { lowerToDesktop() }
+        if crossed { lowerToDesktop() }
     }
 
     private func applyPresentation() {
-        let scale = Self.desktopScale + (1 - Self.desktopScale) * presentationProgress
+        let scale = presentationSpring.scale
         let center = CGPoint(x: shell.bounds.midX, y: shell.bounds.midY)
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        shell.layer?.setAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale)))
-        shell.alphaValue = Self.desktopOpacity + (1 - Self.desktopOpacity) * min(1, max(0, presentationProgress))
+        shell.layer?.setAffineTransform(transform)
         CATransaction.commit()
     }
 
     func windowDidResize(_ notification: Notification) { applyPresentation() }
 
     override func close() {
+        #if DEBUG
+        onClose?()
+        #endif
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
         super.close()
     }
 
     fileprivate func beginUserFrameAdjustment() { isUserAdjustingFrame = true }
+
+    fileprivate func resizeEdge(atWindowPoint point: NSPoint) -> BoardResizeEdge? {
+        guard let host = contentView else { return nil }
+        return resizeOverlay?.edge(at: host.convert(point, from: nil))
+    }
 
     private func beginDrag() {
         guard NSEvent.pressedMouseButtons & 1 == 1, let event = lastMouseDown else { return }
@@ -208,6 +298,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        #if DEBUG
+        if keepsFrontOnResignKey { return }
+        #endif
         if isFront { returnToDesktop() }
     }
 
@@ -220,10 +313,29 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 private final class BoardWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var needsPanelToBecomeKey: Bool { true }
+
+    private func isInsideResizeBand(_ event: NSEvent) -> Bool {
+        (window as? DesktopBoard)?.resizeEdge(atWindowPoint: event.locationInWindow) != nil
+    }
+
+    // tracking area 不理会兄弟视图遮挡，网页悬停与 AppKit 默认光标更新会在缩放热区内抢走光标
+    override func cursorUpdate(with event: NSEvent) {
+        guard !isInsideResizeBand(event) else { return }
+        super.cursorUpdate(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard !isInsideResizeBand(event) else { return }
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard !isInsideResizeBand(event) else { return }
+        super.mouseEntered(with: event)
+    }
 }
 
 private final class BoardResizeView: NSView {
-    private static let snapTolerance: CGFloat = 12
     private static let sideReach: CGFloat = 24
     private static let controlReach: CGFloat = 16
     private static let outwardReach: CGFloat = 12
@@ -285,6 +397,8 @@ private final class BoardResizeView: NSView {
         return nil
     }
 
+    func edge(at pointInHost: NSPoint) -> BoardResizeEdge? { resizeEdge(at: convert(pointInHost, from: superview)) }
+
     override func mouseEntered(with event: NSEvent) { refreshCursor(for: event) }
 
     override func mouseExited(with event: NSEvent) {
@@ -294,7 +408,15 @@ private final class BoardResizeView: NSView {
     override func mouseMoved(with event: NSEvent) { refreshCursor(for: event) }
 
     override func mouseDown(with event: NSEvent) {
-        guard let edge = resizeEdge(at: convert(event.locationInWindow, from: nil)) else { return }
+        guard let edge = resizeEdge(at: convert(event.locationInWindow, from: nil)) else {
+            #if DEBUG
+            print("[Gboard resize] down outside band")
+            #endif
+            return
+        }
+        #if DEBUG
+        print("[Gboard resize] down edge=\(edge)")
+        #endif
         dragEdge = edge
         snappedWidth = nil
         snappedHeight = nil
@@ -324,7 +446,7 @@ private final class BoardResizeView: NSView {
         }
         let bypass = event.modifierFlags.contains(.option)
         if edge.horizontal != 0 {
-            let target = bypass ? nil : BoardSizePreset.allCases.map { $0.size.width }.first { $0 >= minimum.width && abs($0 - frame.width) <= Self.snapTolerance }
+            let target = bypass ? nil : BoardPlacementCalculator.snapLength(frame.width, minimum: minimum.width)
             if let target {
                 if target != snappedWidth { hapticFeedback() }
                 frame.size.width = target
@@ -333,7 +455,7 @@ private final class BoardResizeView: NSView {
             snappedWidth = target
         }
         if edge.vertical != 0 {
-            let target = bypass ? nil : BoardSizePreset.allCases.map { $0.size.height }.first { $0 >= minimum.height && abs($0 - frame.height) <= Self.snapTolerance }
+            let target = bypass ? nil : BoardPlacementCalculator.snapLength(frame.height, minimum: minimum.height)
             if let target {
                 if target != snappedHeight { hapticFeedback() }
                 frame.size.height = target
@@ -411,5 +533,34 @@ private enum BoardResizeEdge: CaseIterable {
         case .topLeft: return CGRect(x: bounds.minX, y: bounds.maxY - cornerRadius, width: cornerRadius, height: cornerRadius)
         case .topRight: return CGRect(x: bounds.maxX - cornerRadius, y: bounds.maxY - cornerRadius, width: cornerRadius, height: cornerRadius)
         }
+    }
+}
+
+private final class BoardShellHostView: NSView {
+    var onEffectiveAppearanceChange: (() -> Void)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onEffectiveAppearanceChange?()
+    }
+}
+
+private final class BoardBackdropView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func makeBackingLayer() -> CALayer {
+        guard let backdropClass = NSClassFromString("CABackdropLayer") as? CALayer.Type else { return CALayer() }
+        let layer = backdropClass.init()
+        if layer.responds(to: NSSelectorFromString("setWindowServerAware:")) {
+            layer.setValue(true, forKey: "windowServerAware")
+        }
+        layer.masksToBounds = true
+        return layer
     }
 }

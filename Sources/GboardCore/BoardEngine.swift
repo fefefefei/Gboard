@@ -412,28 +412,21 @@ public final class BoardEngine {
         let today = day(now)
         let open = events.filter { $0["status"] as? String == "open" }
         let overdue = open.filter { isOverdue($0, now: now) }.sorted(by: eventTimeAscending)
-        let pending = open.filter { event in
-            guard !isOverdue(event, now: now) else { return false }
-            let time = eventTime(event)
-            return time.isEmpty || (event["reopenedOn"] as? String ?? String(time.prefix(10))) == today
-        }.sorted { left, right in
-            let leftTime = eventTime(left)
-            let rightTime = eventTime(right)
-            if leftTime.isEmpty && rightTime.isEmpty {
-                let leftCreated = left["createdAt"] as? String ?? ""
-                let rightCreated = right["createdAt"] as? String ?? ""
-                return leftCreated == rightCreated ? recordID(left) < recordID(right) : leftCreated > rightCreated
-            }
-            if leftTime.isEmpty != rightTime.isEmpty { return !leftTime.isEmpty }
-            return eventTimeAscending(left, right)
+        let onTime = open.filter { !isOverdue($0, now: now) }
+        // 第一层必须带排期时间，无排期事件才不会同时落入第一、二层
+        let todayTier = onTime.filter { !eventTime($0).isEmpty && ($0["reopenedOn"] as? String ?? String(eventTime($0).prefix(10))) == today }.sorted(by: eventTimeAscending)
+        let anytimeTier = onTime.filter { eventTime($0).isEmpty }.sorted { left, right in
+            let leftCreated = left["createdAt"] as? String ?? ""
+            let rightCreated = right["createdAt"] as? String ?? ""
+            return leftCreated == rightCreated ? recordID(left) < recordID(right) : leftCreated > rightCreated
         }
+        let futureTier = onTime.filter { $0["kind"] as? String == "adhoc" && String(eventTime($0).prefix(10)) > today && $0["reopenedOn"] as? String != today }.sorted(by: eventTimeAscending)
         let completed = events.filter { $0["status"] as? String == "completed" && ($0["completedAt"] as? String).map { String($0.prefix(10)) } == today }.sorted { ($0["completedAt"] as? String ?? "", recordID($0)) > ($1["completedAt"] as? String ?? "", recordID($1)) }
-        let future = open.filter { $0["kind"] as? String == "adhoc" && !isOverdue($0, now: now) && String(eventTime($0).prefix(10)) > today && $0["reopenedOn"] as? String != today }.sorted(by: eventTimeAscending)
         let archivedEvents = events.filter { $0["status"] as? String == "archived" }
         let archivedRules = rules.filter { $0["status"] as? String == "archived" }
         let archived = (archivedRules + archivedEvents.filter { $0["completedAt"] as? String == nil }).sorted { ($0["archivedAt"] as? String ?? "", recordID($0)) > ($1["archivedAt"] as? String ?? "", recordID($1)) }
         let history = archivedEvents.filter { $0["completedAt"] as? String != nil }.sorted { ($0["completedAt"] as? String ?? "", recordID($0)) > ($1["completedAt"] as? String ?? "", recordID($1)) }
-        return ["overviewPending": pending, "overviewCompleted": completed, "overdue": overdue, "plansRules": rules.filter { $0["status"] as? String == "active" }, "plansEvents": future, "archiveRecords": archived, "archiveCompleted": history]
+        return ["overviewPending": todayTier + anytimeTier + futureTier, "overviewCompleted": completed, "overdue": overdue, "plansRules": rules.filter { $0["status"] as? String == "active" }, "plansEvents": futureTier, "archiveRecords": archived, "archiveCompleted": history]
     }
 
     private func eventTime(_ event: [String: Any]) -> String { event["scheduledAt"] as? String ?? event["dueAt"] as? String ?? "" }

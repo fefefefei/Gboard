@@ -15,11 +15,11 @@ final class DesktopBoardHarness {
     private var services: GboardSystemServices?
     let cursor = TagPickerCursorDouble()
 
-    private init(size: CGSize, extraTags: Int, offscreen: Bool) throws {
+    private init(size: CGSize, extraTags: Int, offscreen: Bool, fixture: [(String, [String: Any])]) throws {
         self.offscreen = offscreen
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
-        try Self.seed(XCTUnwrap(engine), extraTags: extraTags)
+        try Self.seed(XCTUnwrap(engine), extraTags: extraTags, fixture: fixture)
         board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
         do {
             let services = GboardSystemServices(panel: board, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: LayoutNotifications(), launch: LayoutLaunch(), tagPickerCursor: cursor)
@@ -38,8 +38,8 @@ final class DesktopBoardHarness {
         }
     }
 
-    static func loaded(size: CGSize, extraTags: Int = 0, offscreen: Bool = false) async throws -> DesktopBoardHarness {
-        let instance = try DesktopBoardHarness(size: size, extraTags: extraTags, offscreen: offscreen)
+    static func loaded(size: CGSize, extraTags: Int = 0, offscreen: Bool = false, fixture: [(String, [String: Any])] = []) async throws -> DesktopBoardHarness {
+        let instance = try DesktopBoardHarness(size: size, extraTags: extraTags, offscreen: offscreen, fixture: fixture)
         // 光标替身不分离真实鼠标，离屏窗口隔离用户的实体输入。
         if offscreen { instance.board.setFrameOrigin(CGPoint(x: (NSScreen.screens.map { $0.frame.maxX }.max() ?? 0) + 1_000, y: 0)) }
         instance.board.load()
@@ -107,7 +107,7 @@ final class DesktopBoardHarness {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private static func seed(_ engine: BoardEngine, extraTags: Int) throws {
+    private static func seed(_ engine: BoardEngine, extraTags: Int, fixture: [(String, [String: Any])] = []) throws {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         let day = { (offset: Int) in formatter.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date())!) }
@@ -127,6 +127,7 @@ final class DesktopBoardHarness {
             _ = try engine.execute(command: "saveEvent", payload: ["id": "dropped\(index)", "title": "Dropped \(index)"])
             _ = try engine.execute(command: "archiveRecord", payload: ["id": "dropped\(index)", "kind": "event"])
         }
+        for (command, payload) in fixture { _ = try engine.execute(command: command, payload: payload) }
     }
 
     private static let helpers = #"""
@@ -181,8 +182,24 @@ final class DesktopBoardHarness {
                 else document.getElementById('btnToolSettings').click();
                 await settle(MODULES[name]);
             }
+            // 规格镜像：60pt 定高卡、8pt 行列距，分隔线取实测高度加两侧各 8pt，每层从左列另起一行。
+            function gridHomes(list) {
+                const card = 60, gap = 8;
+                const cols = list.getBoundingClientRect().width >= 570 ? 2 : 1;
+                const colW = cols === 2 ? (list.clientWidth - gap) / 2 : list.clientWidth;
+                const homes = [];
+                let accY = 0, colIdx = 0;
+                for (const child of list.children) {
+                    if (child.classList.contains('tier-divider')) { accY += gap * 2 + child.offsetHeight; colIdx = 0; continue; }
+                    if (!child.classList.contains('ex-card') || child.classList.contains('rail-card')) continue;
+                    homes.push([colIdx ? colW + gap : 0, accY]);
+                    colIdx++;
+                    if (colIdx >= cols) { accY += card + gap; colIdx = 0; }
+                }
+                return { cols, colW, homes, height: accY + (colIdx ? card + gap : 0) };
+            }
             const viewName = () => Object.keys(MODULES).find(name => MODULES[name] === shown()?.firstElementChild?.dataset.module);
-            return { pause, waitUntil, shown, visible, isScroller, describe, open, overflow, viewName };
+            return { pause, waitUntil, shown, visible, isScroller, describe, open, overflow, viewName, gridHomes };
         })();
         """#
 }

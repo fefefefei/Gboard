@@ -32,7 +32,7 @@
   width: var(--tag-size);
   height: var(--tag-size);
   border-radius: 50%;
-  color: #ffffff;
+  color: var(--on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -1,26 +1,35 @@
 :root {
   --stage-bg: radial-gradient(110% 90% at 78% 12%, #24211f 0%, #141518 46%, #0b0c0e 100%);
   --board: rgba(23, 23, 25, 0.86);
-  --vessel: rgba(255, 255, 255, 0.044);
-  --card: #1f1f22;
-  --surface: #252529;
+  --vessel: rgba(255, 255, 255, 0.1);
+  --vessel-hover: rgba(255, 255, 255, 0.15);
+  --card: rgba(255, 255, 255, 0.1);
+  --surface: rgba(255, 255, 255, 0.15);
+  --dock-bg: rgba(37, 37, 41, 0.6);
+  --dock-icon: rgba(243, 242, 238, 0.6);
+  --seg-bg: rgba(0, 0, 0, 0.2);
+  --seg-icon: #ffffff;
   --popover: #2a2a2f;
-  --fill-1: rgba(255, 255, 255, 0.075);
-  --fill-2: rgba(255, 255, 255, 0.13);
-  --fill-3: rgba(255, 255, 255, 0.20);
-  --inverse: #f3f2ee;
-  --on-inverse: #141416;
+  --fill-1: rgba(255, 255, 255, 0.2);
+  --fill-2: rgba(255, 255, 255, 0.25);
+  --inverse: #f7f6f3;
+  --on-inverse: #000000;
+  --on-accent: #ffffff;
   --btn-solid: #313133;
-  --text: #f3f2ee;
-  --text-2: rgba(243, 242, 238, 0.72);
-  --muted: rgba(243, 242, 238, 0.54);
-  --muted-2: rgba(243, 242, 238, 0.34);
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.8);
+  --muted: rgba(255, 255, 255, 0.8);
+  --muted-2: rgba(255, 255, 255, 0.8);
   --overdue: #FF4D42;
   --overdue-wash: rgba(255, 77, 66, 0.14);
   --overdue-wash-hover: rgba(255, 77, 66, 0.21);
   --green: #34C759;
   --green-soft: rgba(52, 199, 89, 0.16);
   --green-text: #4cd964;
+  --tag-delete: #FF4D42;
+  --picker-glow: #ebeff4;
+  --confetti-tag: #3898FF;
+  --confetti-gold: #E5A910;
   --perspective-size: 48px;
   --tag-size: 20px;
   --tag-glyph-size: 11px;
@@ -40,23 +49,25 @@
 
 body[data-theme="light"] {
   --stage-bg: radial-gradient(110% 90% at 22% 10%, #e9e6df 0%, #dbd8d0 52%, #ced2d7 100%);
-  --board: rgba(247, 246, 243, 0.90);
-  --vessel: rgba(24, 24, 26, 0.045);
-  --card: #ffffff;
-  --surface: #eceae5;
-  --popover: #f7f6f3;
-  --fill-1: rgba(24, 24, 26, 0.065);
-  --fill-2: rgba(24, 24, 26, 0.11);
-  --fill-3: rgba(24, 24, 26, 0.17);
-  --inverse: #18181a;
-  --on-inverse: #f7f6f3;
+  --board: rgba(247, 246, 243, 0.8);
+  --vessel: rgba(255, 255, 255, 0.16);
+  --vessel-hover: rgba(255, 255, 255, 0.24);
+  --card: rgba(0, 0, 0, 0.15);
+  --surface: rgba(0, 0, 0, 0.2);
+  --dock-bg: rgba(0, 0, 0, 0.4);
+  --dock-icon: #ffffff;
+  --seg-bg: rgba(0, 0, 0, 0.2);
+  --seg-icon: rgba(255, 255, 255, 0.8);
+  --popover: #e9e6e0;
+  --fill-1: rgba(255, 255, 255, 0.25);
+  --fill-2: rgba(255, 255, 255, 0.35);
   --btn-solid: #dcdbd8;
-  --text: #18181a;
-  --text-2: rgba(24, 24, 26, 0.74);
-  --muted: rgba(24, 24, 26, 0.56);
-  --muted-2: rgba(24, 24, 26, 0.36);
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.8);
+  --muted: rgba(255, 255, 255, 0.8);
+  --muted-2: rgba(255, 255, 255, 0.8);
   --overdue: #D92D20;
-  --overdue-wash: rgba(217, 45, 32, 0.095);
+  --overdue-wash: rgba(217, 45, 32, 0.094);
   --overdue-wash-hover: rgba(217, 45, 32, 0.145);
   --green: #1F8B4C;
   --green-soft: rgba(31, 139, 76, 0.13);
@@ -80,6 +91,12 @@ body {
   background: var(--stage-bg);
   overflow-x: hidden;
   transition: background 0.35s ease, color 0.25s ease;
+}
+/* 主题切换期间统一过渡颜色，结束后移除，避免影响常规动效 */
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease !important;
 }
 .tabular { font-variant-numeric: tabular-nums; }
 

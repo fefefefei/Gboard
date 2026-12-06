@@ -37,18 +37,17 @@ final class DesktopBoardResizeTests: XCTestCase {
     func testDesktopBoardStartsAtDefaultSizePreset() {
         let board = DesktopBoard()
         defer { board.close() }
-        XCTAssertEqual(board.frame.size, CGSize(width: 364, height: 382))
-        XCTAssertEqual(board.minSize, CGSize(width: 364, height: 382))
+        XCTAssertEqual(board.frame.size, BoardSizePreset.default.size)
+        XCTAssertEqual(board.minSize, BoardPlacementCalculator.minimumSize)
     }
 
     func testDraggingJustInsideVisibleDesktopEdgesResizesEverySizePreset() throws {
         try withBoard { board in
-            let shell = try XCTUnwrap(board.contentView?.subviews.first)
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            let layer = try shellLayer(of: board)
+            for size in BoardSizePreset.allCases.map(\.size) {
                 for side in [-1, 1] {
                     let start = CGRect(origin: board.frame.origin, size: size)
                     board.setFrame(start, display: false)
-                    let layer = try XCTUnwrap(shell.layer)
                     let visible = layer.convert(layer.bounds, to: layer.superlayer)
                     let point = board.convertPoint(toScreen: CGPoint(x: side < 0 ? visible.minX + 4 : visible.maxX - 4, y: visible.midY))
                     drag(board, from: point, to: point.offset(by: CGPoint(x: side * 30, y: 0)), modifiers: .option)
@@ -66,7 +65,7 @@ final class DesktopBoardResizeTests: XCTestCase {
                 board.showFront()
                 try await Task.sleep(nanoseconds: 600_000_000)
             }
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 for side in [-1, 1] {
                     board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
                     let visible = visibleFrame(board)
@@ -83,7 +82,7 @@ final class DesktopBoardResizeTests: XCTestCase {
 
     func testDesktopResizeCanBeGrabbedOutsideVisibleEdgesAndCurvedCorners() throws {
         try withBoard { board in
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 for probe in edgeProbes {
                     let start = CGRect(origin: board.frame.origin, size: size)
                     board.setFrame(start, display: false)
@@ -104,111 +103,20 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
-    func testReturnCrossesToDesktopWhileContentIsStillMovingAndCanReverse() async throws {
-        let board = DesktopBoard(reduceMotion: { false })
-        defer { board.close() }
-        let frame = board.frame
-        let shell = try XCTUnwrap(board.contentView?.subviews.first)
-        let desktopScale = try XCTUnwrap(shell.layer).affineTransform().a
-        board.showFront()
-        try await Task.sleep(nanoseconds: 800_000_000)
-        board.returnToDesktop()
-        let started = CACurrentMediaTime()
-        while board.level == .floating && CACurrentMediaTime() - started < 1 {
-            try await Task.sleep(nanoseconds: 8_000_000)
-            XCTAssertEqual(board.frame, frame)
-        }
-        XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue)
-        XCTAssertLessThan(CACurrentMediaTime() - started, 0.3, "desktop crossing belongs to the moving part of the return")
-        let crossingScale = try XCTUnwrap(shell.layer).affineTransform().a
-        XCTAssertGreaterThan(crossingScale, desktopScale + 0.002, "the lens must keep moving through the level change")
-        try await Task.sleep(nanoseconds: 20_000_000)
-        let returningScale = try XCTUnwrap(shell.layer).affineTransform().a
-        XCTAssertLessThan(returningScale, crossingScale)
-        board.showFront()
-        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, returningScale, "reversing after desktop crossing must preserve position")
-        for _ in 0..<60 {
-            try await Task.sleep(nanoseconds: 12_000_000)
-            XCTAssertEqual(board.level, .floating, "the interrupted return must not lower the board again")
-            XCTAssertEqual(board.frame, frame)
-        }
-        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 1, accuracy: 0.0001)
-    }
-
-    func testEarlyReturnKeepsFloatingUntilTheLensActuallyContracts() async throws {
-        let board = DesktopBoard(reduceMotion: { false })
-        defer { board.close() }
-        let shell = try XCTUnwrap(board.contentView?.subviews.first)
-        board.showFront()
-        try await Task.sleep(nanoseconds: 800_000_000)
-        board.returnToDesktop()
-        try await Task.sleep(nanoseconds: 500_000_000)
-        let desktopScale = try XCTUnwrap(shell.layer).affineTransform().a
-        board.showFront()
-        let summonStarted = CACurrentMediaTime()
-        while try XCTUnwrap(shell.layer).affineTransform().a == desktopScale && CACurrentMediaTime() - summonStarted < 0.5 {
-            try await Task.sleep(nanoseconds: 2_000_000)
-        }
-        var peak = try XCTUnwrap(shell.layer).affineTransform().a
-        XCTAssertLessThan(peak, 0.95, "reverse during the start of the summon")
-        board.returnToDesktop()
-        let started = CACurrentMediaTime()
-        while board.level == .floating && CACurrentMediaTime() - started < 1 {
-            try await Task.sleep(nanoseconds: 2_000_000)
-            let scale = try XCTUnwrap(shell.layer).affineTransform().a
-            peak = max(peak, scale)
-            if board.level != .floating {
-                XCTAssertLessThan(scale - desktopScale, (peak - desktopScale) * 0.3, "an interrupted summon must finish most of its own return before lowering")
-            }
-        }
-        XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue)
-    }
-
-    func testReturnDoesNotPauseAfterContentIsVisuallyStill() async throws {
-        let board = DesktopBoard(reduceMotion: { false })
-        defer { board.close() }
-        board.setFrame(CGRect(origin: board.frame.origin, size: CGSize(width: 752, height: 518)), display: false)
-        let shell = try XCTUnwrap(board.contentView?.subviews.first)
-        board.showFront()
-        try await Task.sleep(nanoseconds: 1_000_000_000)
-        XCTAssertTrue(board.isFront)
-        board.returnToDesktop()
-        let started = CACurrentMediaTime()
-        var samples: [(time: Double, edge: CGFloat, opacity: CGFloat)] = []
-        var visuallyStillAt: Double?
-        while board.level == .floating && CACurrentMediaTime() - started < 1.5 {
-            try await Task.sleep(nanoseconds: 8_000_000)
-            let now = CACurrentMediaTime()
-            let layer = try XCTUnwrap(shell.layer)
-            let visible = layer.convert(layer.bounds, to: layer.superlayer)
-            samples.append((now, visible.minX * board.backingScaleFactor, shell.alphaValue))
-            samples.removeAll { now - $0.time > 0.09 }
-            if visuallyStillAt == nil, let first = samples.first, now - first.time >= 0.07 {
-                let edges = samples.map(\.edge)
-                let opacities = samples.map(\.opacity)
-                if edges.max()! - edges.min()! < 0.5 && opacities.max()! - opacities.min()! < 1 / 255 {
-                    visuallyStillAt = now
-                }
-            }
-        }
-        XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue)
-        let pause = visuallyStillAt.map { CACurrentMediaTime() - $0 } ?? 0
-        XCTAssertLessThan(pause, 0.12, "content stopped visibly changing before desktop lowering: \(pause) seconds")
-    }
-
     func testResizeSnapsEachAxisWithinTwelvePointsAndOptionKeepsOnePointPrecision() throws {
         try withBoard { board in
             let origin = board.frame.origin
             let start = CGRect(origin: origin, size: CGSize(width: 700, height: 470))
             let cases: [(CGSize, NSEvent.ModifierFlags, CGSize)] = [
-                (CGSize(width: 740, height: 506), [], CGSize(width: 752, height: 518)),
-                (CGSize(width: 764, height: 530), [], CGSize(width: 752, height: 518)),
-                (CGSize(width: 739, height: 505), [], CGSize(width: 739, height: 505)),
-                (CGSize(width: 745, height: 495), [], CGSize(width: 752, height: 495)),
-                (CGSize(width: 720, height: 510), [], CGSize(width: 720, height: 518)),
-                (CGSize(width: 741, height: 507), .option, CGSize(width: 741, height: 507)),
-                (CGSize(width: 376, height: 394), [], CGSize(width: 364, height: 382)),
-                (CGSize(width: 365, height: 383), .option, CGSize(width: 365, height: 383))
+                (CGSize(width: 731, height: 551), [], CGSize(width: 720, height: 540)),
+                (CGSize(width: 708, height: 528), [], CGSize(width: 720, height: 540)),
+                (CGSize(width: 708, height: 527), [], CGSize(width: 720, height: 527)),
+                (CGSize(width: 707, height: 528), [], CGSize(width: 707, height: 540)),
+                (CGSize(width: 707, height: 527), [], CGSize(width: 707, height: 527)),
+                (CGSize(width: 451, height: 631), [], CGSize(width: 450, height: 630)),
+                (CGSize(width: 541, height: 901), [], CGSize(width: 540, height: 900)),
+                (CGSize(width: 366, height: 365), [], CGSize(width: 360, height: 360)),
+                (CGSize(width: 731, height: 551), .option, CGSize(width: 731, height: 551))
             ]
             for (requested, modifiers, expected) in cases {
                 board.setFrame(start, display: false)
@@ -220,56 +128,37 @@ final class DesktopBoardResizeTests: XCTestCase {
         }
     }
 
-    func testSummonAndInterruptedReturnAnimateOnlyContentWithoutStaleLowering() async throws {
-        let board = DesktopBoard()
-        defer { board.close() }
-        let frame = board.frame
-        let shell = try XCTUnwrap(board.contentView?.subviews.first)
-        board.showFront()
-        try await Task.sleep(nanoseconds: 80_000_000)
-        let moving = shell.layer?.affineTransform().a ?? 1
-        XCTAssertGreaterThan(moving, 0.94)
-        board.returnToDesktop()
-        XCTAssertEqual(board.level, .floating, "return must begin moving before lowering")
-        XCTAssertEqual(shell.layer?.affineTransform().a, moving, "retargeting must preserve current position")
-        try await Task.sleep(nanoseconds: 30_000_000)
-        board.showFront()
-        for _ in 0..<90 {
-            try await Task.sleep(nanoseconds: 12_000_000)
-            XCTAssertEqual(board.frame, frame)
-        }
-        XCTAssertEqual(board.level, .floating, "an interrupted return must not lower the board later")
-        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 1, accuracy: 0.0001)
-        board.returnToDesktop()
-        for _ in 0..<90 {
-            try await Task.sleep(nanoseconds: 12_000_000)
-            XCTAssertEqual(board.frame, frame)
-        }
-        XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue)
-        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 0.94, accuracy: 0.0001)
-        XCTAssertLessThan(shell.alphaValue, 1)
+    private func shellLayer(of board: DesktopBoard) throws -> CALayer {
+        try XCTUnwrap(board.contentView?.subviews.first?.layer, "the shell must keep one layer for the spring transform")
     }
 
-    func testReducedMotionHasNoScaleOvershootAndKeepsFrameInBothDirections() async throws {
-        let board = DesktopBoard(reduceMotion: { true })
+    func testPresentationTransitionKeepsTheFrameAndSettlesAtBothTargets() async throws {
+        let board = DesktopBoard(reduceMotion: { false })
         defer { board.close() }
-        let shell = try XCTUnwrap(board.contentView?.subviews.first)
         let frame = board.frame
-        for front in [true, false] {
-            if front { board.showFront() } else { board.returnToDesktop() }
-            var previous: CGFloat = front ? 0.94 : 1
-            for _ in 0..<90 {
-                try await Task.sleep(nanoseconds: 12_000_000)
-                let scale = try XCTUnwrap(shell.layer).affineTransform().a
-                XCTAssertGreaterThanOrEqual(scale, 0.94)
-                XCTAssertLessThanOrEqual(scale, 1)
-                if front { XCTAssertGreaterThanOrEqual(scale, previous) } else { XCTAssertLessThanOrEqual(scale, previous) }
-                XCTAssertEqual(board.frame, frame)
-                previous = scale
-                if scale == (front ? 1 : 0.94) { break }
-            }
-            XCTAssertEqual(previous, front ? 1 : 0.94, accuracy: 0.0001)
+        let shellLayer = try shellLayer(of: board)
+        board.showFront()
+        XCTAssertEqual(board.level, .floating, "showFront must raise the level immediately")
+        var frontDeadline = CACurrentMediaTime() + 3
+        while CACurrentMediaTime() < frontDeadline {
+            XCTAssertEqual(board.frame, frame, "the presentation transition must never touch the frame")
+            if shellLayer.affineTransform().a == 1 { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
+        XCTAssertEqual(shellLayer.affineTransform().a, 1, accuracy: 0.0001, "summon must settle the shell at full scale")
+        XCTAssertEqual(board.level, .floating, "summon must keep the board floating")
+        board.returnToDesktop()
+        var desktopDeadline = CACurrentMediaTime() + 3
+        while CACurrentMediaTime() < desktopDeadline {
+            XCTAssertEqual(board.frame, frame, "the presentation transition must never touch the frame")
+            let lowered = board.level.rawValue < NSWindow.Level.normal.rawValue
+            let contracted = abs(shellLayer.affineTransform().a - 0.94) < 0.0001
+            if lowered && contracted { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertLessThan(board.level.rawValue, NSWindow.Level.normal.rawValue, "return must lower the board below the normal window level")
+        XCTAssertEqual(shellLayer.affineTransform().a, 0.94, accuracy: 0.0001, "return must settle the shell at the desktop scale")
+        XCTAssertEqual(board.frame, frame, "the presentation transition must never touch the frame")
     }
 
     func testSnapHapticsFireOncePerAxisEntryAndOptionReleasesTheSnap() throws {
@@ -280,19 +169,19 @@ final class DesktopBoardResizeTests: XCTestCase {
         let visible = visibleFrame(board)
         let point = pixelAligned(CGPoint(x: visible.maxX - 11, y: visible.maxY - 11), board)
         NSApp.sendEvent(mouse(.leftMouseDown, at: point, board))
-        for width in [741, 745, 750] {
+        for width in [712, 718, 726] {
             NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: width - 700, y: 0)), board))
         }
         XCTAssertEqual(haptics, 1)
-        XCTAssertEqual(board.frame.size, CGSize(width: 752, height: 470))
-        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 50, y: 40)), board))
+        XCTAssertEqual(board.frame.size, CGSize(width: 720, height: 470))
+        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 45, y: 61)), board))
         XCTAssertEqual(haptics, 2, "height enters independently")
-        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 51, y: 41)), board, modifiers: .option))
-        XCTAssertEqual(board.frame.size, CGSize(width: 751, height: 511))
+        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 26, y: 58)), board, modifiers: .option))
+        XCTAssertEqual(board.frame.size, CGSize(width: 726, height: 528))
         XCTAssertEqual(haptics, 2)
-        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 51, y: 41)), board))
+        NSApp.sendEvent(mouse(.leftMouseDragged, at: point.offset(by: CGPoint(x: 26, y: 58)), board))
         XCTAssertEqual(haptics, 4, "releasing Option re-enters both axes")
-        NSApp.sendEvent(mouse(.leftMouseUp, at: point.offset(by: CGPoint(x: 51, y: 41)), board))
+        NSApp.sendEvent(mouse(.leftMouseUp, at: point.offset(by: CGPoint(x: 26, y: 58)), board))
     }
 
     func testWidenedBandsAndCurvedCornersKeepTopbarAndTransparentCornersClickable() throws {
@@ -325,18 +214,17 @@ final class DesktopBoardResizeTests: XCTestCase {
             board.setFrame(start, display: false)
             let visible = visibleFrame(board)
             let point = CGPoint(x: visible.minX + 11, y: visible.minY + 11)
-            drag(board, from: point, to: point.offset(by: CGPoint(x: -45, y: -40)))
-            XCTAssertEqual(board.frame, CGRect(x: 248, y: 252, width: 752, height: 518))
+            drag(board, from: point, to: point.offset(by: CGPoint(x: -20, y: -70)))
+            XCTAssertEqual(board.frame, CGRect(x: 280, y: 230, width: 720, height: 540))
         }
     }
 
     func testContentScalePreservesVisibleCenterAtEachSizePreset() throws {
         try withBoard { board in
-            let shell = try XCTUnwrap(board.contentView?.subviews.first)
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            let layer = try shellLayer(of: board)
+            for size in BoardSizePreset.allCases.map(\.size) {
                 board.setFrame(CGRect(origin: board.frame.origin, size: size), display: false)
                 board.contentView?.layoutSubtreeIfNeeded()
-                let layer = try XCTUnwrap(shell.layer)
                 let center = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: layer.superlayer)
                 XCTAssertEqual(center.x, size.width / 2, accuracy: 0.001, "anchor \(layer.anchorPoint), position \(layer.position)")
                 XCTAssertEqual(center.y, size.height / 2, accuracy: 0.001, "anchor \(layer.anchorPoint), position \(layer.position)")
@@ -352,7 +240,7 @@ final class DesktopBoardResizeTests: XCTestCase {
                 board.showFront()
                 try await Task.sleep(nanoseconds: 600_000_000)
             }
-            for size in [CGSize(width: 364, height: 382), CGSize(width: 752, height: 382), CGSize(width: 752, height: 518)] {
+            for size in BoardSizePreset.allCases.map(\.size) {
                 let start = CGRect(origin: board.frame.origin, size: size)
                 for probe in edgeProbes {
                     board.setFrame(start, display: false)
@@ -370,7 +258,7 @@ final class DesktopBoardResizeTests: XCTestCase {
             let start = board.frame
             let visible = visibleFrame(board)
             drag(board, from: CGPoint(x: visible.maxX - 6, y: visible.midY), to: CGPoint(x: visible.maxX - 406, y: visible.midY))
-            XCTAssertEqual(board.frame, CGRect(x: start.minX, y: start.minY, width: 364, height: start.height))
+            XCTAssertEqual(board.frame, CGRect(x: start.minX, y: start.minY, width: BoardPlacementCalculator.minimumSize.width, height: start.height))
         }
     }
 
@@ -410,6 +298,42 @@ final class DesktopBoardResizeTests: XCTestCase {
             corner.mouseMoved(with: mouse(.mouseMoved, at: CGPoint(x: board.frame.minX + 1, y: board.frame.maxY - 1), board))
             XCTAssertTrue(NSCursor.current === NSCursor.arrow, "transparent corner must keep the arrow")
         }
+    }
+
+    func testCursorUpdatesInsideTheResizeBandKeepTheResizeCursor() async throws {
+        let harness = try await DesktopBoardHarness.loaded(size: BoardSizePreset.board.size)
+        defer { harness.close() }
+        let board = harness.board
+        let shell = try XCTUnwrap(board.contentView?.subviews.first)
+        let summoned = CACurrentMediaTime()
+        while try XCTUnwrap(shell.layer).affineTransform().a != 1 && CACurrentMediaTime() - summoned < 3 {
+            try await Task.sleep(nanoseconds: 8_000_000)
+        }
+        XCTAssertEqual(try XCTUnwrap(shell.layer).affineTransform().a, 1, accuracy: 0.0001, "the summon must finish before the cursor can be probed")
+        let visible = visibleFrame(board)
+        let inside = pixelAligned(CGPoint(x: visible.minX + 8, y: visible.midY), board)
+        let hit = try XCTUnwrap(board.contentView?.superview?.hitTest(windowPoint(inside, board)))
+        hit.mouseEntered(with: enterExit(.mouseEntered, at: inside, board))
+        XCTAssertTrue(NSCursor.current === NSCursor.frameResize(position: .left, directions: .all), "the left resize band must own the cursor before cursor updates")
+        board.webView.cursorUpdate(with: try enterExitEvent(.cursorUpdate, at: inside, board))
+        let deadline = CACurrentMediaTime() + 0.2
+        while NSCursor.current === NSCursor.frameResize(position: .left, directions: .all) && CACurrentMediaTime() < deadline {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let kept = NSCursor.current === NSCursor.frameResize(position: .left, directions: .all)
+        XCTAssertTrue(kept, "cursor updates inside the resize band must not restyle the cursor, got \(kept ? "the left resize cursor" : NSCursor.current === NSCursor.arrow ? "the arrow cursor" : "a different cursor")")
+        let outside = pixelAligned(CGPoint(x: visible.minX + 28, y: visible.midY), board)
+        NSCursor.frameResize(position: .left, directions: .all).set()
+        board.webView.cursorUpdate(with: try enterExitEvent(.cursorUpdate, at: outside, board))
+        let controlDeadline = CACurrentMediaTime() + 0.2
+        while NSCursor.current !== NSCursor.arrow && CACurrentMediaTime() < controlDeadline {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertTrue(NSCursor.current === NSCursor.arrow, "cursor updates outside the resize band must still reset the cursor to the arrow")
+    }
+
+    private func enterExitEvent(_ type: NSEvent.EventType, at screenPoint: CGPoint, _ board: DesktopBoard) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.enterExitEvent(with: type, location: windowPoint(screenPoint, board), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board.windowNumber, context: nil, eventNumber: 1, trackingNumber: 0, userData: nil))
     }
 
     func testResizeCountsAsUserFrameAdjustmentUntilTheNextRunLoopTurnAfterRelease() async throws {

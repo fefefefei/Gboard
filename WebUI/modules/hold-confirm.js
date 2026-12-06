@@ -7,7 +7,9 @@ function spawnConfetti(btnEl, tagColor) {
   const rect = btnEl.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
-  const palette = ['#34C759', '#4cd964', '#ffffff', tagColor || '#3898FF', '#E5A910'];
+  const styles = getComputedStyle(btnEl);
+  const token = name => styles.getPropertyValue(name).trim();
+  const palette = [token('--green'), token('--green-text'), token('--on-accent'), tagColor || token('--confetti-tag'), token('--confetti-gold')];
 
   for (let i = 0; i < 8; i++) {
     const dot = document.createElement('span');

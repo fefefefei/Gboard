@@ -9,6 +9,15 @@ import { nativeCommand, reportNativeError } from './native-state.js';
 import { simNow } from './preview-store.js';
 import { bindHoldConfirmBtn, bindHoldToArchiveBtn } from './hold-confirm.js';
 
+const CARD_GAP = 8;
+const TWO_COLUMN_MIN = 570;
+// 分层分隔线上下留白与卡片行距同源
+const DIVIDER_SPACE = CARD_GAP;
+// 列表子元素按 DOM 顺序对应到分隔线或行，未注册的子元素忽略
+const listItems = (el, rowsByCard) => [...el.children].flatMap(child =>
+  child.classList.contains('tier-divider') ? [{ divider: child }] : rowsByCard.has(child) ? [{ row: rowsByCard.get(child) }] : []);
+const liveRows = container => container.items.flatMap(item => item.row && !item.row.exiting ? [item.row] : []);
+
 let focusDeck;
 function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview }) {
   let rows = [];
@@ -17,29 +26,59 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   const hasPendingExits = () => pendingExits.size > 0;
   let departures = [];
   const detailFades = new Map();
+  // 窗口 resize 事件可能早于 web 布局，容器尺寸观察才保证跨档重排
+  const gridObserver = new ResizeObserver(() => remeasureTargets());
+
+  // 行主序网格落点与容器高度的唯一来源；分隔线重开一行并计入高度
+  function stackHomes(container) {
+    const width = container.el.clientWidth;
+    const cols = width >= TWO_COLUMN_MIN && !container.el.closest('.compressed') ? 2 : 1;
+    const colW = cols === 2 ? (width - CARD_GAP) / 2 : width;
+    let accY = 0;
+    let colIdx = 0;
+    let rowH = 0;
+    container.items.forEach(item => {
+      if (item.divider) {
+        item.divider.style.transform = `translateY(${accY + DIVIDER_SPACE}px)`;
+        accY += DIVIDER_SPACE * 2 + item.divider.offsetHeight;
+        colIdx = 0;
+        return;
+      }
+      const r = item.row;
+      if (r.exiting) return;
+      if (!colIdx) rowH = r.baseH;
+      r.homeX = colIdx ? colW + CARD_GAP : 0;
+      r.homeY = accY;
+      colIdx += 1;
+      if (colIdx >= cols) { accY += rowH + CARD_GAP; colIdx = 0; }
+    });
+    if (colIdx) accY += rowH + CARD_GAP;
+    container.cols = cols;
+    container.colW = colW;
+    container.totalH = Math.max(40, accY);
+  }
 
   function registerContainer(el, colType) {
     const cards = [...el.querySelectorAll('.ex-card')];
-    const gap = 8;
-    let accY = 0;
-
     const cardMeta = cards.map((card, idx) => {
       const head = card.querySelector('.ex-head') || card;
       const more = card.querySelector('.ex-more');
-      const baseH = Math.max(36, Math.ceil(head.getBoundingClientRect().height));
-      const fullH = baseH;
-      const homeY = accY;
-      accY += baseH + gap;
-      return { card, head, more, baseH, fullH, homeY, idx, id: card.dataset.cardId };
+      // offsetHeight 不含缩放，聚焦态重排也不会测到 1.018 的放大高度
+      const baseH = Math.max(36, head.offsetHeight);
+      return { card, head, more, baseH, idx, id: card.dataset.cardId };
     });
+    const metaByCard = new Map(cardMeta.map(m => [m.card, m]));
+    const container = { el, colType, totalH: 40 };
+    // 行对象创建时要读落点，所以先借测量对象算一遍，建好行后再把 items 指向行
+    container.items = listItems(el, metaByCard);
+    stackHomes(container);
+    container.cw = mk(container.colW, TOKENS.cardPosition);
 
     const focusedMeta = ui.focusedId ? cardMeta.find(m => m.id === ui.focusedId) : null;
     const sameColFocused = Boolean(focusedMeta);
-    const deltaH = focusedMeta ? (focusedMeta.fullH - focusedMeta.baseH) : 0;
 
     cardMeta.forEach(m => {
       const isFocused = ui.focusedId === m.id;
-      const initY = isFocused ? m.homeY : (sameColFocused && m.idx > focusedMeta.idx ? m.homeY + deltaH : m.homeY);
 
       const r = {
         id: m.id,
@@ -48,24 +87,27 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         head: m.head,
         more: m.more,
         baseH: m.baseH,
-        fullH: m.fullH,
+        homeX: m.homeX,
         homeY: m.homeY,
+        cw: container.cw,
         idx: m.idx,
         bh: mk(m.baseH, [260, 24]),
-        p: mk(isFocused ? 1 : 0, [240, 21]),
         a: mk(isFocused ? 1 : 0, [260, 28]),
-        y: mk(initY, TOKENS.cardPosition),
+        x: mk(m.homeX, TOKENS.cardPosition),
+        y: mk(m.homeY, TOKENS.cardPosition),
         drop: mk(viewState.columnEntering && el.closest('.compressed') ? -1 : 0, TOKENS.columnFall),
         arrivalTravel: m.homeY + m.baseH + 24,
         o: mk(sameColFocused ? (isFocused ? 1 : 0.56) : 1, TOKENS.cardFade),
         s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, [300, 26])
       };
       m.card.style.height = m.baseH + 'px';
-      m.card.style.transform = `translateY(${initY + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
+      m.card.style.width = container.colW + 'px';
+      m.card.style.transform = `translate(${m.homeX}px, ${m.homeY + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
       m.card.style.opacity = String(r.o.x);
       m.card.style.zIndex = isFocused ? 6 : 1;
       m.card.classList.toggle('expanded', isFocused);
       m.card.classList.toggle('recessed', sameColFocused && !isFocused);
+      m.row = r;
       rows.push(r);
       if (viewState.columnEntering && el.closest('.compressed')) {
         const groupDelay = el.closest('.compressed') ? 0 : 0.10;
@@ -84,36 +126,27 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       bindCardActions(m.card, r);
     });
 
-    const totalH = Math.max(40, accY);
-    listContainers.push({ el, totalH, colType });
-    el.style.minHeight = Math.ceil(totalH + (sameColFocused ? deltaH + 8 : 0)) + 'px';
+    container.items = listItems(el, new Map(cardMeta.map(m => [m.card, m.row])));
+
+    listContainers.push(container);
+    gridObserver.observe(el);
+    el.style.minHeight = Math.ceil(container.totalH) + 'px';
   }
 
   function remeasureTargets() {
     if (!rows.length) return;
-    const gap = 8;
-    const focusedRow = ui.focusedId ? rows.find(x => x.id === ui.focusedId && !x.exiting) : null;
     listContainers.forEach(c => {
-      const colRows = rows.filter(r => r.colType === c.colType && !r.exiting);
-      let accY = 0;
-      colRows.forEach(r => {
-        const nextBase = Math.max(36, Math.ceil(r.more ? r.head.getBoundingClientRect().height : r.el.scrollHeight));
+      liveRows(c).forEach(r => {
+        const nextBase = Math.max(36, r.more ? r.head.offsetHeight : r.el.scrollHeight);
         r.baseH = nextBase;
         r.bh.t = nextBase;
-        r.fullH = nextBase;
-        r.homeY = accY;
-        accY += nextBase + gap;
       });
-      const focusedHere = focusedRow && focusedRow.colType === c.colType;
-      const deltaH = focusedHere ? (focusedRow.fullH - focusedRow.baseH) : 0;
-      colRows.forEach(r => {
-        if (focusedHere && r.idx > focusedRow.idx) {
-          r.y.t = r.homeY + deltaH;
-        } else {
-          r.y.t = r.homeY;
-        }
+      stackHomes(c);
+      c.cw.t = c.colW;
+      liveRows(c).forEach(r => {
+        r.x.t = r.homeX;
+        r.y.t = r.homeY;
       });
-      c.totalH = Math.max(40, accY);
     });
   }
 
@@ -122,13 +155,12 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     ui.lastAction = id ? `focus-card:${id}` : 'focus-collapse';
     engine.activeToken = id ? 'expand-card(240,21)' : 'collapse-card(240,21)';
     const activeRow = id ? rows.find(x => x.id === id && !x.exiting) : null;
-    const deltaH = activeRow ? (activeRow.fullH - activeRow.baseH) : 0;
 
     rows.forEach(r => {
       if (r.exiting) return;
       if (!id) {
         r.a.t = 0;
-        r.p.t = 0;
+        r.x.t = r.homeX;
         r.y.t = r.homeY;
         r.o.t = 1;
         r.s.t = 1;
@@ -138,7 +170,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         r.el.classList.add('expanded');
         r.el.classList.remove('recessed');
         r.el.style.zIndex = 6;
-        r.p.t = 1;
+        r.x.t = r.homeX;
         r.y.t = r.homeY;
         r.o.t = 1;
         r.s.t = 1.018;
@@ -146,7 +178,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
 
         const scroller = r.el.closest('.ex-list-scroll');
         if (scroller) {
-          const needBottom = r.homeY + r.fullH + 12;
+          const needBottom = r.homeY + r.baseH + 12;
           const visBottom = scroller.scrollTop + scroller.clientHeight;
           if (needBottom > visBottom) {
             scroller.scrollTo({ top: Math.max(0, needBottom - scroller.clientHeight), behavior: engine.reduceMotion ? 'auto' : 'smooth' });
@@ -159,15 +191,15 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         r.el.classList.add('recessed');
         r.el.style.zIndex = 1;
         r.a.t = 0;
-        r.p.t = 0;
         r.o.t = 0.56;
         r.s.t = 0.968;
-        r.y.t = r.idx > activeRow.idx ? r.homeY + deltaH : r.homeY;
+        r.x.t = r.homeX;
+        r.y.t = r.homeY;
       } else {
         r.el.classList.remove('expanded', 'recessed');
         r.el.style.zIndex = 1;
         r.a.t = 0;
-        r.p.t = 0;
+        r.x.t = r.homeX;
         r.y.t = r.homeY;
         r.o.t = 1;
         r.s.t = 1;
@@ -194,26 +226,21 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     r.o.t = 0;
     r.s.t = 0.96;
     r.a.t = 0;
-    r.p.t = 0;
     ui.focusedId = null;
 
-    const gap = 8;
-    let accY = 0;
-    rows.forEach(item => {
-      if (item.colType !== r.colType || item.exiting) return;
-      item.homeY = accY;
-      item.y.t = accY;
-      accY += item.baseH + gap;
-      item.a.t = 0;
-      item.p.t = 0;
-      item.o.t = 1;
-      item.s.t = 1;
-      item.el.classList.remove('expanded', 'recessed');
-      item.el.style.zIndex = 1;
-    });
-    const cRec = listContainers.find(c => c.colType === r.colType);
-    if (cRec) cRec.totalH = Math.max(0, accY);
-
+    const container = listContainers.find(c => c.colType === r.colType);
+    if (container) {
+      stackHomes(container);
+      liveRows(container).forEach(row => {
+        row.x.t = row.homeX;
+        row.y.t = row.homeY;
+        row.a.t = 0;
+        row.o.t = 1;
+        row.s.t = 1;
+        row.el.classList.remove('expanded', 'recessed');
+        row.el.style.zIndex = 1;
+      });
+    }
   }
 
   function bindCardActions(card, row) {
@@ -318,13 +345,15 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   function reset() {
     rows.forEach(r => {
       engine.springs.delete(r.bh);
-      engine.springs.delete(r.p);
       engine.springs.delete(r.a);
+      engine.springs.delete(r.x);
       engine.springs.delete(r.y);
       engine.springs.delete(r.drop);
       engine.springs.delete(r.o);
       engine.springs.delete(r.s);
     });
+    listContainers.forEach(c => engine.springs.delete(c.cw));
+    gridObserver.disconnect();
     rows = [];
     listContainers = [];
   }
@@ -350,7 +379,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   function frameRender() {
     const settled = spring => Math.abs(spring.x - spring.t) < 0.01 && Math.abs(spring.v) < 0.04;
     const finished = [...pendingExits].filter(entry => !entry.row.el.isConnected ||
-      (settled(entry.row.o) && rows.filter(r => !r.exiting).every(r => settled(r.y) && settled(r.s))));
+      (settled(entry.row.o) && rows.filter(r => !r.exiting).every(r => settled(r.x) && settled(r.y) && settled(r.s))));
     finished.forEach(entry => pendingExits.delete(entry));
     finished.forEach(entry => entry.commit?.());
     const rail = viewState.activePane?.querySelector('.col-pane.compressed');
@@ -381,16 +410,15 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     }
     if (rail) rail.style.transform = `scale(${railPress.x.toFixed(4)})`;
     if (!rows.length) return;
-    const focusedRow = ui.focusedId ? rows.find(x => x.id === ui.focusedId) : null;
     rows.forEach(r => {
-      const p = r.p.x;
-      const height = Math.max(36, r.bh.x + p * (r.fullH - r.bh.x));
+      const height = Math.max(36, r.bh.x);
       const y = rowPosition(r);
       const railOpacity = r.colType === 'overview-rail' && railMetrics
         ? railBadgeOpacity(railMetrics.listTop + y + height / 2, railMetrics.height, railMetrics.badgeSize)
         : 1;
       r.el.style.height = f2(height) + 'px';
-      r.el.style.transform = `translateY(${f2(y)}px) scale(${r.s.x.toFixed(4)})`;
+      r.el.style.width = f2(r.cw.x) + 'px';
+      r.el.style.transform = `translate(${f2(r.x.x)}px, ${f2(y)}px) scale(${r.s.x.toFixed(4)})`;
       r.el.style.opacity = (clamp(r.o.x, 0, 1) * railOpacity).toFixed(3);
       r.el.style.pointerEvents = r.exiting || Math.abs(r.drop.x) > 0.02 ? 'none' : 'auto';
       if (!r.more) return;
@@ -401,10 +429,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       r.more.style.pointerEvents = a > 0.25 ? 'auto' : 'none';
     });
     listContainers.forEach(c => {
-      const extraH = focusedRow && focusedRow.colType === c.colType
-        ? focusedRow.p.x * (focusedRow.fullH - focusedRow.baseH) + 8
-        : 0;
-      c.el.style.minHeight = Math.ceil(c.totalH + extraH) + 'px';
+      c.el.style.minHeight = Math.ceil(c.totalH) + 'px';
     });
   }
 

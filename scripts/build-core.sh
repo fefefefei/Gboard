@@ -112,9 +112,11 @@ verify_bundle() {
     python3 "$project_dir/scripts/verify-source.py" "$1/Contents/Resources/WebUI"
 }
 
+gboard_pids() { /usr/bin/pgrep -x Gboard || true; }
+
 gboard_pids_matching() {
     local pid executable
-    for pid in $(/usr/bin/pgrep -x Gboard || true); do
+    for pid in $(gboard_pids); do
         # set -E 下，命令替换里的失败命令会在子壳中触发调用方的 ERR 陷阱
         executable=$(ps -o comm= -p "$pid" 2>/dev/null || true)
         if [[ -n "$executable" ]] && [[ "$executable" == "$1/"* || "$(app_identity "$executable")" == "$2" ]]; then echo "$pid"; fi

@@ -29,9 +29,9 @@
 .sym-btn.active-tool:not(:disabled):hover,
 .sym-btn.on:not(:disabled):hover,
 .sym-btn.goo-pull-btn:not(:disabled):hover { background: var(--inverse); color: var(--on-inverse); transform: scale(1.06); }
-.sym-btn.celebrate { background: var(--green); color: #ffffff; }
-.sym-btn.celebrate:not(:disabled):hover { background: var(--green); color: #ffffff; }
-.sym-btn.danger { background: var(--overdue-wash); color: var(--overdue); }
+.sym-btn.celebrate { background: var(--green); color: var(--on-accent); }
+.sym-btn.celebrate:not(:disabled):hover { background: var(--green); color: var(--on-accent); }
+.sym-btn.danger { background: var(--overdue-wash); color: var(--text); }
 .sym-btn.danger:not(:disabled):hover { background: var(--overdue-wash-hover); }
 .sym-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
 .sym-btn svg {

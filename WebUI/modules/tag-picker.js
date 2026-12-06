@@ -452,8 +452,8 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
         ghost.innerHTML = `
           <div class="tag-drag-orb orb-surface" style="background:${getBg(el)};">${glyphHtml}</div>
           <svg class="tag-drag-ring" viewBox="0 0 50 50" style="opacity:0;">
-            <circle cx="25" cy="25" r="21.5" fill="none" stroke="rgba(255,77,66,0.28)" stroke-width="2.6"></circle>
-            <circle class="arm-ring" cx="25" cy="25" r="21.5" fill="none" stroke="#FF4D42" stroke-width="2.6" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" stroke-linecap="round"></circle>
+            <circle cx="25" cy="25" r="21.5" fill="none" style="stroke: color-mix(in srgb, var(--tag-delete) 28%, transparent);" stroke-width="2.6"></circle>
+            <circle class="arm-ring" cx="25" cy="25" r="21.5" fill="none" style="stroke: var(--tag-delete);" stroke-width="2.6" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" stroke-linecap="round"></circle>
           </svg>
         `;
         document.body.appendChild(ghost);

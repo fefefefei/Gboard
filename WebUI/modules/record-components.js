@@ -1,6 +1,6 @@
 import { EVENT_TYPES, ICONS } from './icons.js';
 import { renderHoldConfirmBtnHtml, renderHoldToArchiveBtnHtml } from './hold-confirm.js';
-import { formatEventTime, isOverdue, weekdayNames } from './calendar.js';
+import { formatCountdown, formatEventTime, isOverdue, weekdayNames } from './calendar.js';
 import { getTag, renderTagBadgeHtml } from './tag.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { focusDeck } from './focus-card.js';
@@ -33,12 +33,28 @@ function renderEventStateIconsHtml(record) {
   return icons.length ? `<span class="card-state-icons">${icons.join('')}</span>` : '';
 }
 
+// 单行省略容不下块级 Markdown，摘要只取首个块的内联内容并截到首个换行
+function noteSummary(note) {
+  const host = document.createElement('div');
+  host.innerHTML = renderEventNote(note);
+  for (let block of host.children) {
+    if (/^(UL|OL|BLOCKQUOTE)$/.test(block.tagName)) block = block.firstElementChild ?? block;
+    if (block.children.length === 1 && block.firstElementChild.tagName === 'P') block = block.firstElementChild;
+    const html = /^(P|H[1-6]|LI)$/.test(block.tagName) ? block.innerHTML : escapeHtml(block.textContent);
+    const summary = html.split('<br')[0].trim();
+    if (summary) return summary;
+  }
+  return '';
+}
+
 function renderExpandableCardHtml(record, context = 'overview') {
   const isRule = Boolean(record.schedule);
   const time = isRule
     ? [record.schedule.kind === 'daily' ? '每日' : `周${record.schedule.weekdays.map(day => weekdayNames[day]).join('、')}`, record.schedule.time || (record.reminderLevel === 'alert' ? record.schedule.remindTime : '')].filter(Boolean).join(' ')
-    : formatEventTime(record);
+    : context === 'overview-future' ? formatCountdown(record) : formatEventTime(record);
   const note = isRule ? record.defaultNote : record.note;
+  const summary = note ? noteSummary(note) : '';
+  const second = `${escapeHtml(time)}${time && summary ? ' · ' : ''}${summary}`;
   return `
     <div class="ex-card ${record.completedAt ? 'completed-card' : ''} ${!isRule && isOverdue(record) ? 'overdue' : ''}"
          data-card-id="${isRule ? 'rule:' : ''}${record.id}" data-module="focus-card">
@@ -47,8 +63,7 @@ function renderExpandableCardHtml(record, context = 'overview') {
           ${renderTagBadgeHtml(getTag(record.tagId), 'tag-badge card-lead-badge')}
           <span class="card-title">${escapeHtml(record.title)}</span>${renderEventStateIconsHtml(record)}
         </div>
-        ${time ? `<div class="card-time tabular">${escapeHtml(time)}</div>` : ''}
-        ${note ? `<div class="card-note-preview markdown-note">${renderEventNote(note)}</div>` : ''}
+        ${second ? `<div class="card-time tabular">${second}</div>` : ''}
       </div>
       <div class="ex-more"><div class="ex-actions">${renderFocusActionsHtml(record, isRule, context)}</div></div>
     </div>
@@ -71,6 +86,16 @@ function renderRecordList(key, records, context) {
   return `<div class="ex-list" data-list="${key}">${records.map(record => renderExpandableCardHtml(record, context)).join('')}</div>`;
 }
 
+function renderTieredRecordList(key, tiers) {
+  const html = [];
+  tiers.forEach(tier => {
+    if (!tier.records.length) return;
+    if (html.length) html.push('<div class="tier-divider" role="separator"></div>');
+    html.push(...tier.records.map(record => renderExpandableCardHtml(record, tier.context)));
+  });
+  return `<div class="ex-list" data-list="${key}">${html.join('')}</div>`;
+}
+
 function renderRecordSection(key, label, records, context) {
   return `
     <section class="record-section">
@@ -80,4 +105,4 @@ function renderRecordSection(key, label, records, context) {
   `;
 }
 
-export { renderExpandableCardHtml, registerFocusLists, renderRecordContent, renderRecordList, renderRecordSection };
+export { renderExpandableCardHtml, registerFocusLists, renderRecordContent, renderRecordList, renderRecordSection, renderTieredRecordList };

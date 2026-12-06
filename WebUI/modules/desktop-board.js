@@ -72,6 +72,8 @@ function switchWindowView(nextView) {
     const pane = document.createElement('div');
     pane.className = 'view-pane';
     pane.style.opacity = '0';
+    // 淡入完成前不接受点击，避免透明新面板吞掉第一下
+    pane.style.pointerEvents = 'none';
     viewport.appendChild(pane);
     incoming = { pane, spring: mk(0, TOKENS.fade) };
     viewLayers.set(nextView, incoming);
@@ -88,6 +90,7 @@ function renderViewMotion() {
     const progress = clamp(spring.x, 0, 1);
     pane.style.opacity = String(progress);
     pane.style.transform = `scale(${0.985 + 0.015 * progress})`;
+    pane.style.pointerEvents = progress > 0.5 ? '' : 'none';
     if (spring.t === 0 && Math.abs(spring.x) < 0.01 && Math.abs(spring.v) < 0.05) {
       pane.remove();
       viewLayers.delete(key);

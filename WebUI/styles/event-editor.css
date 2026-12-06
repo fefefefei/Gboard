@@ -6,25 +6,27 @@
   overflow: hidden;
   background: var(--vessel);
   border-radius: var(--r-vessel);
-  padding: 18px 20px;
+  --subview-pad-y: 8px;
+  padding: var(--subview-pad-y) 4px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 4px;
 }
-.subview-card[data-module="event-editor"],
-.subview-card[data-module="app-settings"] {
-  background: transparent;
-  border-radius: 0;
-  padding: 0;
-  gap: 8px;
-}
-.subview-card[data-module="event-editor"] { container-type: size; }
+.subview-card[data-module="event-editor"] { container-type: size; gap: 8px; }
 .subview-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-inline: 6px;
   flex-shrink: 0;
+}
+/* 记录视角栏题留出呼吸感，Event Editor 头部尺寸锁住三锚点对齐轴 */
+.overview-detail .subview-head,
+[data-module="plans"] .subview-head,
+[data-module="overdue-board"] .subview-head,
+[data-module="archive-box"] .subview-head {
+  padding: 5px 11px;
 }
 .subview-title {
   font-size: 16.5px;
@@ -37,15 +39,32 @@
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
+  padding-inline: 6px;
   overflow-y: auto;
   overflow-x: hidden;
 }
 .editor-block {
   position: relative;
   flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.editor-main {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.editor-block [data-module="tag-picker"] {
+  flex: 0 0 42px;
+  /* 负边距把 32pt 色球列的中线拉回 28pt 对齐轴上 */
+  margin-right: -3px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .editor-note {
   flex: 1 1 0;
@@ -55,17 +74,20 @@
 }
 #edTitle {
   width: 100%;
-  height: 32px;
+  height: 40px;
+  flex-shrink: 0;
   border: none;
   outline: none;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 12px;
+  background: var(--card);
   color: var(--text);
   font-family: var(--font);
   font-size: 17px;
   font-weight: 540;
-  padding: 4px 0;
+  padding: 8px 10px;
+  transition: background 0.15s ease;
 }
+#edTitle:focus { background: var(--surface); }
 .field-textarea {
   flex: 1 1 0;
   min-height: 0;
@@ -73,7 +95,7 @@
   border: none;
   outline: none;
   border-radius: 12px;
-  background: var(--fill-1);
+  background: var(--card);
   color: var(--text);
   font-family: var(--font);
   font-size: 13px;
@@ -83,7 +105,7 @@
   resize: none;
   transition: background 0.15s ease;
 }
-.field-textarea:focus { background: var(--fill-2); }
+.field-textarea:focus { background: var(--surface); }
 .form-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .bell-btn { color: var(--muted); }
@@ -130,7 +152,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--card);
+  background: var(--fill-1);
   color: var(--muted);
   font-family: var(--font);
   font-size: 11.5px;

@@ -450,6 +450,54 @@ start_fake_gboard() {
     fake_pid=$!
 }
 
+isolate_gboard_processes() {
+    gboard_pids() { printf '%s\n' "${test_gboard_pids[@]}"; }
+    quit_gboard_pids() {
+        local pid allowed found
+        for pid in "$@"; do
+            found=0
+            for allowed in "${test_gboard_pids[@]}"; do
+                if [[ "$pid" == "$allowed" ]]; then found=1; break; fi
+            done
+            if (( ! found )); then printf 'Refusing unknown test PID %s\n' "$pid" >&2; return 1; fi
+        done
+        echo "quit $*" >> "$calls"
+        for pid in "$@"; do kill "$pid"; done
+    }
+}
+
+test_install_candidates_exclude_external_processes() {
+    compile_fake_gboard
+    local root="$scratch/install-candidate-isolation" owned_pid external_pid actual
+    start_fake_gboard "$root/owned/Gboard.app/Contents/MacOS/Gboard" com.fefefefei.Gboard
+    owned_pid=$fake_pid
+    start_fake_gboard "$root/external/Gboard.app/Contents/MacOS/Gboard" com.fefefefei.Gboard
+    external_pid=$fake_pid
+    trap "kill $owned_pid $external_pid 2>/dev/null || true; wait $owned_pid $external_pid 2>/dev/null || true" EXIT
+    source "$scripts_dir/build-core.sh"
+    test_gboard_pids=("$owned_pid")
+    isolate_gboard_processes
+    actual=$(gboard_pids_matching "$root/Applications/Gboard.app" com.fefefefei.Gboard)
+    assert_eq "$owned_pid" "$actual" 'only test-owned release processes are candidates'
+    kill -0 "$external_pid"
+}
+
+test_install_quit_rejects_unknown_pid_before_killing_any_process() {
+    compile_fake_gboard
+    local root="$scratch/install-quit-isolation" owned_pid external_pid calls="$scratch/install-quit-calls"
+    start_fake_gboard "$root/owned/Gboard.app/Contents/MacOS/Gboard" com.fefefefei.Gboard
+    owned_pid=$fake_pid
+    start_fake_gboard "$root/external/Gboard.app/Contents/MacOS/Gboard" com.fefefefei.Gboard
+    external_pid=$fake_pid
+    trap "kill $owned_pid $external_pid 2>/dev/null || true; wait $owned_pid $external_pid 2>/dev/null || true" EXIT
+    test_gboard_pids=("$owned_pid")
+    isolate_gboard_processes
+    if quit_gboard_pids "$owned_pid" "$external_pid"; then fail 'unknown PID was accepted'; fi
+    kill -0 "$owned_pid"
+    kill -0 "$external_pid"
+    [[ ! -e "$calls" ]] || fail 'termination started before validating all PIDs'
+}
+
 test_install_only_quits_processes_of_the_release_identity() {
     ensure_packaged
     compile_fake_gboard
@@ -468,10 +516,8 @@ test_install_only_quits_processes_of_the_release_identity() {
     (
         export GBOARD_INSTALL_DIR="$install_dir" GBOARD_BUILD_DIR="$scratch/build"
         load_install_entry
-        quit_gboard_pids() {
-            echo "quit $*" >> "$calls"
-            for pid in "$@"; do kill "$pid"; done
-        }
+        test_gboard_pids=("$dev_pid" "$test_pid" "$release_pid")
+        isolate_gboard_processes
         open_installed_app() { echo "open $1" >> "$calls"; }
         install_release "$archive"
     ) > "$root/stdout" 2> "$root/stderr"

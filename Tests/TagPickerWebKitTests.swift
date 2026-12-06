@@ -148,10 +148,12 @@ final class TagPickerWebKitTests: XCTestCase {
             await window.GboardBridge.request('saveRule', { id: 'tagged-rule', title: 'Tagged Rule', tagId: 'extra0', schedule: { kind: 'daily' } });
             const tag = document.querySelector('[data-tag-id=extra0]');
             const rect = tag.getBoundingClientRect();
+            // 纵向 Tag 轨撑满表单高度，拖出点须离开整个轨道 38pt 判定圈。
+            const zone = document.getElementById('edTagZone').getBoundingClientRect();
             tag.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 7, clientX: rect.x + 16, clientY: rect.y + 16 }));
-            window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 7, clientX: rect.x + 16, clientY: rect.bottom + 100 }));
+            window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 7, clientX: rect.x + 16, clientY: zone.bottom + 60 }));
             await window.__layout.pause(500);
-            window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, clientX: rect.x + 16, clientY: rect.bottom + 100 }));
+            window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, clientX: rect.x + 16, clientY: zone.bottom + 60 }));
             """)
         let immediately = try await board.tags()
         XCTAssertEqual(immediately.count, 2, "deletion waits for the exit spring before its transaction")
@@ -300,14 +302,18 @@ final class TagPickerWebKitTests: XCTestCase {
             const gesture = document.querySelector('[data-tag-gesture]');
             const orb = gesture.querySelector('[data-tag-orb]');
             const rect = orb.getBoundingClientRect();
+            const board = document.getElementById('boardWindow').getBoundingClientRect();
             return { height, afterHeight: form.scrollHeight, width: rect.width, icons: orb.querySelectorAll('svg').length,
-                centerX: rect.x + rect.width / 2, sourceX: before.x + before.width / 2,
+                centerX: rect.x + rect.width / 2, sourceX: before.x + before.width / 2, boardRight: board.right,
                 oldColorInput: Boolean(document.querySelector('input[type="color"]')) };
             """) as? [String: Any] ?? [:]
         XCTAssertEqual(result["height"] as? Double, result["afterHeight"] as? Double)
         XCTAssertEqual((result["width"] as? Double) ?? 0, 41.6, accuracy: 0.5)
         XCTAssertEqual(result["icons"] as? Int, 0)
-        XCTAssertEqual((result["centerX"] as? Double) ?? 0, (result["sourceX"] as? Double) ?? 0, accuracy: 0.5)
+        let boardRight = (result["boardRight"] as? Double) ?? 0
+        let sourceX = (result["sourceX"] as? Double) ?? 0
+        XCTAssertLessThan(boardRight - sourceX, 46, "the + button sits inside the 46 pt membrane radius of the window edge")
+        XCTAssertEqual((result["centerX"] as? Double) ?? 0, boardRight - 46, accuracy: 0.5, "the orb is nudged inward to the membrane radius")
         XCTAssertEqual(result["oldColorInput"] as? Bool, false)
         try await board.pressEscape()
         let after = try await board.evaluate("""
