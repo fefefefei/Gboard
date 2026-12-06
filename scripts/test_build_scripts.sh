@@ -570,6 +570,12 @@ for current in $(declare -F | awk '$3 ~ /^test_/ {print $3}'); do
     fi
 done
 
+if (( passed + failed + skipped == 0 )); then
+    printf 'No build-script test matches: %s\n' "$filter" >&2
+    rm -rf "$scratch"
+    exit 1
+fi
+
 if (( failed )); then
     printf 'Kept %s\n' "$scratch"
 else
