@@ -90,13 +90,13 @@ body {
   color-scheme: dark;
   background: var(--stage-bg);
   overflow-x: hidden;
-  transition: background 0.35s ease, color 0.25s ease;
+  transition: background 0.42s cubic-bezier(0.42, 0, 0.58, 1), color 0.42s cubic-bezier(0.42, 0, 0.58, 1);
 }
 /* 主题切换期间统一过渡颜色，结束后移除，避免影响常规动效 */
 html.theme-fade *,
 html.theme-fade *::before,
 html.theme-fade *::after {
-  transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease !important;
+  transition: background-color 0.42s cubic-bezier(0.42, 0, 0.58, 1), color 0.42s cubic-bezier(0.42, 0, 0.58, 1), border-color 0.42s cubic-bezier(0.42, 0, 0.58, 1), outline-color 0.42s cubic-bezier(0.42, 0, 0.58, 1), fill 0.42s cubic-bezier(0.42, 0, 0.58, 1), stroke 0.42s cubic-bezier(0.42, 0, 0.58, 1) !important;
 }
 .tabular { font-variant-numeric: tabular-nums; }
 

@@ -27,6 +27,24 @@ public struct BoardGlassMaterial: Equatable {
         self.scrim = scrim
         self.tintOpacityReduced = tintOpacityReduced
     }
+
+    public func interpolated(to target: BoardGlassMaterial, fraction t: CGFloat) -> BoardGlassMaterial {
+        let clamped = min(max(t, 0), 1)
+        let mix = { (a: CGFloat, b: CGFloat) in a + (b - a) * clamped }
+        return BoardGlassMaterial(
+            blur: mix(blur, target.blur),
+            saturation: mix(saturation, target.saturation),
+            brightness: mix(brightness, target.brightness),
+            contrast: mix(contrast, target.contrast),
+            style: clamped >= 0.5 ? target.style : style,
+            tintRed: mix(tintRed, target.tintRed),
+            tintGreen: mix(tintGreen, target.tintGreen),
+            tintBlue: mix(tintBlue, target.tintBlue),
+            tintOpacity: mix(tintOpacity, target.tintOpacity),
+            scrim: clamped >= 0.5 ? target.scrim : scrim,
+            tintOpacityReduced: clamped >= 0.5 ? target.tintOpacityReduced : tintOpacityReduced
+        )
+    }
 }
 
 public struct BoardPresentationSpring {

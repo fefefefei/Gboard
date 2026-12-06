@@ -23,18 +23,20 @@ targets:
       - path: Sources
       - path: Resources/AppIcon.icns
         buildPhase: resources
+      - path: Resources/Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fefefefei.Gboard$(GBOARD_IDENTITY_SUFFIX)
         PRODUCT_NAME: Gboard
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Resources/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Gboard
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_NSHighResolutionCapable: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.2.1"
+        CURRENT_PROJECT_VERSION: "4"
         ENABLE_APP_SANDBOX: NO
       configs:
         Debug:

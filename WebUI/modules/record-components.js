@@ -4,6 +4,7 @@ import { formatCountdown, formatEventTime, isOverdue, weekdayNames } from './cal
 import { getTag, renderTagBadgeHtml } from './tag.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { focusDeck } from './focus-card.js';
+import { bindScrollEdgeFade } from './view-effects.js';
 
 function renderFocusActionsHtml(record, isRule, context) {
   if (context === 'archive') return `
@@ -73,6 +74,7 @@ function renderExpandableCardHtml(record, context = 'overview') {
 function registerFocusLists(container) {
   focusDeck.reset();
   container.querySelectorAll('[data-list]').forEach(list => focusDeck.registerContainer(list, list.dataset.list));
+  container.querySelectorAll('.ex-list-scroll:not([data-scroll="overview-rail"])').forEach(scroller => bindScrollEdgeFade(scroller));
 }
 
 function renderRecordContent(title, scrollKey, content) {

@@ -262,31 +262,62 @@ final class DesktopBoardLayoutTests: XCTestCase {
                 < ringRadius + neighbor.width / 2;
             const box = el => { const r = el.getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right]; };
             const within = (inner, outer) => inner[0] >= outer[0] - 0.5 && inner[1] <= outer[1] + 0.5 && inner[2] >= outer[2] - 0.5 && inner[3] <= outer[3] + 0.5;
-            const railOverflows = zone.scrollHeight > zone.clientHeight + 1;
-            zone.scrollTop = zone.scrollHeight;
+            const circular = zone.classList.contains('circular');
             const port = box(zone), foot = box(document.querySelector('.editor-foot')), viewport = box(document.getElementById('windowViewport'));
+            const initialFirstTop = box(pills[0])[0];
+            // 向上滚过头部时，位于末尾的新建按钮应无缝接回顶部可见区间
+            zone.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }));
             const add = document.getElementById('btnToggleTagCreate');
-            return { railOverflows, scrolled: zone.scrollTop, overflowY: getComputedStyle(zone).overflowY, overflowX: getComputedStyle(zone).overflowX,
+            const addAfterUp = box(add);
+            zone.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+            const firstAfterBack = box(pills[0]);
+            return { circular, overflowY: getComputedStyle(zone).overflowY, overflowX: getComputedStyle(zone).overflowX,
                 zoneScrollsX: zone.scrollWidth > zone.clientWidth + 1, formScrolls: form.scrollHeight > form.clientHeight + 1,
                 tags: pills.length, neighborOverlap: overlap, ringScale: scale,
-                addWithin: within(box(add), port), addAligned: Math.abs(cx(add) - saveX) < 0.5,
+                addWithinAfterWrapUp: within(addAfterUp, port), firstRestoredTop: Math.abs(firstAfterBack[0] - initialFirstTop) < 0.5,
+                addAligned: Math.abs(cx(add) - saveX) < 0.5,
                 footClearOfForm: foot[0] >= box(form)[1] - 0.5, footWithinViewport: within(foot, viewport) };
             """) as? [String: Any] ?? [:]
         XCTAssertEqual(scroll["tags"] as? Int, 13, "the default Tag plus the twelve seeded Tags")
-        XCTAssertEqual(scroll["railOverflows"] as? Bool, true, "thirteen Tags must overflow the rail at the minimum editor: \(scroll)")
-        XCTAssertEqual(scroll["overflowY"] as? String, "auto")
+        XCTAssertEqual(scroll["circular"] as? Bool, true, "thirteen Tags must activate circular infinite scroll: \(scroll)")
+        XCTAssertEqual(scroll["overflowY"] as? String, "hidden")
         XCTAssertEqual(scroll["overflowX"] as? String, "hidden")
         XCTAssertEqual(scroll["zoneScrollsX"] as? Bool, false, "the rail must scroll vertically only: \(scroll)")
         XCTAssertEqual(scroll["formScrolls"] as? Bool, false, "Tags overflow inside the rail instead of the form: \(scroll)")
-        XCTAssertGreaterThan(number(scroll["scrolled"]), 0, "the rail must scroll inside instead of growing the board: \(scroll)")
+        XCTAssertEqual(scroll["addWithinAfterWrapUp"] as? Bool, true, "scrolling up from top must wrap the '+' button seamlessly from the tail: \(scroll)")
+        XCTAssertEqual(scroll["firstRestoredTop"] as? Bool, true, "scrolling back down restores the head item: \(scroll)")
         XCTAssertEqual(number(scroll["ringScale"]), 0.9, accuracy: 0.01, "the selected orb keeps the enlarged scale: \(scroll)")
         XCTAssertEqual(scroll["neighborOverlap"] as? Bool, false, "the selection ring must not overlap a neighbor: \(scroll)")
-        XCTAssertEqual(scroll["addWithin"] as? Bool, true, "the Tag add button stays reachable after the rail scrolls: \(scroll)")
         XCTAssertEqual(scroll["addAligned"] as? Bool, true, "the Tag add button stays on the anchor axis: \(scroll)")
         XCTAssertEqual(scroll["footClearOfForm"] as? Bool, true, "the form must not run under the Alert Switch: \(scroll)")
         XCTAssertEqual(scroll["footWithinViewport"] as? Bool, true, "the Alert Switch stays visible: \(scroll)")
         try assertNoHorizontalOverflow(try await board.overflow(), "editor with overflowing Tags")
         XCTAssertEqual(board.board.frame, frame, "overflowing Tags resized the board")
+
+        let fourItems = try await DesktopBoardHarness.loaded(size: BoardSizePreset.default.size, extraTags: 2, offscreen: true)
+        defer { fourItems.close() }
+        try await fourItems.open("editor")
+        let boundary = try await fourItems.evaluate("""
+            const zone = document.getElementById('edTagZone');
+            const compactCircular = zone.classList.contains('circular');
+            zone.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true, cancelable: true }));
+            const mirror = zone.querySelector('.tag-wrap-mirror');
+            const duplicateIds = zone.querySelectorAll('#btnToggleTagCreate').length > 1 || zone.querySelectorAll('.tag-icon-pill').length !== 3;
+            return { compactCircular, hasMirror: Boolean(mirror), mirrorInert: mirror?.inert === true, duplicateIds };
+            """) as? [String: Any] ?? [:]
+        XCTAssertEqual(boundary["compactCircular"] as? Bool, true, "four items (3 Tags + '+') must activate circular scroll at 360x360: \(boundary)")
+        XCTAssertEqual(boundary["hasMirror"] as? Bool, true, "four-item straddle across top/bottom fades needs an inert wrap mirror: \(boundary)")
+        XCTAssertEqual(boundary["mirrorInert"] as? Bool, true)
+        XCTAssertEqual(boundary["duplicateIds"] as? Bool, false, "the mirror must never duplicate interactive buttons or IDs")
+
+        fourItems.resize(width: 720, height: 540)
+        let tallLinear = try await fourItems.evaluate("""
+            await window.__layout.pause(200);
+            const zone = document.getElementById('edTagZone');
+            return { circular: zone.classList.contains('circular'), mirrors: zone.querySelectorAll('.tag-wrap-mirror').length };
+            """) as? [String: Any] ?? [:]
+        XCTAssertEqual(tallLinear["circular"] as? Bool, false, "when 4 items fit in a taller board without overflow, circular mode disables cleanly")
+        XCTAssertEqual(tallLinear["mirrors"] as? Int, 0)
     }
 
     func testTagRailCentersOnTheSaveAndBellAnchorsInEveryBoardWidthAndRecordMode() async throws {
@@ -545,7 +576,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
                         """) as? Bool
                     XCTAssertEqual(stacked, true, "\(name): Plans sections must stack vertically")
                 }
-                let lists = try await board.objects("""
+                    let lists = try await board.objects("""
                     await window.__layout.pause(600);
                     return [...window.__layout.shown().querySelectorAll('.ex-list')].filter(list => list.querySelector('.ex-card:not(.rail-card)')).map(list => {
                         const port = list.getBoundingClientRect();
@@ -554,7 +585,14 @@ final class DesktopBoardLayoutTests: XCTestCase {
                             const r = card.getBoundingClientRect();
                             return { home: grid.homes[index], rect: [r.left - port.left, r.top - port.top, r.width] };
                         });
-                        return { width: port.width, cols: grid.cols, cards };
+                        const dividers = [...list.querySelectorAll(':scope > .tier-divider')].map(div => {
+                            const d = div.getBoundingClientRect();
+                            const prev = div.previousElementSibling.getBoundingClientRect();
+                            const next = div.nextElementSibling.getBoundingClientRect();
+                            return { width: d.width, left: d.left - port.left, rightGap: port.right - d.right,
+                                topGap: d.top - prev.bottom, bottomGap: next.top - d.bottom };
+                        });
+                        return { width: port.width, cols: grid.cols, cards, dividers };
                     });
                     """)
                 XCTAssertFalse(lists.isEmpty, "\(name) exposes no detail list")
@@ -572,6 +610,33 @@ final class DesktopBoardLayoutTests: XCTestCase {
                         XCTAssertEqual(rect[1], home[1], accuracy: 0.5, "\(name): card \(index) row home")
                         XCTAssertEqual(rect[2], columnWidth, accuracy: 0.5, "\(name): card \(index) width")
                     }
+                    for div in list["dividers"] as? [[String: Any]] ?? [] {
+                        XCTAssertEqual(number(div["width"]), Double(listWidth) * 0.7, accuracy: 0.5, "\(name): tier divider must span 70% centered width")
+                        XCTAssertEqual(number(div["left"]), Double(listWidth) * 0.15, accuracy: 0.5, "\(name): tier divider left inset")
+                        XCTAssertEqual(number(div["rightGap"]), Double(listWidth) * 0.15, accuracy: 0.5, "\(name): tier divider right inset")
+                        XCTAssertEqual(number(div["topGap"]), 10, accuracy: 0.5, "\(name): tier divider top gap")
+                        XCTAssertEqual(number(div["bottomGap"]), 10, accuracy: 0.5, "\(name): tier divider bottom gap")
+                    }
+                }
+                if view == "overview" {
+                    let fade = try await board.evaluate("""
+                        const scroller = window.__layout.shown().querySelector('.overview-detail .ex-list-scroll');
+                        const read = () => [parseFloat(scroller.style.getPropertyValue('--fade-top')), parseFloat(scroller.style.getPropertyValue('--fade-bottom'))];
+                        scroller.scrollTop = 0;
+                        scroller.dispatchEvent(new Event('scroll'));
+                        const atTop = read();
+                        scroller.scrollTop = 24;
+                        scroller.dispatchEvent(new Event('scroll'));
+                        const mid = read();
+                        scroller.scrollTop = scroller.scrollHeight;
+                        scroller.dispatchEvent(new Event('scroll'));
+                        const atBottom = read();
+                        return { hasClass: scroller.classList.contains('scroll-edge-fade'), atTop, mid, atBottom };
+                        """) as? [String: Any] ?? [:]
+                    XCTAssertEqual(fade["hasClass"] as? Bool, true, "\(name): detail list needs scroll-edge-fade")
+                    XCTAssertEqual(fade["atTop"] as? [Double], [0, 16], "\(name): rest at top keeps top crisp and fades bottom")
+                    XCTAssertEqual(fade["mid"] as? [Double], [16, 16], "\(name): mid-scroll fades both edges")
+                    XCTAssertEqual(fade["atBottom"] as? [Double], [16, 0], "\(name): rest at bottom clears bottom fade")
                 }
                 try assertNoHorizontalOverflow(try await board.overflow(), name)
             }

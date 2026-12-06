@@ -5,10 +5,10 @@ import { runFlip, syncTransient, viewDisposers } from './view-effects.js';
 import { bridge, isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
-import { TOKENS, clamp, engine, mk } from './motion.js';
+import { TOKENS, clamp, engine, f2, mk } from './motion.js';
 
 const TAG_PICKER = {
-  size: 32, scale: 1.3, radius: 46, lightness: 58,
+  size: 32, gap: 8, padY: 8, scale: 1.3, radius: 46, lightness: 58,
   huePerPoint: 1, saturationPerPoint: 0.4, snap: 10, release: 20,
   openGuard: 0.24, phaseGuard: 0.22, iconColumns: 5, iconStep: 32, iconRest: 0.14,
   iconSize: 16, iconAngle: 0.66, iconEdgeFade: 0.5,
@@ -34,10 +34,69 @@ function renderTagPickerSection(d) {
   const zone = root.firstElementChild;
   const add = zone.firstElementChild;
   zone.style.setProperty('--tag-picker-size', `${TAG_PICKER.size}px`);
+  const stride = TAG_PICKER.size + TAG_PICKER.gap;
+  let scrollOffset = 0;
+  let initialAligned = false;
+  let mirror = null;
+
+  function clearMirror() {
+    mirror?.remove();
+    mirror = null;
+  }
+
+  function layoutRail() {
+    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill, :scope > #btnToggleTagCreate')];
+    const viewH = zone.clientHeight;
+    const linearH = items.length * TAG_PICKER.size + Math.max(0, items.length - 1) * TAG_PICKER.gap + TAG_PICKER.padY * 2;
+    const circular = items.length >= 4 && viewH > 0 && linearH > viewH + 1;
+    zone.classList.toggle('circular', circular);
+    if (!circular) {
+      scrollOffset = 0;
+      clearMirror();
+      items.forEach(item => item.style.removeProperty('translate'));
+      return;
+    }
+    const ringLen = items.length * stride;
+    if (!initialAligned) {
+      initialAligned = true;
+      const selIdx = items.findIndex(item => item.classList.contains('selected'));
+      if (selIdx >= 0 && selIdx * stride + TAG_PICKER.padY + TAG_PICKER.size > viewH - TAG_PICKER.padY) {
+        scrollOffset = Math.max(0, selIdx * stride + TAG_PICKER.padY - (viewH - TAG_PICKER.size) / 2);
+      }
+    }
+    scrollOffset = ((scrollOffset % ringLen) + ringLen) % ringLen;
+    const wrapAt = Math.max(viewH, ringLen - TAG_PICKER.size);
+    let mirrorSrc = null;
+    let mirrorY = 0;
+    items.forEach((item, index) => {
+      const raw = ((index * stride - scrollOffset + TAG_PICKER.padY) % ringLen + ringLen) % ringLen;
+      const y = raw >= wrapAt ? raw - ringLen : raw;
+      item.style.translate = `0 ${f2(y)}px`;
+      if (y > viewH - TAG_PICKER.size && y - ringLen + TAG_PICKER.size > 0) {
+        mirrorSrc = item;
+        mirrorY = y - ringLen;
+      }
+    });
+    if (mirrorSrc) {
+      if (!mirror) {
+        mirror = document.createElement('div');
+        mirror.setAttribute('aria-hidden', 'true');
+        mirror.inert = true;
+        zone.appendChild(mirror);
+      }
+      const isPill = mirrorSrc.classList.contains('tag-icon-pill');
+      mirror.className = `tag-wrap-mirror ${isPill ? 'is-pill orb-surface' : 'is-add'}${mirrorSrc.classList.contains('selected') ? ' selected' : ''}`;
+      mirror.style.background = isPill ? mirrorSrc.style.background : '';
+      mirror.style.translate = `0 ${f2(mirrorY)}px`;
+      if (mirror.innerHTML !== mirrorSrc.innerHTML) mirror.innerHTML = mirrorSrc.innerHTML;
+    } else {
+      clearMirror();
+    }
+  }
 
   ui.syncTagPicker = () => {
     if (!boardState.store.tags.some(tag => tag.id === d.tagId)) d.tagId = 'default';
-    runFlip(zone, '[data-tag-id], #btnToggleTagCreate', () => {
+    const mutate = () => {
       zone.querySelectorAll('[data-tag-id]').forEach(pill => {
         if (!boardState.store.tags.some(tag => tag.id === pill.dataset.tagId)) pill.remove();
       });
@@ -65,7 +124,16 @@ function renderTagPickerSection(d) {
         pill.classList.toggle('selected', d.tagId === tag.id);
         pill.setAttribute('aria-pressed', String(d.tagId === tag.id));
       });
-    });
+    };
+    if (zone.classList.contains('circular')) {
+      mutate();
+      layoutRail();
+    } else {
+      runFlip(zone, '[data-tag-id], #btnToggleTagCreate', () => {
+        mutate();
+        layoutRail();
+      });
+    }
   };
 
   function select(pill) {
@@ -106,9 +174,24 @@ function renderTagPickerSection(d) {
     }
   }
 
+  const onWheel = e => {
+    if (!zone.classList.contains('circular') || gesture) return;
+    e.preventDefault();
+    scrollOffset += e.deltaY;
+    layoutRail();
+  };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(layoutRail) : null;
+  if (ro) ro.observe(zone);
+  zone.addEventListener('wheel', onWheel, { passive: false });
   add.addEventListener('click', () => beginTagGesture(add, null, commit));
   ui.syncTagPicker();
-  viewDisposers.push(() => gesture?.cancel());
+  const raf = requestAnimationFrame(layoutRail);
+  viewDisposers.push(() => {
+    cancelAnimationFrame(raf);
+    zone.removeEventListener('wheel', onWheel);
+    if (ro) ro.disconnect();
+    gesture?.cancel();
+  });
 }
 
 function hslColor(h, s) {

@@ -199,6 +199,19 @@ final class BoardPresentationSpringTests: XCTestCase {
         XCTAssertLessThan(dark.tintRed, light.tintRed, "the dark tint must be darker than the light tint")
     }
 
+    func testGlassMaterialInterpolationMixesBackdropAndTintProportionally() {
+        let dark = BoardPresentationSpring.darkGlass
+        let light = BoardPresentationSpring.lightGlass
+        let mid = dark.interpolated(to: light, fraction: 0.5)
+        XCTAssertEqual(mid.blur, 3.5, accuracy: 0.0001)
+        XCTAssertEqual(mid.saturation, 1.75, accuracy: 0.0001)
+        XCTAssertEqual(mid.brightness, -0.05, accuracy: 0.0001)
+        XCTAssertEqual(mid.contrast, 1.25, accuracy: 0.0001)
+        XCTAssertEqual(mid.tintOpacity, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(dark.interpolated(to: light, fraction: 0), dark)
+        XCTAssertEqual(dark.interpolated(to: light, fraction: 1), light)
+    }
+
     func testReducedMotionIsMonotonicWithinTheUnitRangeAndReachesBothTargets() {
         for fps in [120.0, 60.0] {
             let dt = 1 / fps
