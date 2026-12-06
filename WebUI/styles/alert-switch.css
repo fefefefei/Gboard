@@ -45,6 +45,9 @@
 .schedule-anchor { position: relative; z-index: 3; flex-shrink: 0; }
 /* 频次胶囊不再是原子层，--seg-bg 轨道才能压在粘液桥之下、白球与图标之上 */
 .schedule-frequency.schedule-anchor { z-index: auto; }
+/* 频次胶囊禁缩放，避免 transform 建层叠上下文把白球与图标压到粘液之下 */
+.seg-pills.editor-intent.schedule-frequency:hover,
+.seg-pills.editor-intent.schedule-frequency:active { transform: none; }
 .schedule-frequency .elastic-seg-ind { z-index: 3; }
 .schedule-frequency .elastic-seg-top { z-index: 4; }
 .schedule-anchor svg { transition: none; }

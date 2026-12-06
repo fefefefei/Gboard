@@ -217,7 +217,7 @@ final class GboardWebKitTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let reset = try await harness.evaluate("return getComputedStyle(document.body).getPropertyValue('--text').trim();") as? String
-        XCTAssertEqual(reset, "#000000", "reset must restore the current theme default rather than the edited color")
+        XCTAssertEqual(reset, "#ffffff", "reset must restore the current theme default rather than the edited color")
     }
 
     func testPalettePageControlsTheRealBoard() async throws {
@@ -229,10 +229,10 @@ final class GboardWebKitTests: XCTestCase {
         var count = 0
         for _ in 0..<200 {
             count = (try? await palette.webView.evaluateJavaScript("document.querySelectorAll('.row').length") as? Int) ?? 0
-            if count == 33 { break }
+            if count == 34 { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(count, 33, "the palette must display backdrop filters, glass tint, and every catalog token")
+        XCTAssertEqual(count, 34, "the palette must display backdrop filters, glass tint, and every catalog token")
         let overflow = try await palette.webView.evaluateJavaScript("document.documentElement.scrollWidth - document.documentElement.clientWidth") as? Int
         XCTAssertEqual(overflow, 0, "the palette must fit its window without horizontal overflow")
         _ = try await palette.webView.evaluateJavaScript("""
@@ -337,7 +337,7 @@ final class GboardWebKitTests: XCTestCase {
             """) as? [String: [String: String]]
         let samples = try XCTUnwrap(result)
         XCTAssertEqual(samples["light"]?["theme"], "light", "the theme pill must switch the page to the light palette")
-        XCTAssertEqual(samples["light"]?["card"], "rgba(255, 255, 255, 0.1)", "the light card must paint its own color")
+        XCTAssertEqual(samples["light"]?["card"], "rgba(0, 0, 0, 0.15)", "the light card must paint its own color")
         XCTAssertEqual(samples["dark"]?["theme"], "dark", "the theme pill must switch the page back to the dark palette")
         XCTAssertEqual(samples["dark"]?["card"], "rgba(255, 255, 255, 0.1)", "the dark card must paint its own color")
     }
@@ -359,7 +359,7 @@ final class GboardWebKitTests: XCTestCase {
         let samples = try XCTUnwrap(result)
         let expectations: [String: (colors: [String], selected: String)] = [
             "dark": (["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.8)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(0, 0, 0)", "rgb(255, 77, 66)"], "rgb(247, 246, 243)"),
-            "light": (["rgb(0, 0, 0)", "rgba(24, 24, 26, 0.8)", "rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
+            "light": (["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.8)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(0, 0, 0)", "rgb(217, 45, 32)"], "rgb(247, 246, 243)"),
             "again": (["rgb(255, 255, 255)", "rgba(255, 255, 255, 0.8)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(0, 0, 0)", "rgb(255, 77, 66)"], "rgb(247, 246, 243)")
         ]
         for (theme, expected) in expectations {
@@ -919,29 +919,47 @@ final class GboardWebKitTests: XCTestCase {
             const row = document.querySelector('[data-schedule-mode="recurring"]');
             const fluid = row.querySelector('.goo-fluid');
             const pill = row.querySelector('.schedule-frequency');
+            const pull = row.querySelector('[data-schedule-card="weekdays"]');
             const seg = pill.querySelector('.seg-pill.on');
             const box = seg.getBoundingClientRect();
+            const pullBox = pull.getBoundingClientRect();
+            pull.inert = false;
+            pull.style.visibility = 'visible';
+            pull.style.opacity = '1';
+            pull.style.translate = `${box.x + box.width / 2 - (pullBox.x + pullBox.width / 2)}px ${box.y + box.height / 2 - (pullBox.y + pullBox.height / 2)}px`;
             // 指针事件不影响绘制顺序，仅为让 elementsFromPoint 报告各绘制层。
-            for (const el of [fluid, pill.querySelector('.elastic-seg-ind'), pill.querySelector('.elastic-seg-top')]) el.style.pointerEvents = 'auto';
+            for (const el of [fluid, pull, pill.querySelector('.elastic-seg-ind'), pill.querySelector('.elastic-seg-top')]) el.style.pointerEvents = 'auto';
             const hits = document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2);
             const track = getComputedStyle(pill).backgroundColor;
-            const name = el => el === fluid ? 'fluid' : el.classList.contains('elastic-seg-ind') ? 'indicator'
+            const name = el => el === fluid ? 'fluid' : el === pull ? 'pull' : el.classList.contains('elastic-seg-ind') ? 'indicator'
                 : el.classList.contains('elastic-seg-top') || el.classList.contains('seg-pill-ghost') ? 'foreground'
                 : el.classList.contains('seg-pills') ? 'track' : el.classList.contains('seg-pill') ? 'trackIcon' : 'other';
             const order = hits.map(name);
             const fluidIndex = order.indexOf('fluid');
-            return { order, trackAboveFluid: hits.slice(0, fluidIndex).some(el => getComputedStyle(el).backgroundColor === track) };
+            const hoverOrActiveRules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
+                .filter(rule => rule.selectorText && /\\.seg-pills\\.editor-intent\\.schedule-frequency:(hover|active)/.test(rule.selectorText))
+                .map(rule => ({ selector: rule.selectorText, transform: rule.style.transform }));
+            return { order, hoverOrActiveRules, trackAboveFluid: hits.slice(0, fluidIndex).some(el => getComputedStyle(el).backgroundColor === track) };
             """) as? [String: Any] ?? [:]
         let order = paint["order"] as? [String] ?? []
-        for layer in ["fluid", "indicator", "foreground", "track", "trackIcon"] {
+        for layer in ["fluid", "pull", "indicator", "foreground", "track", "trackIcon"] {
             XCTAssertTrue(order.contains(layer), "the frequency pill paint order is missing \(layer): \(order)")
         }
         let index = { order.firstIndex(of: $0) ?? -1 }
+        XCTAssertLessThan(index("indicator"), index("pull"), "the white indicator ball must paint above the detaching goo orb: \(order)")
+        XCTAssertLessThan(index("foreground"), index("pull"), "the segment icon must paint above the detaching goo orb: \(order)")
         XCTAssertLessThan(index("indicator"), index("fluid"), "the white indicator ball must paint above the goo layer: \(order)")
         XCTAssertLessThan(index("foreground"), index("fluid"), "the segment icon must paint above the goo layer: \(order)")
+        XCTAssertLessThan(index("pull"), index("trackIcon"), "the detaching goo orb must paint above the track icons: \(order)")
+        XCTAssertLessThan(index("pull"), index("track"), "the detaching goo orb must paint above the seg-bg track: \(order)")
         XCTAssertLessThan(index("fluid"), index("trackIcon"), "the goo orb must paint above the track icons: \(order)")
         XCTAssertLessThan(index("fluid"), index("track"), "the goo orb must paint above the seg-bg track: \(order)")
         XCTAssertEqual(paint["trackAboveFluid"] as? Bool, false, "nothing above the goo layer may paint the seg-bg track color: \(order)")
+        let rules = paint["hoverOrActiveRules"] as? [[String: String]] ?? []
+        XCTAssertTrue(rules.contains { ($0["selector"] ?? "").contains(":hover") && $0["transform"] == "none" },
+                      "the frequency capsule must override :hover transform: \(rules)")
+        XCTAssertTrue(rules.contains { ($0["selector"] ?? "").contains(":active") && $0["transform"] == "none" },
+                      "the frequency capsule must override :active transform: \(rules)")
     }
 
     func testEditorSavesThroughNativeBridgeAndReopensFromDatabase() async throws {

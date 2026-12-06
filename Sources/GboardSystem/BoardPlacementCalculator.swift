@@ -43,16 +43,16 @@ public enum BoardSizePreset: CaseIterable {
 
     public var size: CGSize {
         switch self {
-        case .default: return CGSize(width: 2 * Self.step, height: 2 * Self.step)
-        case .extraLarge: return CGSize(width: 4 * Self.step, height: 2 * Self.step)
-        case .board: return CGSize(width: 4 * Self.step, height: 3 * Self.step)
+        case .default: return CGSize(width: 4 * Self.step, height: 4 * Self.step)
+        case .extraLarge: return CGSize(width: 8 * Self.step, height: 4 * Self.step)
+        case .board: return CGSize(width: 8 * Self.step, height: 6 * Self.step)
         }
     }
 }
 
 public enum BoardPlacementCalculator {
-    // 预设尺寸与缩放吸附共用与原生桌面组件对齐的 180pt 栅格
-    public static let gridStep: CGFloat = 180
+    // 预设尺寸与缩放吸附共用与原生桌面组件对齐的 90pt 栅格
+    public static let gridStep: CGFloat = 90
     public static let snapTolerance: CGFloat = 12
     public static let defaultSize = BoardSizePreset.default.size
     public static let minimumSize = defaultSize

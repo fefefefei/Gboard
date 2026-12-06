@@ -60,7 +60,7 @@
   gap: 0;
 }
 .col-pane.compressed:hover {
-  background: var(--surface);
+  background: var(--vessel-hover);
 }
 .ex-list-scroll {
   flex: 1 1 0;
@@ -125,7 +125,7 @@
   justify-content: center;
 }
 .col-pane.compressed .ex-head {
-  padding: 10px 0;
+  padding: 6px 0;
   align-items: center;
   justify-content: center;
   gap: 0;

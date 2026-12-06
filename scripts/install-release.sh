@@ -45,6 +45,10 @@ release_app_pids() {
     gboard_pids_matching "$destination" "$release_identity"
 }
 
+open_installed_app() {
+    /usr/bin/open "$1"
+}
+
 install_release() {
     local archive running commit version
     if [[ "$#" != 1 ]]; then

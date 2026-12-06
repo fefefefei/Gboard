@@ -6,6 +6,12 @@
 
 路径说明：下文是当时的记录，其中的 `.scratch/gboard-mvp/prototype/` 是 v.0.1 时期生产 WebUI 的所在目录。v0.1.1 起该目录已删除，同一套文件位于仓库顶层 `WebUI/`，当时的 `board-layouts-prototype.html` 即现在的 `WebUI/index.html`。记录中的命令与路径保持原样，以对应各次提交时的真实状态。
 
+## 2026-12-06 v0.2.0 定版验收
+
+用户确认将当前实现定版为 v0.2.0（build 3），收口 [#32](https://github.com/fefefefei/Gboard/issues/32)、[#38](https://github.com/fefefefei/Gboard/issues/38) 与 [#40](https://github.com/fefefefei/Gboard/issues/40)。范围包含原生 Liquid Glass 外壳与底层背景滤镜（`darkGlass` / `lightGlass`）、`90` pt 缩放吸附栅格与 `360 × 360` pt 默认最小尺寸、**Overview** 三级分组与全记录视角定高 `60` pt 双栏网格、右侧纵向 **Tag Picker** 轨与放大选中外环、深浅双色板与 `--vessel-hover`、`Alert Switch` 频次胶囊粘液分层修复，以及补齐 `scripts/install-release.sh` 的 `open_installed_app` 启动函数。
+
+定版前已跑验证：`bash scripts/test.sh unit`（49 份 JS/离线静态检查、8 项 JS 单测、32 项脚本测试、59 项纯逻辑 XCTest 全部通过）及 11 项定向 WebKit/布局/缩放 XCTest 全部通过（0 失败）。按用户要求免除再次运行 `bash scripts/test.sh full`，并直接通过 `scripts/package-release.sh` 与 `scripts/install-release.sh` 打出 Release 包及安装到本机 `/Applications/Gboard.app`；轻色模式下 `--popover: #E9E6E0` 与白色 `--text` 在 `.schedule-card` 存在低对比度风险，待后续按需调暗。
+
 ## 2026-12-04 v0.1.1 定版验收
 
 用户确认 v0.1.1（build 2）实机验收通过，并要求按当前安装版本定版提交。范围包含 WebUI 迁移与仓库整理、桌面背景闪烁修复、四边四角缩放与光标、拖动后快捷键原位呼出。原生背景保持现有半透明外观，整窗 `backdrop-filter` 已关闭；后续提出的完全不透明调整未实施，不纳入本版。

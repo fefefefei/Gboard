@@ -13,8 +13,8 @@ final class BoardPlacementCalculatorTests: XCTestCase {
 
     func testResizeSnapsToTheNearestGridPointWithinTwelvePointsAndKeepsFreeLengths() {
         let cases: [(length: CGFloat, expected: CGFloat?)] = [
-            (360, 360), (372, 360), (373, nil), (527, nil), (528, 540), (540, 540),
-            (552, 540), (553, nil), (719, 720), (900, 900), (1080, 1080), (1800, 1800)
+            (360, 360), (372, 360), (373, nil), (437, nil), (438, 450), (450, 450), (462, 450), (463, nil),
+            (527, nil), (528, 540), (540, 540), (630, 630), (719, 720), (810, 810), (900, 900), (1080, 1080), (1800, 1800)
         ]
         for (length, expected) in cases {
             XCTAssertEqual(BoardPlacementCalculator.snapLength(length, minimum: BoardPlacementCalculator.minimumSize.width), expected, "length \(length)")

@@ -222,7 +222,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
             return { scale, ringRadius, within: r.x + r.width / 2 - ringRadius >= z.left - 0.5 && r.x + r.width / 2 + ringRadius <= z.right + 0.5
                 && r.y + r.height / 2 - ringRadius >= z.top - 0.5 && r.y + r.height / 2 + ringRadius <= z.bottom + 0.5 };
             """) as? [String: Any] ?? [:]
-        XCTAssertEqual(number(ring["scale"]), 0.84, accuracy: 0.01, "the selected orb keeps the enlarged scale: \(ring)")
+        XCTAssertEqual(number(ring["scale"]), 0.9, accuracy: 0.01, "the selected orb keeps the enlarged scale: \(ring)")
         XCTAssertEqual(ring["within"] as? Bool, true, "the selection ring stays inside the rail: \(ring)")
 
         // Swift 普通字符串中的 JavaScript 不能使用反斜杠正则转义。
@@ -279,7 +279,7 @@ final class DesktopBoardLayoutTests: XCTestCase {
         XCTAssertEqual(scroll["zoneScrollsX"] as? Bool, false, "the rail must scroll vertically only: \(scroll)")
         XCTAssertEqual(scroll["formScrolls"] as? Bool, false, "Tags overflow inside the rail instead of the form: \(scroll)")
         XCTAssertGreaterThan(number(scroll["scrolled"]), 0, "the rail must scroll inside instead of growing the board: \(scroll)")
-        XCTAssertEqual(number(scroll["ringScale"]), 0.84, accuracy: 0.01, "the selected orb keeps the enlarged scale: \(scroll)")
+        XCTAssertEqual(number(scroll["ringScale"]), 0.9, accuracy: 0.01, "the selected orb keeps the enlarged scale: \(scroll)")
         XCTAssertEqual(scroll["neighborOverlap"] as? Bool, false, "the selection ring must not overlap a neighbor: \(scroll)")
         XCTAssertEqual(scroll["addWithin"] as? Bool, true, "the Tag add button stays reachable after the rail scrolls: \(scroll)")
         XCTAssertEqual(scroll["addAligned"] as? Bool, true, "the Tag add button stays on the anchor axis: \(scroll)")

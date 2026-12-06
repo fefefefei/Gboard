@@ -113,6 +113,7 @@ final class DesktopBoardResizeTests: XCTestCase {
                 (CGSize(width: 708, height: 527), [], CGSize(width: 720, height: 527)),
                 (CGSize(width: 707, height: 528), [], CGSize(width: 707, height: 540)),
                 (CGSize(width: 707, height: 527), [], CGSize(width: 707, height: 527)),
+                (CGSize(width: 451, height: 631), [], CGSize(width: 450, height: 630)),
                 (CGSize(width: 541, height: 901), [], CGSize(width: 540, height: 900)),
                 (CGSize(width: 366, height: 365), [], CGSize(width: 360, height: 360)),
                 (CGSize(width: 731, height: 551), .option, CGSize(width: 731, height: 551))
