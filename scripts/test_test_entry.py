@@ -15,14 +15,16 @@ WINDOW_TESTS = ['GboardWebKitTests', 'DesktopBoardLayoutTests', 'DesktopBoardRes
 ENTRY = '''
 source "$TEST_REPO/scripts/test.sh"
 static_checks() { echo static >> "$TEST_CALLS"; }
-script_tests() { echo scripts >> "$TEST_CALLS"; }
+web_tests() { echo "web $*" >> "$TEST_CALLS"; }
+script_tests() { echo "scripts $*" >> "$TEST_CALLS"; }
+build_tests() { echo "build $*" >> "$TEST_CALLS"; }
 test_entry "$@"
 '''
 XCODEBUILD_STUB = '''
 start=$(python3 -c 'import time; print(time.monotonic())')
 printf "xcodebuild %s\\n" "$*" >> "$TEST_CALLS"
 sleep "${XCODEBUILD_SECONDS:-0}"
-printf "%s\\n" "${XCODEBUILD_OUTPUT:-}"
+printf "%s\\n" "${XCODEBUILD_OUTPUT-Executed 1 test, with 0 failures}"
 end=$(python3 -c 'import time; print(time.monotonic())')
 printf "window %s %s\\n" "$start" "$end" >> "$TEST_CALLS"
 exit "${XCODEBUILD_STATUS:-0}"
@@ -70,6 +72,9 @@ class TestEntryTests(Sandbox):
     def setUp(self):
         super().setUp()
         self.install_repo('test.sh', 'build-core.sh')
+        classes = PURE_LOGIC_TESTS + WINDOW_TESTS
+        self.touch(self.repo / 'Tests/ExampleTests.swift', 100,
+                   '\n'.join(f'final class {name}: XCTestCase {{}}' for name in classes))
         write_executable(self.bin / 'xcodebuild', XCODEBUILD_STUB)
         write_executable(self.bin / 'xcodegen', ':')
 
@@ -87,14 +92,27 @@ class TestEntryTests(Sandbox):
     def lock(self):
         return self.build / '.locks/test.lock'
 
-    def test_default_tier_runs_static_checks_then_every_xctest_then_script_builds(self):
+    def test_default_tier_runs_only_static_checks(self):
         result = self.run_entry()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded(), ['static'])
+        self.assertFalse(self.lock().exists())
+
+    def test_full_tier_in_actions_runs_all_existing_layers(self):
+        result = self.run_entry(['full'], GITHUB_ACTIONS='true')
+        self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.recorded()
-        self.assertEqual(calls[0], 'static')
+        self.assertEqual(calls[:3], ['static', 'web GboardBridge palette',
+                                    'scripts test_verify_source test_run_dev test_test_entry'])
         self.assertEqual(len(self.xcodebuild_calls()), 1)
-        self.assertNotIn('-only-testing', calls[1])
-        self.assertEqual(calls[-1], 'scripts')
+        self.assertNotIn('-only-testing', self.xcodebuild_calls()[0])
+        self.assertEqual(calls[-1], 'build ')
+
+    def test_full_tier_is_rejected_locally_before_running_anything(self):
+        result = self.run_entry(['full'], GITHUB_ACTIONS='')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.recorded(), [])
+        self.assertIn('only in GitHub Actions', result.stderr)
 
     def test_static_tier_runs_checks_only_and_never_takes_the_test_lock(self):
         result = self.run_entry(['static'])
@@ -107,7 +125,7 @@ class TestEntryTests(Sandbox):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.recorded()
         self.assertEqual(calls[0], 'static')
-        self.assertNotIn('scripts', calls)
+        self.assertFalse(any(line.startswith('build ') for line in calls))
         command, = self.xcodebuild_calls()
         self.assertIn(f'-derivedDataPath {self.build}/test/DerivedData ', command)
         self.assertIn('GBOARD_IDENTITY_SUFFIX=.test', command)
@@ -117,7 +135,8 @@ class TestEntryTests(Sandbox):
             self.assertNotIn(f'-only-testing:GboardTests/{name}', command)
 
     def test_unknown_tier_fails_before_running_anything(self):
-        for args in [['fast'], ['unit', 'extra']]:
+        for args in [['fast'], ['static', 'extra'], ['web', 'missing'], ['scripts', '../missing'],
+                     ['xctest'], ['build', 'one', 'two'], ['full', 'extra']]:
             with self.subTest(args=args):
                 self.calls_file.unlink(missing_ok=True)
                 result = self.run_entry(args)
@@ -125,12 +144,52 @@ class TestEntryTests(Sandbox):
                 self.assertEqual(self.recorded(), [])
                 self.assertIn('Usage: bash scripts/test.sh', result.stderr)
 
+    def test_unit_can_select_one_logic_test_method(self):
+        result = self.run_entry(['unit', 'BoardEngineTests/testExample'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command, = self.xcodebuild_calls()
+        self.assertIn('-only-testing:GboardTests/BoardEngineTests/testExample', command)
+        self.assertNotIn('-only-testing:GboardTests/BoardIdentityTests', command)
+
+    def test_unit_rejects_window_tests_and_xctest_rejects_unknown_classes(self):
+        for args in [['unit', 'DesktopBoardLayoutTests'], ['xctest', 'MissingTests'],
+                     ['xctest', '-skip-testing:GboardTests'], ['xctest', '../BoardEngineTests']]:
+            with self.subTest(args=args):
+                result = self.run_entry(args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.recorded(), [])
+
+    def test_xctest_selects_window_tests_without_the_fast_suites(self):
+        result = self.run_entry(['xctest', 'DesktopBoardLayoutTests', 'GboardWebKitTests'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command, = self.xcodebuild_calls()
+        self.assertIn('-only-testing:GboardTests/DesktopBoardLayoutTests', command)
+        self.assertIn('-only-testing:GboardTests/GboardWebKitTests', command)
+        self.assertFalse(any(line.startswith(('web ', 'scripts ', 'build ')) for line in self.recorded()))
+
+    def test_web_scripts_and_build_forward_only_the_selected_tests(self):
+        for args, expected in [(['web', 'palette'], 'web palette'),
+                               (['scripts', 'test_test_entry'], 'scripts test_test_entry'),
+                               (['build', 'packaging'], 'build packaging')]:
+            with self.subTest(args=args):
+                self.calls_file.unlink(missing_ok=True)
+                result = self.run_entry(args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.recorded(), ['static', expected])
+
+    def test_zero_executed_tests_fails_instead_of_reporting_success(self):
+        result = self.run_entry(['xctest', 'BoardEngineTests/testMissing'],
+                                XCODEBUILD_OUTPUT='Executed 0 tests, with 0 failures')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('No XCTest ran', result.stderr)
+        self.assertFalse(self.lock().exists())
+
     def test_xcodebuild_failure_fails_the_tier_and_quotes_the_log(self):
-        result = self.run_entry(['full'], XCODEBUILD_STATUS='65', XCODEBUILD_OUTPUT='error: boom')
+        result = self.run_entry(['full'], GITHUB_ACTIONS='true', XCODEBUILD_STATUS='65', XCODEBUILD_OUTPUT='error: boom')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('error: boom', result.stderr)
         self.assertIn(str(self.build / 'test/logs/xctest.log'), result.stderr)
-        self.assertNotIn('scripts', self.recorded())
+        self.assertFalse(any(line.startswith('build ') for line in self.recorded()))
         self.assertFalse(self.lock().exists())
 
     def test_concurrent_runs_wait_for_each_other(self):
@@ -263,6 +322,67 @@ class EnsureProjectTests(Sandbox):
         self.prime()
         self.touch(self.repo / 'Sources/main.swift', 300, 'print(2)\n')
         self.assertEqual(self.generate(), [])
+
+
+class BuildFilterTests(Sandbox):
+    def test_unmatched_filter_fails_instead_of_reporting_zero_passed_as_success(self):
+        self.install_repo('test_build_scripts.sh', 'build-core.sh')
+        result = subprocess.run(['bash', str(self.repo / 'scripts/test_build_scripts.sh'), '__missing_test__'],
+                                env=self.environment(), capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('No build-script test matches', result.stderr)
+
+
+class HookInstallationTests(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.install_repo('setup-dev.sh')
+        hooks = self.repo / '.githooks'
+        hooks.mkdir()
+        shutil.copy(ROOT / '.githooks/pre-commit', hooks / 'pre-commit')
+        write_executable(self.repo / 'scripts/test.sh',
+                         'printf "%s\\n" "$*" >> "$TEST_CALLS"; exit "${STATIC_STATUS:-0}"')
+        subprocess.run(['git', 'init', '-q', str(self.repo)], env=self.environment(), check=True)
+
+    def environment(self):
+        return {**super().environment(), 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}
+
+    def install_hooks(self):
+        return subprocess.run(['bash', str(self.repo / 'scripts/setup-dev.sh')],
+                              env=self.environment(), capture_output=True, text=True)
+
+    def commit(self, **settings):
+        subprocess.run(['git', '-C', str(self.repo), 'add', '.'], env=self.environment(), check=True)
+        return subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=hook-test',
+                               '-c', 'user.email=hook-test@localhost', '-c', 'commit.gpgsign=false',
+                               'commit', '-qm', 'snapshot'], env={**self.environment(), **settings},
+                              capture_output=True, text=True)
+
+    def test_installed_hook_runs_only_static_on_commit(self):
+        for _ in range(2):
+            result = self.install_hooks()
+            self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.commit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded(), ['static'])
+
+    def test_failed_static_check_blocks_commit(self):
+        self.assertEqual(self.install_hooks().returncode, 0)
+        result = self.commit(STATIC_STATUS='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.recorded(), ['static'])
+        head = subprocess.run(['git', '-C', str(self.repo), 'rev-parse', '--verify', 'HEAD'],
+                              env=self.environment(), capture_output=True)
+        self.assertNotEqual(head.returncode, 0)
+
+    def test_existing_hook_configuration_is_preserved(self):
+        subprocess.run(['git', '-C', str(self.repo), 'config', 'core.hooksPath', 'existing-hooks'],
+                       env=self.environment(), check=True)
+        result = self.install_hooks()
+        self.assertNotEqual(result.returncode, 0)
+        configured = subprocess.run(['git', '-C', str(self.repo), 'config', '--get', 'core.hooksPath'],
+                                    env=self.environment(), capture_output=True, text=True, check=True)
+        self.assertEqual(configured.stdout.strip(), 'existing-hooks')
 
 
 if __name__ == '__main__':

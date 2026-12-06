@@ -14,6 +14,8 @@ Gboard/
 ├── WebUI/                        界面源码（唯一）：index.html、modules/、styles/、vendor/
 ├── Tests/                        XCTest：领域引擎、系统服务、多屏定位、桥接、WebKit 集成
 ├── scripts/                      入口脚本与脚本测试（见下表）
+├── .githooks/                    版本化的本地 Git 钩子
+├── .github/                      GitHub Actions 与 PR 模板
 ├── docs/                         ADR、代理协作约定、测试说明、历史调研
 ├── project.yml                   XcodeGen 工程定义；Gboard.xcodeproj/ 由它生成，不入库
 ├── 启动开发版.command             Finder 双击启动开发版
@@ -51,6 +53,7 @@ Gboard/
 | `WebUI/` | 生产界面源码：`index.html`（入口）、`modules/`（ES Modules）、`styles/`（样式）、`GboardBridge.js`（原生消息适配）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
 | `Tests/` | XCTest：领域引擎、系统服务、多屏定位、身份映射、桥接编解码，以及加载打包后 WebUI 的 `WKWebView` 集成测试 |
 | `scripts/` | `test.sh`（分层测试入口）、`run-dev.sh`（开发进程）、`package-release.sh`（候选正式包）、`install-release.sh`（安装候选包）、`build-core.sh`（共享内核）、`preview.py`（浏览器预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源复制）与对应测试 |
+| `.githooks/`、`.github/` | 本地 Git 钩子、远端 CI 与 PR 模板；启用方式与协作规则见 [开发流程](docs/development.md) |
 | `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`testing.md` 测试说明、`research/` 历史调研、`release-notes-template.md` 发布说明模板、`mvp-verification.md` 验证记录 |
 | `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
 
@@ -58,15 +61,11 @@ Gboard/
 
 ## 测试
 
-唯一入口是 `scripts/test.sh`，分三档：
+唯一入口为 `bash scripts/test.sh`。分层、修改面选择、测试工作台、并发锁与日志位置见 [docs/testing.md](docs/testing.md)。
 
-```sh
-bash scripts/test.sh static   # 秒级：静态与脚本检查
-bash scripts/test.sh unit     # 约一分钟：纯逻辑单元测试
-bash scripts/test.sh full     # 约五分钟：全量 XCTest 与脚本构建测试
-```
+## 开发流程
 
-三档的详细内容、测试工作台、并发锁与日志位置见 [docs/testing.md](docs/testing.md)。
+开始开发、提交、推送或处理 PR 前，阅读 [docs/development.md](docs/development.md)。
 
 ## 构建
 
@@ -165,6 +164,7 @@ python3 scripts/preview.py
 - [编码与交互规范](CODING_STANDARDS.md)
 - [架构决策](docs/adr/)
 - [测试说明](docs/testing.md)
+- [开发流程](docs/development.md)
 - [历史调研](docs/research/)
 - [验证记录与实机清单](docs/mvp-verification.md)
 
