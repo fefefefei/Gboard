@@ -12,5 +12,6 @@ DerivedData/
 .video_agent/
 .playwright-mcp/
 generated-images/
+docs/research/native-window-test-assertions.md
 out/
 __pycache__/
