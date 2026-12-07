@@ -18,8 +18,8 @@
 
 ### Testing
 
-选择或运行检查、测试时，阅读 `docs/testing.md`。唯一入口为 `bash scripts/test.sh`。
+新增、修改、删减或运行测试前，阅读 `docs/testing.md`（仅保留核心逻辑单测与静态检查，临时验证测试默认删除；唯一入口为 `bash scripts/test.sh`）。
 
 ### Coding standards
 
-编写或审查 Gboard UI、动效与领域代码前，阅读 `CODING_STANDARDS.md`（单一来源命名、仅允许极简 Why 注释与零解释文案、双向连贯动效、单窗口边界）。
+编写或审查 Gboard UI、动效与领域代码前，阅读 `CODING_STANDARDS.md`（单一来源、极简 Why 注释与纯业务文案、双向可打断动效、单窗口边界、无描边明度层级、同义组件唯一）。

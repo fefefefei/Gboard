@@ -12,8 +12,8 @@
 Gboard/
 ├── Sources/                      原生源码（唯一）：GboardApp、GboardCore、GboardSystem
 ├── WebUI/                        界面源码（唯一）：index.html、modules/、styles/、vendor/
-├── Tests/                        XCTest：领域引擎、系统服务、多屏定位、桥接、WebKit 集成
-├── scripts/                      入口脚本与脚本测试（见下表）
+├── Tests/                        XCTest：核心领域引擎与身份隔离单测
+├── scripts/                      构建、开发运行、打包、安装与测试入口脚本
 ├── .githooks/                    版本化的本地 Git 钩子
 ├── .github/                      GitHub Actions 与 PR 模板
 ├── docs/                         ADR、代理协作约定、测试说明、历史调研
@@ -50,9 +50,9 @@ Gboard/
 | 路径 | 内容 |
 | --- | --- |
 | `Sources/` | 原生代码：`GboardApp`（`NSPanel` 桌面壳、`WKWebView` 宿主与 `GboardBridge`）、`GboardCore`（`BoardEngine` 领域引擎）、`GboardSystem`（`BoardIdentity` 身份与数据目录、全局快捷键、多屏定位、通知与偏好） |
-| `WebUI/` | 生产界面源码：`index.html`（入口）、`modules/`（ES Modules）、`styles/`（样式）、`GboardBridge.js`（原生消息适配）与 `vendor/`（离线第三方脚本）；`GboardBridge.test.cjs` 是它的 Node 测试，不打包 |
-| `Tests/` | XCTest：领域引擎、系统服务、多屏定位、身份映射、桥接编解码，以及加载打包后 WebUI 的 `WKWebView` 集成测试 |
-| `scripts/` | `test.sh`（分层测试入口）、`run-dev.sh`（开发进程）、`package-release.sh`（候选正式包）、`install-release.sh`（安装候选包）、`build-core.sh`（共享内核）、`preview.py`（浏览器预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源复制）与对应测试 |
+| `WebUI/` | 生产界面源码：`index.html`（入口）、`modules/`（ES Modules）、`styles/`（样式）、`GboardBridge.js`（原生消息适配）与 `vendor/`（离线第三方脚本） |
+| `Tests/` | 核心逻辑与数据安全单测：`BoardEngineTests`（领域引擎）与 `BoardIdentityTests`（身份与数据目录隔离） |
+| `scripts/` | `test.sh`（`static` / `unit` 测试入口）、`run-dev.sh`（开发进程）、`package-release.sh`（候选正式包）、`install-release.sh`（安装候选包）、`build-core.sh`（共享内核）、`preview.py`（浏览器预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源复制） |
 | `.githooks/`、`.github/` | 本地 Git 钩子、远端 CI 与 PR 模板；启用方式与协作规则见 [开发流程](docs/development.md) |
 | `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`testing.md` 测试说明、`research/` 历史调研、`release-notes-template.md` 发布说明模板 |
 | `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
