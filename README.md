@@ -54,7 +54,7 @@ Gboard/
 | `Tests/` | 核心逻辑与数据安全单测：`BoardEngineTests`（领域引擎）与 `BoardIdentityTests`（身份与数据目录隔离） |
 | `scripts/` | `test.sh`（`static` / `unit` 测试入口）、`run-dev.sh`（开发进程）、`package-release.sh`（候选正式包）、`install-release.sh`（安装候选包）、`build-core.sh`（共享内核）、`preview.py`（浏览器预览）、`verify-source.py`（模块与离线资源检查）、`webui_resources.py`（资源复制） |
 | `.githooks/`、`.github/` | 本地 Git 钩子、远端 CI 与 PR 模板；启用方式与协作规则见 [开发流程](docs/development.md) |
-| `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`testing.md` 测试说明、`research/` 历史调研、`release-notes-template.md` 发布说明模板、`mvp-verification.md` 验证记录 |
+| `docs/` | `adr/` 架构决策、`agents/` 代理协作约定、`testing.md` 测试说明、`research/` 历史调研、`release-notes-template.md` 发布说明模板 |
 | `project.yml` | XcodeGen 工程定义；`Gboard.xcodeproj/` 由它生成，不入库 |
 
 生产源码只有 `Sources/` 与 `WebUI/`。构建时 `project.yml` 的 `Package Offline WebUI` 脚本按 `scripts/webui-resources.txt` 复制全部运行资源到应用包的 `Contents/Resources/WebUI/`，保留模块的相对路径；测试文件不打包。`Gboard.xcodeproj/`、`build/` 与 `.build/` 是本机构建产物，已被 `.gitignore` 忽略。
@@ -166,6 +166,5 @@ python3 scripts/preview.py
 - [测试说明](docs/testing.md)
 - [开发流程](docs/development.md)
 - [历史调研](docs/research/)
-- [验证记录与实机清单](docs/mvp-verification.md)
 
 先读 [AGENTS.md](AGENTS.md)。票据状态以 GitHub 为准。
