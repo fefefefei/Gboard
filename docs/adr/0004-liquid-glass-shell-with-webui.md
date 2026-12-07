@@ -6,9 +6,9 @@ status: accepted
 
 2026-12-04，用户在 [#27](https://github.com/fefefefei/Gboard/issues/27) 的双方案实机原型验收后明确选择 A：「实机验收：A！必须 A」。v0.2 延续 [ADR-0003](./0003-appkit-host-with-wkwebview-ui.md) 的 AppKit `NSPanel` 与透明 `WKWebView`，在 macOS 26+ 使用 `NSGlassEffectView` 承担外壳材质；最低兼容基线保留 macOS 15，低版本使用降级材质。既有 WebUI 控件与定制动效继续复用，不整体迁移 SwiftUI。
 
-选择 A 的直接依据是用户的实机视觉验收。工程依据是原型已验证原生玻璃外壳可以包裹现有 WebUI，得到该外壳无需重写 Perspective Dock、Alert Switch、Tag Picker、长按确认、礼花与退场补位。B 的最小样本展示了原生内部玻璃控件，但未完成这些定制动效的等价移植，因此不能据此给出全量迁移工期或性能收益。
+选择 A 的直接依据是用户的实机视觉验收。工程依据是 v0.2 起的实现：原生玻璃外壳包裹现有 WebUI，Perspective Dock、Alert Switch、Tag Picker、长按确认、礼花与退场补位无需重写。B 的最小样本展示了原生内部玻璃控件，但未完成这些定制动效的等价移植，因此不能据此给出全量迁移工期或性能收益。
 
-原型作为主证据保留在 [codex/prototype-27-liquid-glass](https://github.com/fefefefei/Gboard/tree/codex/prototype-27-liquid-glass)，固定提交为 [f9cab4f](https://github.com/fefefefei/Gboard/commit/f9cab4f)。主线只记录已接受决策，不合并抛弃式原型。
+主线只记录已接受决策，不合并抛弃式原型。
 
 ## Consequences
 

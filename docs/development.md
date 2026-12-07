@@ -36,4 +36,4 @@ PR 创建或更新后，GitHub `Full CI` 运行 `bash scripts/test.sh unit`。�
 
 `main` CI 失败时暂停新功能合入，先恢复主线。修复默认关联或建立 issue 并提 PR；只有维护者明确指定的小改才直推。保留失败日志，区分代码故障、测试故障和 runner 故障；重跑不能代替解释失败原因。
 
-PR 合并后更新本地 `main`，确认修复已经集成并跟进主线 CI。只删除本任务已合并且工作区干净的分支与 worktree；存在未提交或未跟踪文件时保留。历史原型、ADR 引用的证据分支及其他任务的 worktree 不在清理范围内。Issue 状态以 GitHub 为准，使用 PR 的关闭关联完成任务。
+PR 合并后更新本地 `main`，确认修复已经集成并跟进主线 CI。只删除本任务已合并且工作区干净的分支与 worktree；存在未提交或未跟踪文件时保留。其他任务的 worktree 不在清理范围内。原型即用即删：对应 issue 关闭且工作区干净时，删除原型分支和 worktree；ADR 以 `main` 上的实现为依据。Issue 状态以 GitHub 为准，使用 PR 的关闭关联完成任务。
