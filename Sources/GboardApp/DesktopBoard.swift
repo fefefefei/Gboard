@@ -3,7 +3,7 @@ import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
-    static let themeTransitionDuration: TimeInterval = 0.42
+    private static let themeTransitionDuration: TimeInterval = 0.42
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
