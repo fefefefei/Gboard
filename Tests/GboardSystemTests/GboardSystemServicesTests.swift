@@ -66,21 +66,16 @@ final class GboardSystemServicesTests: XCTestCase {
     }
 
     func testNotificationCompleteActionWritesCompletionAndSurvivesReopen() throws {
-        let suite = "GboardSystemServicesTests." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: directory)
-        }
-        let databaseURL = directory.appendingPathComponent("gboard.sqlite")
+        let storage = IsolatedStorage()
+        defer { storage.tearDown() }
+        let databaseURL = storage.directory.appendingPathComponent("gboard.sqlite")
         let now = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let notifications = NotificationDouble(initialStatus: "authorized", requestedStatus: "authorized")
-        let engine = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: defaults, calendar: calendar, notificationClient: notifications)
+        let engine = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: storage.defaults, calendar: calendar, notificationClient: notifications)
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        let services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: LaunchDouble(isEnabled: false))
+        let services = GboardSystemServices(panel: panel, dataDirectory: storage.directory, preferences: BoardPreferences(defaults: storage.defaults), notifications: notifications, launch: LaunchDouble(isEnabled: false))
         defer { panel.close() }
         var executionFailure: Error?
         notifications.onAction = { [weak services] eventID, action in
@@ -99,7 +94,7 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(completed["status"] as? String, "completed")
         XCTAssertEqual(completed["completedAt"] as? String, "2026-12-03T10:00:00")
         let reopenedNotifications = NotificationDouble(initialStatus: "authorized", requestedStatus: "authorized")
-        let reopened = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: UserDefaults(suiteName: suite)!, calendar: calendar, notificationClient: reopenedNotifications)
+        let reopened = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: UserDefaults(suiteName: storage.suite)!, calendar: calendar, notificationClient: reopenedNotifications)
         let reopenedEvent = try XCTUnwrap((try reopened.snapshot()["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
         XCTAssertEqual(reopenedEvent["status"] as? String, "completed")
         XCTAssertEqual(reopenedEvent["completedAt"] as? String, "2026-12-03T10:00:00")
@@ -139,6 +134,23 @@ final class GboardSystemServicesTests: XCTestCase {
     }
 }
 
+private struct IsolatedStorage {
+    let suite: String
+    let directory: URL
+    let defaults: UserDefaults
+
+    init() {
+        suite = "GboardSystemServicesTests." + UUID().uuidString
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defaults = UserDefaults(suiteName: suite)!
+    }
+
+    func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: directory)
+    }
+}
+
 @MainActor
 private final class Harness {
     let panel: HarnessPanel
@@ -148,27 +160,24 @@ private final class Harness {
     let defaults: UserDefaults
     private(set) var summons = 0
     private(set) var returns = 0
-    private let suite: String
-    private let directory: URL
+    private let storage: IsolatedStorage
     static var visibleArea: CGRect { NSScreen.screens[0].visibleFrame }
     static var draggedFrame: CGRect { CGRect(x: visibleArea.minX + 200, y: visibleArea.minY + 120, width: 760, height: 518) }
 
-    init(initialPermission: String, requestedPermission: String, launchEnabled: Bool = false, tagPickerCursor: (any TagPickerCursor)? = nil, boardFrameAnimator: (any BoardFrameAnimating)? = nil) throws {
-        suite = "GboardSystemServicesTests." + UUID().uuidString
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defaults = UserDefaults(suiteName: suite)!
+    init(initialPermission: String, requestedPermission: String, boardFrameAnimator: (any BoardFrameAnimating)? = nil) throws {
+        storage = IsolatedStorage()
+        defaults = storage.defaults
         notifications = NotificationDouble(initialStatus: initialPermission, requestedStatus: requestedPermission)
-        launch = LaunchDouble(isEnabled: launchEnabled)
+        launch = LaunchDouble(isEnabled: false)
         panel = HarnessPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        services = GboardSystemServices(panel: panel, dataDirectory: directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch, tagPickerCursor: tagPickerCursor, boardFrameAnimator: boardFrameAnimator)
+        services = GboardSystemServices(panel: panel, dataDirectory: storage.directory, preferences: BoardPreferences(defaults: defaults), notifications: notifications, launch: launch, boardFrameAnimator: boardFrameAnimator)
         services.onSummon = { self.summons += 1 }
         services.onReturnToDesktop = { self.returns += 1 }
     }
 
     func tearDown() {
         services.stop()
-        defaults.removePersistentDomain(forName: suite)
-        try? FileManager.default.removeItem(at: directory)
+        storage.tearDown()
         panel.close()
     }
 }
@@ -213,17 +222,15 @@ private final class NotificationDouble: BoardNotificationServicing {
 
 private final class LaunchDouble: BoardLaunchServicing {
     let isEnabled: Bool
-    private(set) var enabledWrite: Bool?
 
     init(isEnabled: Bool) {
         self.isEnabled = isEnabled
     }
 
-    func setEnabled(_ enabled: Bool) throws {
-        enabledWrite = enabled
-    }
+    func setEnabled(_ enabled: Bool) throws {}
 }
 
+// 帧动画封装的是窗口动画系统，属系统边界；替身在此合法，断言只验取消语义契约。
 @MainActor
 private final class BoardFrameAnimatorDouble: BoardFrameAnimating {
     struct Start {
