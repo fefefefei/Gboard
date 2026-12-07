@@ -1,6 +1,6 @@
 # 开发流程
 
-本文件是开发流程的唯一规则来源。仓库职责见 [README](../README.md#仓库结构)，检查命令与测试选择见 [testing.md](testing.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
+本文件是开发流程的唯一规则来源。检查命令与测试选择见 [testing.md](testing.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
 
 ## 主线与任务
 
