@@ -18,7 +18,7 @@
 
 ### Testing
 
-新增、修改、删减或运行测试前，阅读 `docs/testing.md`（仅保留核心逻辑单测与静态检查，临时验证测试默认删除；唯一入口为 `bash scripts/test.sh`）。
+新增、修改、删减或运行测试前，阅读 `docs/testing.md`（执行手册：唯一入口、CI 门禁、测试工作台）与 `docs/TESTING_STANDARDS.md`（质量标准：可证伪准绳、五类反模式、三类测试边界）。
 
 ### Coding standards
 
