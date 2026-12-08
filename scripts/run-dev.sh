@@ -30,8 +30,13 @@ quit_running_dev_app() {
 }
 
 launch_dev_app() {
-    printf 'Running %s\n' "$dev_binary"
-    exec "$dev_binary"
+    local commit
+    commit=$(git -C "$project_dir" rev-parse --short HEAD 2>/dev/null || echo unknown)
+    if [[ -n "$(git -C "$project_dir" status --porcelain 2>/dev/null || true)" ]]; then
+        commit="${commit}-dirty"
+    fi
+    printf 'Running %s (commit=%s)\n' "$dev_binary" "$commit"
+    GBOARD_DEV_COMMIT="$commit" exec "$dev_binary"
 }
 
 run_dev() {

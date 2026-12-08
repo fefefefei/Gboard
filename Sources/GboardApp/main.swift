@@ -24,8 +24,27 @@ final class GboardApp: NSObject, NSApplicationDelegate {
                 guard let self else { return [:] }
                 var snapshot = services.snapshot()
                 snapshot["state"] = try self.snapshot()
+                #if DEBUG
+                snapshot["sourceCommit"] = ProcessInfo.processInfo.environment["GBOARD_DEV_COMMIT"] ?? "debug"
+                #endif
                 return snapshot
             }
+            #if DEBUG
+            board.bridge.onWebReady = { payload in
+                let commit = payload["commit"] as? String ?? ProcessInfo.processInfo.environment["GBOARD_DEV_COMMIT"] ?? "debug"
+                let pid = ProcessInfo.processInfo.processIdentifier
+                print("[GBOARD_READY] pid=\(pid) commit=\(commit) app=\(Bundle.main.bundlePath)")
+                fflush(stdout)
+            }
+            board.bridge.onRuntimeError = { payload in
+                let kind = payload["kind"] as? String ?? "error"
+                let view = payload["view"] as? String ?? "unknown"
+                let commit = payload["commit"] as? String ?? "debug"
+                let message = payload["message"] as? String ?? "Unknown error"
+                fputs("[GBOARD_RUNTIME_ERROR] kind=\(kind) view=\(view) commit=\(commit) message=\(message)\n", stderr)
+                fflush(stderr)
+            }
+            #endif
             board.bridge.commandHandler = { [weak self] command, payload in
                 guard let self else { throw selfUnavailable() }
                 if try services.handle(command: command, payload: payload) == nil {

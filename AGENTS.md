@@ -18,7 +18,7 @@
 
 ### Testing
 
-运行或增改测试前，阅读 `docs/testing.md`（唯一入口 `scripts/test.sh`、提交与交付检查、工作台与锁）。
+运行、增改测试或执行 UI/UX 与业务交付验证前，阅读根目录 `TESTING_STANDARDS.md`。
 
 ### Agent docs
 
@@ -26,4 +26,4 @@
 
 ### Coding standards
 
-编写或审查 Gboard UI、动效与领域代码前，阅读 `CODING_STANDARDS.md`（单一来源、极简 Why 注释与纯业务文案、双向可打断动效、单窗口边界、无描边明度层级、同义组件唯一）。
+编写或审查 Gboard UI、动效与领域代码前，阅读根目录 `CODING_STANDARDS.md`。

@@ -2,7 +2,7 @@ import { renderOverview } from './overview.js';
 import { mountPerspectiveDock, perspectiveDock } from './perspective-dock.js';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
 import { boardWindow, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
-import { isNative } from './environment.js';
+import { bridge, isNative } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
@@ -235,6 +235,26 @@ const flushDeferredCommits = () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushDeferredCommits(); });
 window.addEventListener('pagehide', flushDeferredCommits);
 
+function reportRuntimeError(kind, error) {
+  const message = error?.message || String(error || 'Unknown error');
+  const payload = {
+    kind,
+    view: ui.view,
+    commit: nativeState.sourceCommit || 'preview',
+    message,
+    stack: error?.stack || ''
+  };
+  console.error('[GBOARD_RUNTIME_ERROR]', payload);
+  if (isNative) bridge.request('reportRuntimeError', payload).catch(() => {});
+}
+
+window.addEventListener('error', event => {
+  reportRuntimeError('error', event.error || new Error(event.message || 'Script error'));
+});
+window.addEventListener('unhandledrejection', event => {
+  reportRuntimeError('unhandledrejection', event.reason instanceof Error ? event.reason : new Error(String(event.reason)));
+});
+
 setTheme(boardState.store.prefs.theme);
 setReducedMotion(engine.reduceMotion);
 syncCalendar();
@@ -247,8 +267,13 @@ if (isNative) nativeCommand('bootstrap').then(result => {
   nativeState.systemAppearance = result.appearance || null;
   nativeState.notificationPermission = result.notificationPermission || null;
   nativeState.dataDirectory = result.dataDirectory || '';
+  if (result.sourceCommit) nativeState.sourceCommit = result.sourceCommit;
   setTheme(boardState.store.prefs.theme);
   if (typeof result.reduceMotion === 'boolean') setReducedMotion(result.reduceMotion);
   if (ui.view === 'settings') syncNativeSettings();
-}).catch(reportNativeError);
+  return bridge.request('webReady', { view: ui.view, commit: nativeState.sourceCommit }).catch(() => {});
+}).catch(error => {
+  reportRuntimeError('bootstrap', error);
+  reportNativeError(error);
+});
 

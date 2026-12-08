@@ -15,7 +15,7 @@ const ui = {
 const railPress = mk(1, TOKENS.soft);
 const viewLayers = new Map();
 
-const nativeState = { systemAppearance: null, notificationPermission: null, dataDirectory: '', nativeMutationCount: 0, deferredNativeState: null };
+const nativeState = { systemAppearance: null, notificationPermission: null, dataDirectory: '', sourceCommit: 'preview', nativeMutationCount: 0, deferredNativeState: null };
 
 const viewState = { pendingConfirmations: 0, deferredView: null, deferredColumn: null, activePane: null, columnEntering: false, lastOverdue: '' };
 

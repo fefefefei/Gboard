@@ -138,8 +138,9 @@ public final class BoardEngine {
                 guard !id.isEmpty else { throw failure("A Rule ID is required") }
                 var rule = try record(db, table: "rules", id: id) ?? ["id": id, "status": "active", "createdAt": timestamp(clock()), "skippedDays": [String]()]
                 rule["title"] = try title(input["title"] ?? rule["title"])
-                rule["tagId"] = input["tagId"] as? String ?? rule["tagId"] as? String ?? "default"
-                try validateTag(db, id: rule["tagId"] as! String)
+                let tagID = input["tagId"] as? String ?? rule["tagId"] as? String ?? "default"
+                rule["tagId"] = tagID
+                try validateTag(db, id: tagID)
                 rule["defaultNote"] = input["defaultNote"] as? String ?? input["note"] as? String ?? rule["defaultNote"] as? String ?? ""
                 let schedule = try validateSchedule(input["schedule"] as? [String: Any] ?? rule["schedule"] as? [String: Any] ?? ["kind": "daily"])
                 rule["schedule"] = schedule
@@ -163,8 +164,9 @@ public final class BoardEngine {
                 if let kind = input["kind"] as? String, kind != event["kind"] as? String { throw failure("An Event kind cannot be changed") }
                 if let ruleID = input["ruleId"] as? String, ruleID != event["ruleId"] as? String { throw failure("An Event Rule cannot be changed") }
                 event["title"] = try title(input["title"] ?? event["title"])
-                event["tagId"] = input["tagId"] as? String ?? event["tagId"] as? String ?? "default"
-                try validateTag(db, id: event["tagId"] as! String)
+                let tagID = input["tagId"] as? String ?? event["tagId"] as? String ?? "default"
+                event["tagId"] = tagID
+                try validateTag(db, id: tagID)
                 event["note"] = input["note"] as? String ?? event["note"] as? String ?? ""
                 event["reminderLevel"] = try reminderLevel(input["reminderLevel"] ?? event["reminderLevel"])
                 if event["kind"] as? String == "scheduled" {
