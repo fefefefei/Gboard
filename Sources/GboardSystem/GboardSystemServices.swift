@@ -117,10 +117,14 @@ public final class GboardSystemServices: NSObject {
         ["appearance": appearance, "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "notificationPermission": notificationPermission, "dataDirectory": dataDirectory.path, "prefs": ["hotkey": preferences.hotkey.label, "displayAnchor": preferences.displayAnchor.rawValue, "theme": preferences.theme.rawValue, "archivePurgeDays": preferences.archivePurgeDays, "launchAtLogin": launch.isEnabled]]
     }
 
-    public func handle(command: String, payload: [String: Any]) throws -> Any? {
+    public enum CommandResult {
+        case handled, unhandled
+    }
+
+    public func handle(command: String, payload: [String: Any]) throws -> CommandResult {
         switch command {
         case "beginTagGesture":
-            guard !tagGesturePending && !tagGestureLocked else { return snapshot() }
+            guard !tagGesturePending && !tagGestureLocked else { return .handled }
             tagGesturePending = true
             tagPickerCursor.activate(panel)
             tryLockTagGesture()
@@ -147,34 +151,34 @@ public final class GboardSystemServices: NSObject {
         case "saveEvent", "saveRule":
             let input = payload["event"] as? [String: Any] ?? payload["rule"] as? [String: Any] ?? payload
             if input["reminderLevel"] as? String == "alert" { refreshPermission(requestIfNeeded: true) }
-            return nil
+            return .unhandled
         case "quitApp": NSApp.terminate(nil)
         case "updatePref":
             guard let key = payload["key"] as? String else { throw invalidPreference() }
             let value = payload["value"]
+            try BoardPreferences.validateUpdate(key: key, value: value)
             switch key {
             case "theme":
-                guard let raw = value as? String, let theme = BoardTheme(rawValue: raw) else { throw invalidPreference() }
+                let theme = BoardTheme(rawValue: value as? String ?? "")!
                 preferences.theme = theme
                 applyAppearance()
                 emitAppearance()
             case "displayAnchor":
-                guard let raw = value as? String, let anchor = BoardDisplayAnchor(rawValue: raw) else { throw invalidPreference() }
+                let anchor = BoardDisplayAnchor(rawValue: value as? String ?? "")!
                 preferences.displayAnchor = anchor
                 applyPlacement(anchor: anchor)
             case "archivePurgeDays":
-                guard let days = value as? Int, BoardPreferences.allowedArchivePurgeDays.contains(days) else { throw invalidPreference() }
+                let days = value as? Int ?? 0
                 preferences.archivePurgeDays = days
-                onCalendarSync?()
             case "launchAtLogin":
-                guard let enabled = value as? Bool else { throw invalidPreference() }
+                let enabled = value as? Bool ?? false
                 try launch.setEnabled(enabled)
                 preferences.defaults.set(enabled, forKey: "launchAtLogin")
-            default: return nil
+            default: return .unhandled
             }
-        default: return nil
+        default: return .unhandled
         }
-        return snapshot()
+        return .handled
     }
 
     public func stop() {

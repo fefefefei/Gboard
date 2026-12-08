@@ -74,3 +74,17 @@ public final class BoardPreferences {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
 }
+
+public extension BoardPreferences {
+    static func validateUpdate(key: String, value: Any?) throws {
+        let valid: Bool
+        switch key {
+        case "theme": valid = (value as? String).flatMap(BoardTheme.init(rawValue:)) != nil
+        case "displayAnchor": valid = (value as? String).flatMap(BoardDisplayAnchor.init(rawValue:)) != nil
+        case "archivePurgeDays": valid = (value as? Int).map(allowedArchivePurgeDays.contains) ?? false
+        case "launchAtLogin": valid = value is Bool
+        default: valid = false
+        }
+        guard valid else { throw NSError(domain: "Gboard.Preferences", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid preference"]) }
+    }
+}

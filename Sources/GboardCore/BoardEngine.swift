@@ -26,7 +26,7 @@ public protocol NotificationClient: AnyObject {
 public final class BoardEngine {
     private let database: DatabaseQueue
     private let clock: () -> Date
-    private let defaults: UserDefaults
+    private let archivePurgeDays: () -> Int
     private let calendar: Calendar
     private let notificationClient: NotificationClient?
     private let lock = NSRecursiveLock()
@@ -36,9 +36,9 @@ public final class BoardEngine {
         "events": [("id", "id"), ("kind", "kind"), ("ruleId", "rule_id"), ("title", "title"), ("tagId", "tag_id"), ("note", "note"), ("dueAt", "due_at"), ("scheduledAt", "scheduled_at"), ("remindAt", "remind_at"), ("reminderLevel", "reminder_level"), ("status", "status"), ("instanceEdited", "instance_edited"), ("reopenedOn", "reopened_on"), ("completedAt", "completed_at"), ("archivedAt", "archived_at"), ("createdAt", "created_at")]
     ]
 
-    public init(databaseURL: URL, clock: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard, calendar: Calendar = .current, notificationClient: NotificationClient? = nil) throws {
+    public init(databaseURL: URL, clock: @escaping () -> Date = Date.init, archivePurgeDays: @escaping () -> Int = { 0 }, calendar: Calendar = .current, notificationClient: NotificationClient? = nil) throws {
         self.clock = clock
-        self.defaults = defaults
+        self.archivePurgeDays = archivePurgeDays
         self.calendar = calendar
         self.notificationClient = notificationClient
         try FileManager.default.createDirectory(at: databaseURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -101,7 +101,6 @@ public final class BoardEngine {
             try db.execute(sql: "CREATE TABLE board_state (id INTEGER PRIMARY KEY CHECK(id=1), last_sync_day TEXT NOT NULL)")
         }
         try migrator.migrate(database)
-        defaults.register(defaults: ["hotkey": "⌃⌥ Space", "displayAnchor": "常驻显示器", "archivePurgeDays": 0, "theme": "system", "launchAtLogin": false])
         try syncCalendar()
     }
 
@@ -238,10 +237,6 @@ public final class BoardEngine {
                     else { try db.execute(sql: "DELETE FROM rules WHERE id=?", arguments: [id]) }
                 }
             }
-        case "updatePref":
-            guard let key = payload["key"] as? String, let value = payload["value"] else { throw failure("A preference key and value are required") }
-            try updatePreference(key, value: value)
-            if key == "archivePurgeDays" { try syncCalendar() }
         case "syncCalendar": try syncCalendar()
         default: throw failure("Unknown command: \(command)")
         }
@@ -256,7 +251,7 @@ public final class BoardEngine {
             let tags = try records(db, table: "tags")
             let rules = try records(db, table: "rules")
             let events = try records(db, table: "events")
-            return ["tags": tags, "rules": rules, "events": events, "prefs": preferences(), "buckets": buckets(rules: rules, events: events, now: clock())]
+            return ["tags": tags, "rules": rules, "events": events, "buckets": buckets(rules: rules, events: events, now: clock())]
         }
     }
 
@@ -302,7 +297,7 @@ public final class BoardEngine {
             }
         }
         try db.execute(sql: "INSERT INTO board_state (id,last_sync_day) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_sync_day=excluded.last_sync_day", arguments: [today])
-        let purgeDays = defaults.integer(forKey: "archivePurgeDays")
+        let purgeDays = archivePurgeDays()
         if purgeDays > 0, let cutoff = calendar.date(byAdding: .day, value: -purgeDays, to: now) {
             let expires = timestamp(cutoff)
             for event in try records(db, table: "events") where event["status"] as? String == "archived" && event["completedAt"] as? String == nil {
@@ -439,27 +434,6 @@ public final class BoardEngine {
         let leftTime = eventTime(left)
         let rightTime = eventTime(right)
         return leftTime == rightTime ? recordID(left) < recordID(right) : leftTime < rightTime
-    }
-
-    private func updatePreference(_ key: String, value: Any) throws {
-        switch key {
-        case "theme":
-            guard let raw = value as? String, BoardTheme(rawValue: raw) != nil else { throw failure("Invalid theme") }
-        case "displayAnchor":
-            guard let raw = value as? String, BoardDisplayAnchor(rawValue: raw) != nil else { throw failure("Invalid display anchor") }
-        case "archivePurgeDays":
-            guard let days = value as? Int, BoardPreferences.allowedArchivePurgeDays.contains(days) else { throw failure("Invalid archive purge interval") }
-        case "launchAtLogin":
-            guard value is Bool else { throw failure("Invalid launch at login value") }
-        default: throw failure("Unknown preference")
-        }
-        defaults.set(value, forKey: key)
-    }
-
-    private func preferences() -> [String: Any] {
-        var prefs = Dictionary(uniqueKeysWithValues: ["hotkey", "displayAnchor", "archivePurgeDays", "theme", "launchAtLogin"].compactMap { key in defaults.object(forKey: key).map { (key, $0) } })
-        if let hotkey = defaults.dictionary(forKey: "hotkey"), let label = hotkey["label"] as? String { prefs["hotkey"] = label }
-        return prefs
     }
 
     private func records(_ db: Database, table: String) throws -> [[String: Any]] {

@@ -17,7 +17,7 @@ final class GboardApp: NSObject, NSApplicationDelegate {
         do {
             let dataDirectory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent(BoardIdentity.current.dataDirectoryName, isDirectory: true)
             let services = GboardSystemServices(panel: board, dataDirectory: dataDirectory)
-            let engine = try BoardEngine(databaseURL: dataDirectory.appendingPathComponent("gboard.sqlite"), notificationClient: services.notifications)
+            let engine = try BoardEngine(databaseURL: dataDirectory.appendingPathComponent("gboard.sqlite"), archivePurgeDays: { services.preferences.archivePurgeDays }, notificationClient: services.notifications)
             let coordinator = BoardCoordinator(engine: engine, services: services)
             self.coordinator = coordinator
             self.services = services
