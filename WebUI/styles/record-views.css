@@ -86,8 +86,8 @@
 }
 .tier-divider {
   position: absolute;
-  left: 15%;
-  right: 15%;
+  left: var(--r-card);
+  right: var(--r-card);
   top: 0;
   height: 1px;
   background: color-mix(in srgb, var(--text) 20%, transparent);
@@ -109,8 +109,8 @@
 .ex-card:hover { background: var(--surface); }
 .ex-card.expanded { background: var(--surface); cursor: default; }
 .ex-card.recessed:hover { background: var(--surface); }
-.ex-card.overdue { background: var(--overdue-wash); }
-.ex-card.overdue:hover, .ex-card.overdue.expanded { background: var(--overdue-wash-hover); }
+.ex-card.overdue { background: linear-gradient(var(--overdue-wash), var(--overdue-wash)), var(--glass-fill); }
+.ex-card.overdue:hover, .ex-card.overdue.expanded { background: linear-gradient(var(--overdue-wash-hover), var(--overdue-wash-hover)), var(--glass-fill); }
 .ex-card.completed-card {
   background: var(--fill-1);
 }
@@ -240,7 +240,7 @@
 }
 .ex-more { z-index: 2; isolation: isolate; }
 .record-list .ex-head { gap: 7px; }
-.record-list .ex-card { border-radius: 15px; }
+.record-list .ex-card { border-radius: var(--r-card); }
 .record-list .markdown-note { font-size: 12px; color: var(--muted); }
 .alert-mode-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .hold-done-btn.archive .hold-core { background: var(--fill-1); color: var(--text); }

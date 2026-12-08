@@ -3,7 +3,8 @@
   --board: rgba(23, 23, 25, 0.86);
   --vessel: rgba(255, 255, 255, 0.1);
   --vessel-hover: rgba(255, 255, 255, 0.15);
-  --card: rgba(255, 255, 255, 0.1);
+  --glass-fill: rgba(255, 255, 255, 0.1);
+  --card: var(--glass-fill);
   --surface: rgba(255, 255, 255, 0.15);
   --dock-bg: rgba(37, 37, 41, 0.6);
   --dock-icon: rgba(243, 242, 238, 0.6);
@@ -21,8 +22,8 @@
   --muted: rgba(255, 255, 255, 0.8);
   --muted-2: rgba(255, 255, 255, 0.8);
   --overdue: #FF4D42;
-  --overdue-wash: rgba(255, 77, 66, 0.14);
-  --overdue-wash-hover: rgba(255, 77, 66, 0.21);
+  --overdue-wash: rgba(255, 48, 48, 0.24);
+  --overdue-wash-hover: rgba(255, 48, 48, 0.33);
   --green: #34C759;
   --green-soft: rgba(52, 199, 89, 0.16);
   --green-text: #4cd964;
@@ -52,23 +53,24 @@ body[data-theme="light"] {
   --board: rgba(247, 246, 243, 0.8);
   --vessel: rgba(255, 255, 255, 0.16);
   --vessel-hover: rgba(255, 255, 255, 0.24);
-  --card: rgba(0, 0, 0, 0.15);
+  --glass-fill: rgba(0, 0, 0, 0.15);
+  --card: var(--glass-fill);
   --surface: rgba(0, 0, 0, 0.2);
   --dock-bg: rgba(0, 0, 0, 0.4);
   --dock-icon: #ffffff;
   --seg-bg: rgba(0, 0, 0, 0.2);
-  --seg-icon: rgba(255, 255, 255, 0.8);
+  --seg-icon: rgba(0, 0, 0, 0.8);
   --popover: #e9e6e0;
   --fill-1: rgba(255, 255, 255, 0.25);
   --fill-2: rgba(255, 255, 255, 0.35);
   --btn-solid: #dcdbd8;
-  --text: #ffffff;
-  --text-2: rgba(255, 255, 255, 0.8);
-  --muted: rgba(255, 255, 255, 0.8);
-  --muted-2: rgba(255, 255, 255, 0.8);
+  --text: #171719;
+  --text-2: rgba(0, 0, 0, 0.8);
+  --muted: rgba(0, 0, 0, 0.7);
+  --muted-2: rgba(0, 0, 0, 0.7);
   --overdue: #D92D20;
-  --overdue-wash: rgba(217, 45, 32, 0.094);
-  --overdue-wash-hover: rgba(217, 45, 32, 0.145);
+  --overdue-wash: rgba(240, 35, 35, 0.20);
+  --overdue-wash-hover: rgba(240, 35, 35, 0.29);
   --green: #1F8B4C;
   --green-soft: rgba(31, 139, 76, 0.13);
   --green-text: #197A42;
@@ -100,3 +102,20 @@ html.theme-fade *::after {
 }
 .tabular { font-variant-numeric: tabular-nums; }
 
+
+:is(.ex-card:not(.rail-card), .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn), .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on), .settings-panel, .editor-title-glass, .editor-note, .schedule-card)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  background: conic-gradient(from var(--glass-angle, 315deg), rgba(255,255,255,.34), transparent 22%, transparent 78%, rgba(255,255,255,.34));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+body.reduce-motion :is(.ex-card, .sym-btn, .seg-pills, .setting-kv > .seg-pill, .weekday-pill, .settings-panel, .editor-title-glass, .editor-note, .schedule-card) {
+  --glass-angle: 315deg !important;
+}

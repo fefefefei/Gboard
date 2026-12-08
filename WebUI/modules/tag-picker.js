@@ -1,7 +1,7 @@
 import { boardState, ui } from './state.js';
 import { getTag, getTagIconSvg, makeOrbBackground, hexToHsl } from './tag.js';
 import { ICONS, TAG_ICON_KEYS } from './icons.js';
-import { runFlip, syncTransient, viewDisposers } from './view-effects.js';
+import { syncTransient, viewDisposers } from './view-effects.js';
 import { bridge, isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
@@ -38,60 +38,82 @@ function renderTagPickerSection(d) {
   let scrollOffset = 0;
   let initialAligned = false;
   let mirror = null;
+  const positions = new Map();
+  let circular = false;
+  let ringLen = 0;
 
   function clearMirror() {
     mirror?.remove();
     mirror = null;
   }
 
-  function layoutRail() {
-    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill, :scope > #btnToggleTagCreate')];
+  function drawRail() {
     const viewH = zone.clientHeight;
-    const linearH = items.length * TAG_PICKER.size + Math.max(0, items.length - 1) * TAG_PICKER.gap + TAG_PICKER.padY * 2;
-    const circular = items.length >= 4 && viewH > 0 && linearH > viewH + 1;
-    zone.classList.toggle('circular', circular);
-    if (!circular) {
-      scrollOffset = 0;
-      clearMirror();
-      items.forEach(item => item.style.removeProperty('translate'));
-      return;
-    }
-    const ringLen = items.length * stride;
-    if (!initialAligned) {
-      initialAligned = true;
-      const selIdx = items.findIndex(item => item.classList.contains('selected'));
-      if (selIdx >= 0 && selIdx * stride + TAG_PICKER.padY + TAG_PICKER.size > viewH - TAG_PICKER.padY) {
-        scrollOffset = Math.max(0, selIdx * stride + TAG_PICKER.padY - (viewH - TAG_PICKER.size) / 2);
-      }
-    }
-    scrollOffset = ((scrollOffset % ringLen) + ringLen) % ringLen;
-    const wrapAt = Math.max(viewH, ringLen - TAG_PICKER.size);
     let mirrorSrc = null;
     let mirrorY = 0;
-    items.forEach((item, index) => {
-      const raw = ((index * stride - scrollOffset + TAG_PICKER.padY) % ringLen + ringLen) % ringLen;
-      const y = raw >= wrapAt ? raw - ringLen : raw;
+    positions.forEach((spring, item) => {
+      let y = spring.x;
+      if (circular && ringLen) {
+        const raw = ((y % ringLen) + ringLen) % ringLen;
+        y = raw >= Math.max(viewH, ringLen - TAG_PICKER.size) ? raw - ringLen : raw;
+      }
       item.style.translate = `0 ${f2(y)}px`;
-      if (y > viewH - TAG_PICKER.size && y - ringLen + TAG_PICKER.size > 0) {
+      if (circular && y > viewH - TAG_PICKER.size && y - ringLen + TAG_PICKER.size > 0) {
         mirrorSrc = item;
         mirrorY = y - ringLen;
       }
     });
-    if (mirrorSrc) {
-      if (!mirror) {
-        mirror = document.createElement('div');
-        mirror.setAttribute('aria-hidden', 'true');
-        mirror.inert = true;
-        zone.appendChild(mirror);
-      }
-      const isPill = mirrorSrc.classList.contains('tag-icon-pill');
-      mirror.className = `tag-wrap-mirror ${isPill ? 'is-pill orb-surface' : 'is-add'}${mirrorSrc.classList.contains('selected') ? ' selected' : ''}`;
-      mirror.style.background = isPill ? mirrorSrc.style.background : '';
-      mirror.style.translate = `0 ${f2(mirrorY)}px`;
-      if (mirror.innerHTML !== mirrorSrc.innerHTML) mirror.innerHTML = mirrorSrc.innerHTML;
-    } else {
-      clearMirror();
+    if (!mirrorSrc) { clearMirror(); return; }
+    if (!mirror) {
+      mirror = document.createElement('div');
+      mirror.setAttribute('aria-hidden', 'true');
+      mirror.inert = true;
+      zone.appendChild(mirror);
     }
+    const isPill = mirrorSrc.classList.contains('tag-icon-pill');
+    mirror.className = `tag-wrap-mirror ${isPill ? 'is-pill orb-surface' : 'is-add'}${mirrorSrc.classList.contains('selected') ? ' selected' : ''}`;
+    mirror.style.background = isPill ? mirrorSrc.style.background : '';
+    mirror.style.translate = `0 ${f2(mirrorY)}px`;
+    if (mirror.innerHTML !== mirrorSrc.innerHTML) mirror.innerHTML = mirrorSrc.innerHTML;
+  }
+
+  function layoutRail() {
+    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill, :scope > #btnToggleTagCreate')];
+    const viewH = zone.clientHeight;
+    const linearH = items.length * stride - TAG_PICKER.gap + TAG_PICKER.padY * 2;
+    const wasCircular = circular;
+    const oldRingLen = ringLen;
+    circular = items.length >= 4 && viewH > 0 && linearH > viewH + 1;
+    ringLen = items.length * stride;
+    zone.classList.toggle('circular', circular);
+    if (!circular) scrollOffset = 0;
+    if (circular && !initialAligned) {
+      initialAligned = true;
+      const selected = items.findIndex(item => item.classList.contains('selected'));
+      if (selected >= 0 && selected * stride + TAG_PICKER.padY + TAG_PICKER.size > viewH - TAG_PICKER.padY) {
+        scrollOffset = Math.max(0, selected * stride + TAG_PICKER.padY - (viewH - TAG_PICKER.size) / 2);
+      }
+    }
+    for (const [item, spring] of positions) {
+      if (!items.includes(item)) { engine.springs.delete(spring); positions.delete(item); }
+    }
+    items.forEach((item, index) => {
+      const target = index * stride + TAG_PICKER.padY - scrollOffset;
+      let spring = positions.get(item);
+      if (!spring) {
+        const start = positions.get(add)?.x ?? target;
+        spring = mk(start, TOKENS.cardPosition);
+        positions.set(item, spring);
+      } else if (wasCircular && oldRingLen && (oldRingLen !== ringLen || !circular)) {
+        const raw = ((spring.x % oldRingLen) + oldRingLen) % oldRingLen;
+        spring.x = raw >= Math.max(viewH, oldRingLen - TAG_PICKER.size) ? raw - oldRingLen : raw;
+      }
+      spring.t = target;
+      if (circular && wasCircular && oldRingLen !== ringLen) {
+        spring.x += Math.round((target - spring.x) / ringLen) * ringLen;
+      }
+    });
+    drawRail();
   }
 
   ui.syncTagPicker = () => {
@@ -125,15 +147,8 @@ function renderTagPickerSection(d) {
         pill.setAttribute('aria-pressed', String(d.tagId === tag.id));
       });
     };
-    if (zone.classList.contains('circular')) {
-      mutate();
-      layoutRail();
-    } else {
-      runFlip(zone, '[data-tag-id], #btnToggleTagCreate', () => {
-        mutate();
-        layoutRail();
-      });
-    }
+    mutate();
+    layoutRail();
   };
 
   function select(pill) {
@@ -183,12 +198,15 @@ function renderTagPickerSection(d) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(layoutRail) : null;
   if (ro) ro.observe(zone);
   zone.addEventListener('wheel', onWheel, { passive: false });
+  engine.frameHooks.add(drawRail);
   add.addEventListener('click', () => beginTagGesture(add, null, commit));
   ui.syncTagPicker();
   const raf = requestAnimationFrame(layoutRail);
   viewDisposers.push(() => {
     cancelAnimationFrame(raf);
     zone.removeEventListener('wheel', onWheel);
+    engine.frameHooks.delete(drawRail);
+    positions.forEach(spring => engine.springs.delete(spring));
     if (ro) ro.disconnect();
     gesture?.cancel();
   });
@@ -525,6 +543,8 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
         finishReturn?.();
         finishReturn = null;
         dragging = true;
+        document.documentElement.classList.add('tag-drag-lock');
+        window.getSelection()?.removeAllRanges();
         el.classList.add('dragging-origin');
         if (zoneEl) zoneEl.classList.add('drag-active');
         ghost = document.createElement('div');
@@ -569,6 +589,7 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
 
     function cleanup() {
       if (rafId) cancelAnimationFrame(rafId);
+      document.documentElement.classList.remove('tag-drag-lock');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

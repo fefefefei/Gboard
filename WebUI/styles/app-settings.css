@@ -1,7 +1,8 @@
+.subview-card[data-module="app-settings"] { background: transparent; }
 .settings-stack {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
@@ -9,11 +10,15 @@
   align-content: start;
   padding: 2px 5px 6px;
 }
-@container (max-width: 640px) { .settings-stack { grid-template-columns: 1fr; } }
 .settings-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--r-card);
+  background: var(--glass-fill);
 }
 .settings-sec-title {
   font-size: 13px;
@@ -30,13 +35,16 @@
   font-size: 12.5px;
   color: var(--text-2);
 }
-.setting-kv > span { flex-shrink: 0; }
+.setting-kv > span { min-width: 0; }
+.setting-kv { flex-wrap: wrap; }
+.setting-kv > :last-child { margin-left: auto; }
+.setting-kv > .seg-pill { position: relative; background: var(--glass-fill); min-height: 32px; }
 .setting-kv .seg-pills { min-width: 0; }
 .seg-pills {
   position: relative;
   display: inline-flex;
   gap: 3px;
-  background: var(--seg-bg);
+  background: var(--glass-fill);
   padding: 3px;
   border-radius: 999px;
   flex-shrink: 0;

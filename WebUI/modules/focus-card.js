@@ -22,6 +22,7 @@ let focusDeck;
 function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview }) {
   let rows = [];
   let listContainers = [];
+  let railSnapshot = null;
   const pendingExits = new Set();
   const hasPendingExits = () => pendingExits.size > 0;
   let departures = [];
@@ -80,6 +81,9 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
 
     cardMeta.forEach(m => {
       const isFocused = ui.focusedId === m.id;
+      const prior = colType === 'overview-rail' && railSnapshot?.key === el.dataset.railKey ? railSnapshot.rows.get(m.id) : null;
+      const arriving = colType === 'overview-rail' && railSnapshot?.key === el.dataset.railKey && !prior;
+      const exiting = m.card.dataset.railExit === 'true';
 
       const r = {
         id: m.id,
@@ -95,15 +99,20 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         bh: mk(m.baseH, [260, 24]),
         a: mk(isFocused ? 1 : 0, [260, 28]),
         x: mk(m.homeX, TOKENS.cardPosition),
-        y: mk(m.homeY, TOKENS.cardPosition),
+        y: mk(prior?.y ?? (arriving ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop) : m.homeY), TOKENS.cardPosition),
         drop: mk(viewState.columnEntering && el.closest('.compressed') ? -1 : 0, TOKENS.columnFall),
         arrivalTravel: m.homeY + m.baseH + 24,
+        railArriving: arriving,
+        railExiting: exiting,
         o: mk(sameColFocused ? (isFocused ? 1 : 0.56) : 1, TOKENS.cardFade),
         s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, [300, 26])
       };
+      if (prior) r.y.v = prior.v;
+      r.y.t = exiting ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop + m.baseH) : m.homeY;
+      if (arriving && !engine.reduceMotion) r.y.v = -Math.max(450, (r.y.x - r.y.t) * 5);
       m.card.style.height = m.baseH + 'px';
       m.card.style.width = container.colW + 'px';
-      m.card.style.transform = `translate(${m.homeX}px, ${m.homeY + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
+      m.card.style.transform = `translate(${m.homeX}px, ${r.y.x + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
       m.card.style.opacity = String(r.o.x);
       m.card.style.zIndex = isFocused ? 6 : 1;
       m.card.classList.toggle('expanded', isFocused);
@@ -128,6 +137,12 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     });
 
     container.items = listItems(el, new Map(cardMeta.map(m => [m.card, m.row])));
+    if (colType === 'overview-rail') {
+      container.items.forEach(item => { if (item.row?.railExiting) item.row.exiting = true; });
+      stackHomes(container);
+      liveRows(container).forEach(row => { row.y.t = row.homeY; });
+      railSnapshot = null;
+    }
 
     listContainers.push(container);
     gridObserver.observe(el);
@@ -344,6 +359,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   }
 
   function reset() {
+    const rail = listContainers.find(container => container.colType === 'overview-rail');
+    if (rail) railSnapshot = { key: rail.el.dataset.railKey, rows: new Map(rows.filter(row => row.colType === 'overview-rail' && row.el.isConnected).map(row => [row.id, { y: row.y.x, v: row.y.v }])) };
     rows.forEach(r => {
       engine.springs.delete(r.bh);
       engine.springs.delete(r.a);
@@ -412,6 +429,17 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     if (rail) rail.style.transform = `scale(${railPress.x.toFixed(4)})`;
     if (!rows.length) return;
     rows.forEach(r => {
+      if (r.railArriving && r.y.x <= r.y.t) {
+        r.railArriving = false;
+        if (!engine.reduceMotion) {
+          const siblings = rows.filter(row => row.colType === r.colType && !row.exiting && row.homeY < r.homeY).sort((a, b) => b.homeY - a.homeY).slice(0, 3);
+          siblings.forEach((row, index) => { row.y.v -= 65 / (index + 1); });
+        }
+      }
+      if (r.railExiting && settled(r.y)) {
+        r.el.remove();
+        r.railExiting = false;
+      }
       const height = Math.max(36, r.bh.x);
       const y = rowPosition(r);
       const railOpacity = r.colType === 'overview-rail' && railMetrics

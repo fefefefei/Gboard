@@ -178,3 +178,45 @@ function bindScrollEdgeFade(el, maxFade = 16) {
 }
 
 export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented, bindScrollEdgeFade };
+
+const glassSelector = '.ex-card:not(.rail-card), .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn), .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on), .settings-panel, .editor-title-glass, .editor-note, .schedule-card';
+const glassAngles = new WeakMap();
+let glassFrame = 0;
+let glassPointer = null;
+let glassLastFrame = 0;
+function updateGlassEdges(time) {
+  glassFrame = 0;
+  const step = Math.min((glassLastFrame ? time - glassLastFrame : 16) / 220, 1);
+  glassLastFrame = time;
+  let moving = false;
+  document.querySelectorAll(glassSelector).forEach(el => {
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const target = glassPointer && !engine.reduceMotion
+      ? Math.atan2(glassPointer.y - rect.top - rect.height / 2, glassPointer.x - rect.left - rect.width / 2) * 180 / Math.PI + 90
+      : 315;
+    const current = glassAngles.get(el) ?? target;
+    const delta = ((target - current + 540) % 360) - 180;
+    const next = Math.abs(delta) < 0.1 || engine.reduceMotion ? target : current + delta * step;
+    glassAngles.set(el, next);
+    el.style.setProperty('--glass-angle', `${next}deg`);
+    if (Math.abs(delta) >= 0.1 && !engine.reduceMotion) moving = true;
+  });
+  if (moving) glassFrame = requestAnimationFrame(updateGlassEdges);
+  else glassLastFrame = 0;
+}
+function scheduleGlassEdges() { if (!glassFrame) glassFrame = requestAnimationFrame(updateGlassEdges); }
+function resetGlassMotion() {
+  glassPointer = null;
+  glassLastFrame = 0;
+  scheduleGlassEdges();
+}
+const glassBoard = document.getElementById('boardWindow');
+glassBoard.addEventListener('pointermove', event => {
+  if (engine.reduceMotion) return;
+  glassPointer = { x: event.clientX, y: event.clientY };
+  scheduleGlassEdges();
+});
+glassBoard.addEventListener('pointerleave', resetGlassMotion);
+
+export { resetGlassMotion };

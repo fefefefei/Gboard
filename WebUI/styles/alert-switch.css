@@ -73,7 +73,8 @@
 }
 .schedule-card-layer.align-end { justify-content: flex-end; }
 .schedule-card {
-  background: var(--popover);
+  position: relative;
+  background: color-mix(in srgb, var(--popover) 85%, var(--glass-fill));
   border-radius: var(--r-vessel);
   padding: 14px;
   border-color: var(--rim);
@@ -247,3 +248,36 @@
 .key-recording { background: var(--inverse); color: var(--on-inverse); }
 :focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 #edTitle:focus-visible, .field-textarea:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
+
+.schedule-card-tabs { display: flex; gap: 3px; padding: 3px; margin-bottom: 8px; background: var(--seg-bg); border-radius: 999px; }
+.schedule-card-tabs .seg-pill { flex: 1; }
+.schedule-card-tabs .seg-pill.on { background: var(--inverse); color: var(--on-inverse); }
+.schedule-genie {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+.schedule-genie[hidden] { display: none; }
+.time-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 154px;
+  perspective: 300px;
+}
+.time-col {
+  gap: 0;
+  padding: 59px 0;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  transform-style: preserve-3d;
+}
+.time-col::-webkit-scrollbar { display: none; }
+.time-opt {
+  height: 28px;
+  flex-basis: 28px;
+  scroll-snap-align: center;
+  backface-visibility: hidden;
+}
+@container (max-width: 570px) {
+  .time-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; }
+}

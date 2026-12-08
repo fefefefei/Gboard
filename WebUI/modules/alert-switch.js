@@ -311,6 +311,194 @@ function renderTimePanelHtml(timeStr, allowClear) {
   `;
 }
 
+function mountGenie(foot, card) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'schedule-genie';
+  canvas.hidden = true;
+  foot.prepend(canvas);
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true });
+  if (!gl) return null;
+  const shader = (type, source) => {
+    const item = gl.createShader(type);
+    gl.shaderSource(item, source);
+    gl.compileShader(item);
+    return item;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, `
+    attribute vec2 point;
+    varying vec2 uv;
+    uniform vec2 size;
+    uniform vec4 bounds;
+    uniform vec2 mouth;
+    uniform float progress;
+    void main() {
+      uv = point;
+      float stage1 = clamp(progress / 0.4, 0.0, 1.0);
+      float stage2 = clamp((progress - 0.3) / 0.7, 0.0, 1.0);
+      float bend = 0.5 - 0.5 * cos(3.14159265 * clamp(point.y + stage1, 0.0, 1.0));
+      float x = mix(bounds.x + point.x * bounds.z, mouth.x + (point.x - 0.5) * mouth.y, bend * stage1);
+      float y = mix(bounds.y + point.y * bounds.w, size.y, stage2);
+      gl_Position = vec4(x / size.x * 2.0 - 1.0, 1.0 - y / size.y * 2.0, 0.0, 1.0);
+    }
+  `));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    varying vec2 uv;
+    uniform sampler2D image;
+    void main() { gl_FragColor = texture2D(image, uv); }
+  `));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { canvas.remove(); return null; }
+  gl.useProgram(program);
+  const vertices = [];
+  for (let y = 0; y < 48; y++) for (let x = 0; x < 16; x++) {
+    const l = x / 16, r = (x + 1) / 16, t = y / 48, b = (y + 1) / 48;
+    vertices.push(l, t, l, b, r, t, r, t, l, b, r, b);
+  }
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+  const point = gl.getAttribLocation(program, 'point');
+  gl.enableVertexAttribArray(point);
+  gl.vertexAttribPointer(point, 2, gl.FLOAT, false, 0, 0);
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  let geometry = null;
+  function capture(button) {
+    const frame = foot.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    const trigger = button.getBoundingClientRect();
+    if (!rect.width || !rect.height || !trigger.width) return false;
+    const ratio = window.devicePixelRatio || 1;
+    const picture = document.createElement('canvas');
+    picture.width = Math.ceil(rect.width * ratio);
+    picture.height = Math.ceil(rect.height * ratio);
+    const ctx = picture.getContext('2d');
+    ctx.scale(ratio, ratio);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(0, 0, rect.width, rect.height, parseFloat(getComputedStyle(card).borderRadius) || 0);
+    ctx.clip();
+    const paint = el => {
+      const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      if (style.display === 'none' || style.visibility === 'hidden' || !box.width || !box.height) return;
+      const x = box.left - rect.left, y = box.top - rect.top;
+      ctx.save();
+      ctx.globalAlpha *= Number(style.opacity);
+      if (el instanceof SVGElement) {
+        if (el.tagName.toLowerCase() === 'svg') {
+          const view = el.viewBox.baseVal;
+          if (view.width && view.height) {
+            ctx.translate(x, y);
+            ctx.scale(box.width / view.width, box.height / view.height);
+            ctx.translate(-view.x, -view.y);
+            ctx.strokeStyle = style.color;
+            ctx.lineWidth = parseFloat(style.strokeWidth) || 1.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            el.querySelectorAll('path, line').forEach(shape => {
+              if (shape.tagName.toLowerCase() === 'path') ctx.stroke(new Path2D(shape.getAttribute('d') || ''));
+              else {
+                ctx.beginPath();
+                ctx.moveTo(Number(shape.getAttribute('x1')), Number(shape.getAttribute('y1')));
+                ctx.lineTo(Number(shape.getAttribute('x2')), Number(shape.getAttribute('y2')));
+                ctx.stroke();
+              }
+            });
+          }
+        }
+        ctx.restore();
+        return;
+      }
+      if (style.overflowY === 'auto' || style.overflowY === 'hidden') {
+        ctx.beginPath(); ctx.rect(x, y, box.width, box.height); ctx.clip();
+      }
+      if (style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+        ctx.fillStyle = style.backgroundColor;
+        ctx.beginPath(); ctx.roundRect(x, y, box.width, box.height, Math.min(parseFloat(style.borderRadius) || 0, box.width / 2, box.height / 2)); ctx.fill();
+      }
+      const directText = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent.trim()).join(' ');
+      if (directText) {
+        ctx.fillStyle = style.color;
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        ctx.textAlign = style.textAlign === 'left' || style.textAlign === 'start' ? 'left' : 'center';
+        ctx.textBaseline = 'middle';
+        if (el.classList.contains('time-opt') && style.transform !== 'none') {
+          const tilt = new DOMMatrixReadOnly(style.transform);
+          ctx.save();
+          ctx.translate(x + box.width / 2, y + box.height / 2);
+          ctx.scale(1, Math.max(0.1, Math.abs(tilt.m22)));
+          ctx.textAlign = 'center';
+          ctx.fillText(directText, 0, 0, box.width);
+          ctx.restore();
+        } else {
+          ctx.fillText(directText, ctx.textAlign === 'left' ? x : x + box.width / 2, y + box.height / 2, box.width);
+        }
+      }
+      [...el.children].forEach(paint);
+      const edge = getComputedStyle(el, '::after');
+      if (edge.content !== 'none' && edge.content !== 'normal' && edge.backgroundImage.includes('gradient')) {
+        const angle = parseFloat(style.getPropertyValue('--glass-angle')) || 315;
+        const gradient = ctx.createConicGradient((angle - 90) * Math.PI / 180, x + box.width / 2, y + box.height / 2);
+        gradient.addColorStop(0, 'rgba(255,255,255,.34)');
+        gradient.addColorStop(0.22, 'rgba(255,255,255,0)');
+        gradient.addColorStop(0.78, 'rgba(255,255,255,0)');
+        gradient.addColorStop(1, 'rgba(255,255,255,.34)');
+        ctx.strokeStyle = gradient;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x + 0.5, y + 0.5, Math.max(0, box.width - 1), Math.max(0, box.height - 1), Math.min(parseFloat(style.borderRadius) || 0, box.width / 2, box.height / 2));
+        ctx.stroke();
+      } else if (el.classList.contains('cal-day') && el.classList.contains('today') && !el.classList.contains('on')) {
+        ctx.fillStyle = style.color;
+        ctx.beginPath();
+        ctx.arc(x + box.width / 2, y + box.height - 4.5, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    paint(card);
+    ctx.restore();
+    const top = rect.top - frame.top;
+    const bottom = trigger.top + trigger.height / 2 - frame.top;
+    const left = Math.min(rect.left, trigger.left) - frame.left;
+    const right = Math.max(rect.right, trigger.right) - frame.left;
+    geometry = { left, top, width: right - left, height: bottom - top,
+      cardX: rect.left - frame.left - left, cardWidth: rect.width, cardHeight: rect.height,
+      mouthX: trigger.left + trigger.width / 2 - frame.left - left, mouthWidth: trigger.width };
+    canvas.style.left = `${left}px`;
+    canvas.style.top = `${top}px`;
+    canvas.style.width = `${geometry.width}px`;
+    canvas.style.height = `${geometry.height}px`;
+    canvas.width = Math.ceil(geometry.width * ratio);
+    canvas.height = Math.ceil(geometry.height * ratio);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    return true;
+  }
+  function draw(progress) {
+    if (!geometry) return;
+    canvas.hidden = false;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(gl.getUniformLocation(program, 'size'), geometry.width, geometry.height);
+    gl.uniform4f(gl.getUniformLocation(program, 'bounds'), geometry.cardX, 0, geometry.cardWidth, geometry.cardHeight);
+    gl.uniform2f(gl.getUniformLocation(program, 'mouth'), geometry.mouthX, geometry.mouthWidth);
+    gl.uniform1f(gl.getUniformLocation(program, 'progress'), progress);
+    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 2);
+  }
+  return { capture, draw, hide: () => { canvas.hidden = true; }, dispose: () => { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); canvas.remove(); } };
+}
+
 function mountScheduleFields(root, d, clearError) {
   const get = selector => root.querySelector(selector);
   const calendar = get('#scheduleCalendar');
@@ -321,6 +509,15 @@ function mountScheduleFields(root, d, clearError) {
   const pullByCard = Object.fromEntries(pullButtons.map(btn => [btn.dataset.scheduleCard, btn]));
   const cardLayer = get('#scheduleCardLayer');
   const card = get('#scheduleCard');
+  const genie = mountGenie(get('.editor-foot'), card);
+  let flightReady = false;
+  let flightKey = null;
+  const wheelCancels = new Set();
+  const cancelWheelSelections = () => wheelCancels.forEach(cancel => cancel());
+  const captureCard = key => {
+    try { return Boolean(genie?.capture(pullByCard[key])); }
+    catch { return false; }
+  };
   const onceRow = get('[data-schedule-mode="once"]');
   const recRow = get('[data-schedule-mode="recurring"]');
 
@@ -328,6 +525,7 @@ function mountScheduleFields(root, d, clearError) {
   let onceReminderTime = d.remindAt.slice(11, 16);
   let openCardKey = null;
   let calMonth = null;
+  let oncePanel = 'date';
   let modeSettled = false;
   let visualFreq = d.scheduleKind;
 
@@ -368,11 +566,14 @@ function mountScheduleFields(root, d, clearError) {
   function scrollTimeSelection() {
     card.querySelectorAll('.time-col').forEach(col => {
       const active = col.querySelector('.time-opt.on');
-      if (active) col.scrollTop = active.offsetTop - (col.clientHeight - active.offsetHeight) / 2;
+      if (active) col.scrollTop += active.getBoundingClientRect().top + active.offsetHeight / 2 - col.getBoundingClientRect().top - col.clientHeight / 2;
+      col.dispatchEvent(new Event('wheel-layout'));
     });
   }
 
   function renderCardContent(key, scrollIntoView = false) {
+    cancelWheelSelections();
+    wheelCancels.clear();
     if (!key) return;
     const todayYmd = formatYMD(simNow());
     if (key === 'weekdays') {
@@ -409,11 +610,16 @@ function mountScheduleFields(root, d, clearError) {
     if (!calMonth) calMonth = parseYM(selectedDate);
     const cfg = cardTimeConfig(key);
     card.innerHTML = `
-      <div class="schedule-card-split">
-        ${renderCalendarPanelHtml(selectedDate, calMonth.year, calMonth.month, todayYmd)}
-        ${renderTimePanelHtml(cfg.value(), cfg.allowClear)}
+      <div class="schedule-card-tabs" role="group" aria-label="排期选择">
+        <button type="button" class="seg-pill ${oncePanel === 'date' ? 'on' : ''}" data-schedule-panel="date" aria-pressed="${oncePanel === 'date'}">日期</button>
+        <button type="button" class="seg-pill ${oncePanel === 'time' ? 'on' : ''}" data-schedule-panel="time" aria-pressed="${oncePanel === 'time'}">时刻</button>
       </div>
+      ${oncePanel === 'date' ? renderCalendarPanelHtml(selectedDate, calMonth.year, calMonth.month, todayYmd) : renderTimePanelHtml(cfg.value(), cfg.allowClear)}
     `;
+    card.querySelectorAll('[data-schedule-panel]').forEach(btn => btn.addEventListener('click', () => {
+      oncePanel = btn.dataset.schedulePanel;
+      renderCardContent(key, true);
+    }));
     card.querySelectorAll('[data-cal-nav]').forEach(btn => btn.addEventListener('click', () => {
       const nav = btn.dataset.calNav;
       if (nav === 'today') calMonth = parseYM(todayYmd);
@@ -470,21 +676,55 @@ function mountScheduleFields(root, d, clearError) {
         b.setAttribute('aria-pressed', String(on));
       });
     };
-    panel.querySelectorAll('[data-time-h]').forEach(btn => btn.addEventListener('click', () => {
-      const [, curM] = (cfg.value() || '').split(':');
-      cfg.set(`${btn.dataset.timeH}:${curM || '00'}`);
-      sync();
-      clearError();
-      refreshTimeUI();
-    }));
-    panel.querySelectorAll('[data-time-m]').forEach(btn => btn.addEventListener('click', () => {
-      const [curH] = (cfg.value() || '').split(':');
-      cfg.set(`${curH || cfg.defaultHour}:${btn.dataset.timeM}`);
-      sync();
-      clearError();
-      refreshTimeUI();
-    }));
+    panel.querySelectorAll('.time-col').forEach(col => {
+      const options = [...col.querySelectorAll('.time-opt')];
+      let timer;
+      let interacting = false;
+      const cancelWheelSelection = () => { clearTimeout(timer); interacting = false; };
+      wheelCancels.add(cancelWheelSelection);
+      ['wheel', 'pointerdown', 'keydown'].forEach(type => col.addEventListener(type, () => { interacting = true; }, { passive: true }));
+      const drawWheel = () => {
+        const center = col.getBoundingClientRect().top + col.clientHeight / 2;
+        options.forEach(btn => {
+          const rect = btn.getBoundingClientRect();
+          const offset = (rect.top + rect.height / 2 - center) / 28;
+          btn.style.transform = `rotateX(${f2(clamp(-offset * 22, -70, 70))}deg)`;
+          btn.style.opacity = f2(clamp(1 - Math.abs(offset) * 0.22, 0.15, 1));
+        });
+      };
+      const select = btn => {
+        if (!btn) return;
+        const [hour, minute] = (cfg.value() || '').split(':');
+        cfg.set(col.dataset.timeCol === 'h'
+          ? `${btn.dataset.timeH}:${minute || '00'}`
+          : `${hour || cfg.defaultHour}:${btn.dataset.timeM}`);
+        sync();
+        clearError();
+        refreshTimeUI();
+      };
+      col.addEventListener('wheel-layout', drawWheel);
+      col.addEventListener('scroll', () => {
+        drawWheel();
+        clearTimeout(timer);
+        if (!interacting) return;
+        timer = setTimeout(() => {
+          const center = col.getBoundingClientRect().top + col.clientHeight / 2;
+          interacting = false;
+          select(options.reduce((best, btn) => {
+            const distance = Math.abs(btn.getBoundingClientRect().top + btn.offsetHeight / 2 - center);
+            return distance < best.distance ? { btn, distance } : best;
+          }, { btn: null, distance: Infinity }).btn);
+        }, 120);
+      }, { passive: true });
+      options.forEach(btn => btn.addEventListener('click', () => {
+        cancelWheelSelection();
+        select(btn);
+        col.scrollTo({ top: col.scrollTop + btn.getBoundingClientRect().top + btn.offsetHeight / 2 - col.getBoundingClientRect().top - col.clientHeight / 2, behavior: engine.reduceMotion ? 'auto' : 'smooth' });
+      }));
+      requestAnimationFrame(drawWheel);
+    });
     clearBtn?.addEventListener('click', () => {
+      cancelWheelSelections();
       cfg.set('');
       sync();
       clearError();
@@ -497,24 +737,32 @@ function mountScheduleFields(root, d, clearError) {
       closeCard();
       return;
     }
-    const switching = Boolean(openCardKey);
+    const reversing = !openCardKey && flightKey === key && cardSpring.x > 0.01;
     syncTransient(closeCard, true);
     openCardKey = key;
     calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(onceReminderDate) : null;
     const endAligned = key === 'reminder' || key === 'recurringReminder';
     cardLayer.classList.toggle('align-end', endAligned);
     card.style.transformOrigin = endAligned ? 'bottom right' : 'bottom left';
-    renderCardContent(key, true);
+    if (!reversing) renderCardContent(key, true);
     card.hidden = false;
+    card.style.visibility = 'visible';
+    card.style.transform = '';
+    card.style.opacity = '';
+    if (!reversing) scrollTimeSelection();
+    if (!engine.reduceMotion && !reversing) flightReady = captureCard(key);
+    flightKey = key;
     card.inert = false;
     tune(cardSpring, ...TOKENS.selectOpen);
-    if (switching) cardSpring.x = Math.min(cardSpring.x, 0.35);
     cardSpring.t = 1;
     sync();
   }
 
   function closeCard(immediate = false) {
     if (!openCardKey && card.hidden) return;
+    cancelWheelSelections();
+    const settledVisible = cardSpring.t === 1 && cardSpring.x >= 0.998 && Math.abs(cardSpring.v) < 0.02 && card.style.visibility === 'visible';
+    if (!engine.reduceMotion && settledVisible && openCardKey) flightReady = captureCard(openCardKey);
     openCardKey = null;
     syncTransient(closeCard, false);
     if (immediate) {
@@ -522,9 +770,11 @@ function mountScheduleFields(root, d, clearError) {
       cardSpring.v = 0;
       card.hidden = true;
       card.inert = true;
+      genie?.hide();
+      card.style.visibility = '';
       card.style.clipPath = '';
     } else {
-      tune(cardSpring, ...TOKENS.fade);
+      tune(cardSpring, ...TOKENS.selectOpen);
       cardSpring.t = 0;
       card.inert = true;
     }
@@ -536,15 +786,31 @@ function mountScheduleFields(root, d, clearError) {
     if (cardSpring.t === 0 && cardSpring.x <= 0.01 && Math.abs(cardSpring.v) < 0.04) {
       if (!card.hidden) {
         card.hidden = true;
+        card.style.visibility = '';
+        genie?.hide();
+        flightReady = false;
         card.style.clipPath = '';
       }
       return;
     }
-    const p = clamp(cardSpring.x, 0, 1.04);
-    const vis = clamp(cardSpring.x, 0, 1);
-    card.style.opacity = f2(clamp(vis * 1.4, 0, 1));
-    card.style.transform = `translate3d(0, ${f2((1 - p) * 14)}px, 0) scale(${f2(0.92 + 0.08 * p)})`;
-    card.style.clipPath = vis >= 0.995 ? '' : `inset(${f2((1 - vis) * 28)}% 0 0 0 round var(--r-vessel))`;
+    const p = clamp(cardSpring.x, 0, 1);
+    if (!engine.reduceMotion && flightReady) {
+      if (cardSpring.t === 1 && p >= 0.998 && Math.abs(cardSpring.v) < 0.02) {
+        genie.hide();
+        card.style.visibility = 'visible';
+        card.inert = false;
+      } else {
+        card.style.visibility = 'hidden';
+        card.inert = true;
+        genie.draw(1 - p);
+      }
+      return;
+    }
+    genie?.hide();
+    card.style.visibility = 'visible';
+    card.style.opacity = f2(p);
+    card.style.transform = `translate3d(0, ${f2((1 - p) * 8)}px, 0) scale(${f2(0.96 + 0.04 * p)})`;
+
   }
   engine.frameHooks.add(drawCard);
 
@@ -612,6 +878,9 @@ function mountScheduleFields(root, d, clearError) {
   document.addEventListener('click', onOutsideClick);
   card.addEventListener('click', e => e.stopPropagation());
   viewDisposers.push(() => {
+    cancelWheelSelections();
+    wheelCancels.clear();
+    genie?.dispose();
     engine.frameHooks.delete(drawCard);
     engine.frameHooks.delete(drawMode);
     engine.frameHooks.delete(stepWeekSequence);
