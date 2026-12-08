@@ -1,0 +1,33 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+	"files": {
+		"includes": [
+			"WebUI/GboardBridge.js",
+			"WebUI/modules/**",
+			"WebUI/styles/**",
+			"!WebUI/vendor/**"
+		]
+	},
+	"formatter": {
+		"enabled": false
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"complexity": {
+				"noImportantStyles": "off",
+				"useArrowFunction": "off",
+				"useOptionalChain": "off"
+			},
+			"style": {
+				"noDescendingSpecificity": "off",
+				"useExponentiationOperator": "off",
+				"useTemplate": "off"
+			},
+			"suspicious": {
+				"useIterableCallbackReturn": "off"
+			}
+		}
+	}
+}

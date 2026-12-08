@@ -3,8 +3,20 @@ set -Eeuo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/build-core.sh"
 
+require_tool() {
+    local tool="$1" hint="$2"
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf 'Missing %s. Install via: %s\n' "$tool" "$hint" >&2
+        return 1
+    fi
+}
+
 static_checks() {
     python3 "$project_dir/scripts/verify-source.py"
+    require_tool biome "brew install biome"
+    require_tool swiftlint "brew install swiftlint"
+    biome lint "$project_dir/WebUI"
+    swiftlint lint --strict --quiet --config "$project_dir/.swiftlint.yml" "$project_dir/Sources" "$project_dir/Tests"
     python3 - "$project_dir/scripts" <<'PY'
 import ast
 from pathlib import Path
@@ -78,7 +90,26 @@ unit_tests() {
 }
 
 usage() {
-    printf 'Usage: bash scripts/test.sh [static|unit [Class[/method] ...]]\n' >&2
+    printf 'Usage: bash scripts/test.sh [static|unit [Class[/method] ...]|ci [base-ref]]\n' >&2
+    return 1
+}
+
+ci_needs_unit_tests() {
+    local base_ref="${1:-}" changed path
+    if [[ -z "$base_ref" ]] || ! git -C "$project_dir" rev-parse --verify --quiet "$base_ref" >/dev/null; then
+        return 0
+    fi
+    changed=$(git -C "$project_dir" diff --name-only "$base_ref"...HEAD)
+    if [[ -z "$changed" ]]; then
+        return 0
+    fi
+    while IFS= read -r path; do
+        case "$path" in
+            Sources/*|Tests/*|Resources/*|project.yml|.swiftlint.yml|scripts/test.sh|scripts/build-core.sh|.github/workflows/ci.yml)
+                return 0
+                ;;
+        esac
+    done <<< "$changed"
     return 1
 }
 
@@ -92,12 +123,16 @@ validate_xctest_selector() {
 }
 
 test_entry() {
-    local tier="${1:-static}" name
+    local tier="${1:-static}" name base_ref=""
     if (( $# )); then shift; fi
     case "$tier" in
         static) (( $# == 0 )) || { usage; return 1; } ;;
         unit)
             for name in "$@"; do validate_xctest_selector "$name"; done
+            ;;
+        ci)
+            (( $# <= 1 )) || { usage; return 1; }
+            base_ref="${1:-}"
             ;;
         *) usage; return 1 ;;
     esac
@@ -106,6 +141,14 @@ test_entry() {
         unit)
             static_checks
             unit_tests "$@"
+            ;;
+        ci)
+            static_checks
+            if ci_needs_unit_tests "$base_ref"; then
+                unit_tests
+            else
+                printf 'Affected-layer CI: no Swift/build surface changed relative to %s; skipping XCTest after static pass.\n' "$base_ref"
+            fi
             ;;
     esac
 }

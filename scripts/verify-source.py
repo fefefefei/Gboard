@@ -120,6 +120,14 @@ if len(sys.argv) > 1:
     extras = {p.relative_to(bundle).as_posix() for p in bundle.rglob('*') if p.is_file()} - manifest
     if extras:
         failures.append(f'Unexpected packaged resources: {extras}')
+else:
+    sources_dir = WEBUI.parent / 'Sources'
+    for swift_file in sorted(sources_dir.rglob('*.swift')):
+        swift_src = swift_file.read_text()
+        if 'kCGWindowOwnerName' in swift_src and re.search(r'"(?:Dock|程序坞)"', swift_src):
+            failures.append(
+                f'Localized Dock owner-name match in {swift_file.relative_to(WEBUI.parent).as_posix()}: match com.apple.dock PID instead of kCGWindowOwnerName'
+            )
 
 if failures:
     raise SystemExit('\n'.join(failures))

@@ -61,6 +61,13 @@ package_release() {
     printf '%s  %s\n' "$sha256" "$archive" > "$output_dir/SHA256SUMS"
     write_metadata "$output_dir/${archive%.zip}.json" "$archive" "$sha256" "$version" "$build_number" "$commit" \
         "$release_identity" "$architecture" "$(deployment_target)" "$signing_identity" "$(xcode_version)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    python3 "$project_dir/scripts/release_state.py" record-package \
+        --output-dir "$output_dir" \
+        --commit "$commit" \
+        --version "$version" \
+        --build-number "$build_number" \
+        --archive "$archive" \
+        --sha256 "$sha256"
     printf 'Packaged %s\n' "$output_dir/$archive"
 }
 

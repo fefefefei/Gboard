@@ -12,6 +12,8 @@ final class GboardBridge: NSObject, WKScriptMessageHandler {
     var commandHandler: ((String, [String: Any]) throws -> Any)?
     var bootstrapProvider: (() throws -> [String: Any])?
     var beginWindowDrag: (() -> Void)?
+    var onWebReady: (([String: Any]) -> Void)?
+    var onRuntimeError: (([String: Any]) -> Void)?
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame,
@@ -26,6 +28,12 @@ final class GboardBridge: NSObject, WKScriptMessageHandler {
                 result = try bootstrapProvider?() ?? [:]
             } else if request.command == "beginWindowDrag" {
                 beginWindowDrag?()
+                result = NSNull()
+            } else if request.command == "webReady" {
+                onWebReady?(request.payload)
+                result = NSNull()
+            } else if request.command == "reportRuntimeError" {
+                onRuntimeError?(request.payload)
                 result = NSNull()
             } else if let commandHandler {
                 result = try commandHandler(request.command, request.payload)

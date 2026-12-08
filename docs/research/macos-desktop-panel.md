@@ -185,6 +185,15 @@ macOS Sonoma（14）起默认开启“点击壁纸显示桌面”（*Always* 或
 
 ---
 
+## 5. 2026-12-08 补充实测：`CGWindowListCopyWindowInfo` 无权限边界与本地化坑点
+
+在 `macOS 27.2.1` 本机免录屏权限环境下实测 `CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)` 确认：
+
+- **免录屏权限可读范围**：未授予「录屏与系统录音」权限时，仅其他进程的窗口标题 `kCGWindowName` 返回 `nil`；`kCGWindowOwnerPID`、`kCGWindowLayer` 与 `kCGWindowBounds` 均完整可读。
+- **中文系统本地化名称坑点**：`kCGWindowOwnerName` 会随系统语言本地化（中文 macOS 下 Dock 返回 `程序坞` 而非 `"Dock"`）。检测 Mission Control 覆盖层时禁止按 `"Dock"` 字符串匹配，必须通过 `NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock")` 取得 PID 后再比对 `kCGWindowOwnerPID`、`layer` 与 `bounds`。
+
+---
+
 ## 一手来源索引
 
 1. **本地 macOS 27.2 SDK 头文件**：
