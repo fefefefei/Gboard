@@ -165,7 +165,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     private func updateMissionControlVisibility() {
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotion() ? 0 : 0.18
+            context.duration = 0.18
+            if reduceMotion() { context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1.0) }
             animator().alphaValue = missionControlActive && !isFront ? 0 : 1
         }
     }

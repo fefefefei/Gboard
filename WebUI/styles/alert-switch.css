@@ -74,7 +74,9 @@
 .schedule-card-layer.align-end { justify-content: flex-end; }
 .schedule-card {
   position: relative;
-  background: color-mix(in srgb, var(--popover) 85%, var(--glass-fill));
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   border-radius: var(--r-vessel);
   padding: 14px;
   border-color: var(--rim);

@@ -179,7 +179,9 @@ function bindScrollEdgeFade(el, maxFade = 16) {
 
 export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented, bindScrollEdgeFade };
 
-const glassSelector = '.ex-card:not(.rail-card), .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn), .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on), .settings-panel, .editor-title-glass, .editor-note, .schedule-card';
+const glassSelector = [...document.styleSheets].flatMap(sheet => {
+  try { return [...sheet.cssRules]; } catch { return []; }
+}).find(rule => rule.style?.getPropertyValue('--glass-edge') === '1')?.selectorText.replace(/::after$/, '');
 const glassAngles = new WeakMap();
 let glassFrame = 0;
 let glassPointer = null;
@@ -189,6 +191,7 @@ function updateGlassEdges(time) {
   const step = Math.min((glassLastFrame ? time - glassLastFrame : 16) / 220, 1);
   glassLastFrame = time;
   let moving = false;
+  if (!glassSelector) return;
   document.querySelectorAll(glassSelector).forEach(el => {
     const rect = el.getBoundingClientRect();
     if (!rect.width || !rect.height) return;

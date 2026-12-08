@@ -447,11 +447,15 @@ function mountGenie(foot, card) {
       const edge = getComputedStyle(el, '::after');
       if (edge.content !== 'none' && edge.content !== 'normal' && edge.backgroundImage.includes('gradient')) {
         const angle = parseFloat(style.getPropertyValue('--glass-angle')) || 315;
+        const edgeColor = edge.getPropertyValue('--glass-edge-color').trim();
+        const edgeClear = edge.getPropertyValue('--glass-edge-clear').trim();
+        const edgeStart = parseFloat(edge.getPropertyValue('--glass-edge-start')) / 100;
+        const edgeEnd = parseFloat(edge.getPropertyValue('--glass-edge-end')) / 100;
         const gradient = ctx.createConicGradient((angle - 90) * Math.PI / 180, x + box.width / 2, y + box.height / 2);
-        gradient.addColorStop(0, 'rgba(255,255,255,.34)');
-        gradient.addColorStop(0.22, 'rgba(255,255,255,0)');
-        gradient.addColorStop(0.78, 'rgba(255,255,255,0)');
-        gradient.addColorStop(1, 'rgba(255,255,255,.34)');
+        gradient.addColorStop(0, edgeColor);
+        gradient.addColorStop(edgeStart, edgeClear);
+        gradient.addColorStop(edgeEnd, edgeClear);
+        gradient.addColorStop(1, edgeColor);
         ctx.strokeStyle = gradient;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -707,14 +711,12 @@ function mountScheduleFields(root, d, clearError) {
         drawWheel();
         clearTimeout(timer);
         if (!interacting) return;
-        timer = setTimeout(() => {
-          const center = col.getBoundingClientRect().top + col.clientHeight / 2;
-          interacting = false;
-          select(options.reduce((best, btn) => {
-            const distance = Math.abs(btn.getBoundingClientRect().top + btn.offsetHeight / 2 - center);
-            return distance < best.distance ? { btn, distance } : best;
-          }, { btn: null, distance: Infinity }).btn);
-        }, 120);
+        const center = col.getBoundingClientRect().top + col.clientHeight / 2;
+        select(options.reduce((best, btn) => {
+          const distance = Math.abs(btn.getBoundingClientRect().top + btn.offsetHeight / 2 - center);
+          return distance < best.distance ? { btn, distance } : best;
+        }, { btn: null, distance: Infinity }).btn);
+        timer = setTimeout(() => { interacting = false; }, 120);
       }, { passive: true });
       options.forEach(btn => btn.addEventListener('click', () => {
         cancelWheelSelection();

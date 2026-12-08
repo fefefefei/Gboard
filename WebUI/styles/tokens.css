@@ -4,6 +4,10 @@
   --vessel: rgba(255, 255, 255, 0.1);
   --vessel-hover: rgba(255, 255, 255, 0.15);
   --glass-fill: rgba(255, 255, 255, 0.1);
+  --glass-edge-color: rgba(255, 255, 255, 0.34);
+  --glass-edge-clear: rgba(255, 255, 255, 0);
+  --glass-edge-start: 22%;
+  --glass-edge-end: 78%;
   --card: var(--glass-fill);
   --surface: rgba(255, 255, 255, 0.15);
   --dock-bg: rgba(37, 37, 41, 0.6);
@@ -104,6 +108,7 @@ html.theme-fade *::after {
 
 
 :is(.ex-card:not(.rail-card), .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn), .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on), .settings-panel, .editor-title-glass, .editor-note, .schedule-card)::after {
+  --glass-edge: 1;
   content: '';
   position: absolute;
   inset: 0;
@@ -111,7 +116,7 @@ html.theme-fade *::after {
   border-radius: inherit;
   pointer-events: none;
   z-index: 3;
-  background: conic-gradient(from var(--glass-angle, 315deg), rgba(255,255,255,.34), transparent 22%, transparent 78%, rgba(255,255,255,.34));
+  background: conic-gradient(from var(--glass-angle, 315deg), var(--glass-edge-color), var(--glass-edge-clear) var(--glass-edge-start), var(--glass-edge-clear) var(--glass-edge-end), var(--glass-edge-color));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
