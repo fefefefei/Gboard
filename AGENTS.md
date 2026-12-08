@@ -18,7 +18,7 @@
 
 ### Testing
 
-运行或增改测试前，阅读 `docs/testing.md`（唯一入口 `scripts/test.sh`、本地定向运行、工作台与锁；全量由 `Full CI` 承担）。
+运行或增改测试前，阅读 `docs/testing.md`（唯一入口 `scripts/test.sh`、提交与交付检查、工作台与锁）。
 
 ### Agent docs
 

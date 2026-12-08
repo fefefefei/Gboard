@@ -14,13 +14,13 @@
 
 首次使用本克隆时执行 `bash scripts/setup-dev.sh`，安装版本化 pre-commit。配置由该克隆及其 linked worktree 共用；脚本发现已有其他钩子路径时停止，不覆盖配置。
 
-pre-commit 仅执行 `static` 静态检查。提 PR 或直推前运行 `bash scripts/test.sh unit` 验证核心逻辑与 Swift 编译，并在开发版实机核验界面改动。测试命令只在 [testing.md](testing.md) 维护，留存标准只在 [TESTING_STANDARDS.md](TESTING_STANDARDS.md) 维护。
+pre-commit 仅执行 `static` 静态检查。提 PR 或直推前运行 `bash scripts/test.sh unit` 验证核心逻辑与 Swift 编译。测试命令只在 [testing.md](testing.md) 维护，留存标准只在 [TESTING_STANDARDS.md](TESTING_STANDARDS.md) 维护。
 
 只提交本任务的文件。提交前检查暂存差异，保留其他任务的未提交文件。静态检查读取当前工作区，并检查工作区与暂存区的空白错误；它不证明部分暂存的快照已经独立通过测试。测试后改动代码时，重新运行受影响检查。
 
 ## PR 与 GitHub 验证
 
-本地检查通过后，推送任务分支并创建目标为 `main` 的非 Draft PR；尚未完成、需要提前讨论的工作才使用 Draft。PR 关联 issue，说明问题、最终行为、新增或修改测试所保护的真实缺陷或外部契约、本地定向与全量验证结果、非 seam 临时探针的清理情况，以及未完成的人工实机验收。
+本地检查通过后，推送任务分支并创建目标为 `main` 的非 Draft PR；尚未完成、需要提前讨论的工作才使用 Draft。PR 关联 issue，说明问题、最终行为、新增或修改测试所保护的真实缺陷或外部契约、本地全量验证结果与非 seam 临时探针的清理情况。
 
 PR 创建或更新后，GitHub `Full CI` 运行 `bash scripts/test.sh unit`。使用 `pull_request` 默认的测试合并提交，不改为只检查分支 HEAD。同一 PR 的新运行取消过时运行。
 
@@ -28,7 +28,7 @@ PR 创建或更新后，GitHub `Full CI` 运行 `bash scripts/test.sh unit`。�
 
 `main` 保护要求 `Full CI` 通过，并要求 PR 分支包含最新 `main`。主线更新后，过时的检查不能作为合并依据；先更新任务分支并等待新检查。PR CI 失败则修复当前 PR，保持禁止合并。
 
-`main` 每次 push 后也运行 `Full CI`，包括 PR 合并与指定小改直推。初期保留重复验证，验证实际主线；不根据提交消息猜测来源来跳过检查。主线运行不中途取消。工作流与远端保护必须使用同一个稳定的检查名 `Full CI`。
+`main` 每次 push 后也运行 `Full CI`，包括 PR 合并与指定小改直推。初期保留重复验证，验证实际主线；不根据提交消息猜测来源来跳过检查。连续 push 时取消同一主线的过时运行，只保留最新一次验证。工作流与远端保护必须使用同一个稳定的检查名 `Full CI`。
 
 直推例外由仓库管理员的绕过权限支持。GitHub 无法识别对话中的授权，Agent 仅在维护者明确指定的小改中使用该例外。直推后的检查属于事后验证，不能保证故障不进入 `main`。主线另有禁止强推与删除的规则，该规则不设绕过。
 
