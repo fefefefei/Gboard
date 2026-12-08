@@ -75,8 +75,6 @@
 .schedule-card {
   position: relative;
   background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
   border-radius: var(--r-vessel);
   padding: 14px;
   border-color: var(--rim);
