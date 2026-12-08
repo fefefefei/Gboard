@@ -1,8 +1,7 @@
-import { isNative } from './environment.js';
 
 const SIM_NOW_BASE = new Date('2026-12-02T15:40:00').getTime();
 const SIM_LOAD_TS = Date.now();
-const simNow = () => isNative ? new Date() : new Date(SIM_NOW_BASE + (Date.now() - SIM_LOAD_TS) + previewClock.simOffset);
+const simNow = () => new Date(SIM_NOW_BASE + (Date.now() - SIM_LOAD_TS) + previewClock.simOffset);
 
 function createSeedStore() {
   return {

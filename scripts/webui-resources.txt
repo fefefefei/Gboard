@@ -5,6 +5,8 @@ modules/app-settings.js
 modules/app.js
 modules/archive-box.js
 modules/bell-button.js
+modules/board-calendar.js
+modules/board-client.js
 modules/calendar.js
 modules/desktop-board.js
 modules/environment.js
@@ -22,6 +24,7 @@ modules/palette-values.js
 modules/palette.js
 modules/perspective-dock.js
 modules/plans.js
+modules/preview-board-adapter.js
 modules/preview-store.js
 modules/record-components.js
 modules/segmented-control.js

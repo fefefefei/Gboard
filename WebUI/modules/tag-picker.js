@@ -2,7 +2,7 @@ import { boardState, ui } from './state.js';
 import { getTag, getTagIconSvg, makeOrbBackground, hexToHsl } from './tag.js';
 import { ICONS, TAG_ICON_KEYS } from './icons.js';
 import { syncTransient, viewDisposers } from './view-effects.js';
-import { bridge, isNative } from './environment.js';
+import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
 import { TOKENS, clamp, engine, f2, mk } from './motion.js';
@@ -162,31 +162,16 @@ function renderTagPickerSection(d) {
 
   async function commit(tag) {
     if (!root.isConnected) return;
-    if (isNative) {
-      await nativeCommand('upsertTag', { tag });
-      d.tagId = tag.id;
-    } else {
-      const existing = boardState.store.tags.find(t => t.id === tag.id);
-      if (existing) Object.assign(existing, tag);
-      else boardState.store.tags.push(tag);
-      d.tagId = tag.id;
-    }
+    await nativeCommand('upsertTag', { tag });
+    d.tagId = tag.id;
     ui.syncTagPicker?.();
     renderInspectorOnly();
   }
 
   async function deleteTag(el) {
     const id = el.dataset.tagId;
-    if (isNative) {
-      try { await nativeCommand('deleteTag', { id }); }
-      catch (error) { el.classList.remove('dragging-origin'); reportNativeError(error); }
-    } else {
-      boardState.store.tags = boardState.store.tags.filter(tag => tag.id !== id);
-      boardState.store.rules.forEach(rule => { if (rule.tagId === id) rule.tagId = 'default'; });
-      boardState.store.events.forEach(event => { if (event.tagId === id) event.tagId = 'default'; });
-      ui.syncTagPicker?.();
-      renderInspectorOnly();
-    }
+    try { await nativeCommand('deleteTag', { id }); ui.syncTagPicker?.(); renderInspectorOnly(); }
+    catch (error) { el.classList.remove('dragging-origin'); reportNativeError(error); }
   }
 
   const onWheel = e => {
@@ -253,14 +238,14 @@ function beginTagGesture(source, tag, commit) {
   const iconScrollX = mk(initialIcon % TAG_PICKER.iconColumns, TOKENS.tagIcon);
   const iconScrollY = mk(Math.floor(initialIcon / TAG_PICKER.iconColumns), TOKENS.tagIcon);
   expand.t = 1;
-  let phase = 'color', ready = !isNative, confirmed = false;
+  let phase = 'color', ready = !client.capabilities.lockedPointer, confirmed = false;
   let began = engine.clock, changed = engine.clock, moved = engine.clock;
   let [hue, saturation] = hexToHsl(tag?.color || '#BF5AF2');
   let color = tag?.color || hslColor(hue, saturation);
   let snapped = tag?.color || null;
   let iconOffsetX = iconScrollX.x, iconOffsetY = iconScrollY.x;
   let pointer = null;
-  const unsubscribe = isNative ? bridge.subscribe((event, payload) => {
+  const unsubscribe = client.capabilities.lockedPointer ? client.subscribe((event, payload) => {
     if (event === 'tagGestureDidBegin') {
       if (phase === 'closing') unlock();
       else ready = true;
@@ -271,13 +256,13 @@ function beginTagGesture(source, tag, commit) {
 
   function unlock() {
     ready = false;
-    if (isNative) bridge.request('endTagGesture').catch(reportNativeError);
+    if (client.capabilities.lockedPointer) client.execute('endTagGesture').catch(reportNativeError);
     document.documentElement.classList.remove('tag-gesture-active');
   }
 
   function lock() {
     document.documentElement.classList.add('tag-gesture-active');
-    if (isNative) bridge.request('beginTagGesture').catch(error => { cancel(); reportNativeError(error); });
+    if (client.capabilities.lockedPointer) client.execute('beginTagGesture').catch(error => { cancel(); reportNativeError(error); });
   }
 
   function close(save) {
@@ -339,11 +324,11 @@ function beginTagGesture(source, tag, commit) {
     if (e.button !== 0 || !ready) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (!isNative) input({ kind: 'confirm' });
+    if (!client.capabilities.lockedPointer) input({ kind: 'confirm' });
   }
   function cancelContext(e) { e.preventDefault(); e.stopImmediatePropagation(); cancel(); }
   function move(e) {
-    if (isNative) return;
+    if (client.capabilities.lockedPointer) return;
     const dx = e.movementX || (pointer ? e.clientX - pointer.x : 0);
     const dy = e.movementY || (pointer ? e.clientY - pointer.y : 0);
     pointer = { x: e.clientX, y: e.clientY };
@@ -351,7 +336,7 @@ function beginTagGesture(source, tag, commit) {
   }
   function scroll(e) {
     e.preventDefault();
-    if (!isNative) input({ kind: 'scroll', dy: -e.deltaY });
+    if (!client.capabilities.lockedPointer) input({ kind: 'scroll', dy: -e.deltaY });
   }
 
   function finish() {

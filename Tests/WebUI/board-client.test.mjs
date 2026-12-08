@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBoardClient } from '../../WebUI/modules/board-client.js';
+
+const empty = () => ({ tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }], rules: [], events: [], prefs: { theme: 'system', archivePurgeDays: 0 } });
+
+test('restoring a Rule reopens its archived instance today without duplicating it', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('saveRule', { rule: { id: 'daily', title: 'Read', schedule: { kind: 'daily' } } });
+  await client.execute('archiveRecord', { kind: 'rule', id: 'daily' });
+  const state = await client.execute('restoreRecord', { kind: 'rule', id: 'daily' });
+  assert.equal(state.events.length, 1);
+  assert.equal(state.events[0].status, 'open');
+  assert.deepEqual(state.buckets.overviewPending.map(item => item.id), ['event-daily:2026-12-03']);
+});
+
+test('edited instances survive Rule updates and purged instances do not regenerate', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('saveRule', { id: 'daily', title: 'Read', schedule: { kind: 'daily' } });
+  const id = 'event-daily:2026-12-03';
+  await client.execute('saveEvent', { id, title: 'Read another book' });
+  let state = await client.execute('saveRule', { id: 'daily', title: 'Write', schedule: { kind: 'daily' } });
+  assert.equal(state.events[0].title, 'Read another book');
+  await client.execute('archiveRecord', { id });
+  await client.execute('purgeRecord', { id });
+  state = await client.execute('syncCalendar');
+  assert.deepEqual(state.events, []);
+});
+
+test('Tag deletion migrates records and invalid commands leave state unchanged', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('upsertTag', { id: 'book', color: '#123456', icon: 'book' });
+  await client.execute('saveEvent', { id: 'read', title: 'Read', tagId: 'book' });
+  let state = await client.execute('deleteTag', { id: 'book' });
+  assert.equal(state.events[0].tagId, 'default');
+  await assert.rejects(client.execute('deleteTag', { id: 'default' }), /protected/);
+  await assert.rejects(client.execute('saveEvent', { id: 'read', title: '' }), /title/);
+  assert.deepEqual(client.snapshot(), state);
+  state.events[0].title = 'external edit';
+  assert.equal(client.snapshot().events[0].title, 'Read');
+});
+
+test('preview buckets preserve ordering, future records and completed history under cleanup', async () => {
+  let now = new Date('2026-12-03T10:00:00');
+  const client = createBoardClient({ store: empty(), clock: () => now });
+  await client.execute('saveEvent', { id: 'b', title: 'B', dueAt: '2026-12-03' });
+  await client.execute('saveEvent', { id: 'a', title: 'A', dueAt: '2026-12-03' });
+  await client.execute('saveEvent', { id: 'future', title: 'Future', dueAt: '2026-12-05' });
+  assert.deepEqual(client.snapshot().buckets.overviewPending.map(event => event.id), ['a', 'b', 'future']);
+  await client.execute('completeEvent', { id: 'a' });
+  await client.execute('archiveRecord', { id: 'b' });
+  now = new Date('2026-12-20T10:00:00');
+  const state = await client.execute('updatePref', { key: 'archivePurgeDays', value: 14 });
+  assert.deepEqual(state.buckets.archiveCompleted.map(event => event.id), ['a']);
+  assert.deepEqual(state.buckets.archiveRecords, []);
+});
+
+test('native client consumes authoritative buckets and coalesces response with pushed snapshot', async () => {
+  let receive;
+  const authoritative = { ...empty(), events: [{ id: 'one', title: 'One' }], buckets: { overviewPending: [], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } };
+  const transport = { subscribe(listener) { receive = listener; }, async request() { receive('stateDidSync', authoritative); return authoritative; } };
+  const client = createBoardClient({ transport, store: empty() });
+  const observed = [];
+  const stop = client.subscribe((event, payload) => observed.push([event, payload]));
+  const state = await client.execute('bootstrap');
+  assert.deepEqual(state.buckets.overviewPending, []);
+  assert.equal(state.events.length, 1);
+  assert.equal(observed.length, 1);
+  stop();
+  receive('appearanceDidChange', { appearance: 'dark' });
+  assert.equal(observed.length, 1);
+});

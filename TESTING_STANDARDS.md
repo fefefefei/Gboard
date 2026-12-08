@@ -46,8 +46,8 @@ bash scripts/test.sh ci origin/main
 | 档位 | 内容 | 触发时机 |
 | --- | --- | --- |
 | `static` | `verify-source.py`（JS 语法、ES 模块无环与导出、离线资源、自定义规则）、`Biome`、`SwiftLint`、Python/Shell 语法、边界检查、`git diff --check` | 默认无参、pre-commit、每次 `ci` 必跑 |
-| `unit [Class[/method] ...]` | `static` + Swift 编译与全部（或指定）XCTest | 本地核心验证、手动 `workflow_dispatch` |
-| `ci [base-ref]` | 必跑 `static`；按 `git diff <base-ref>...HEAD` 改动面路由——触及 Swift 源码、测试、工程配置、资源或 CI/构建脚本时追加 `unit`，仅改文档时跳过 Xcode 编译 | GitHub PR 检查 `Full CI` |
+| `unit [Class[/method] ...]` | `static` + `Tests/WebUI/*.test.mjs` 的 Node 行为测试 + Swift 编译与全部（或指定）XCTest | 本地核心验证、手动 `workflow_dispatch` |
+| `ci [base-ref]` | 必跑 `static` 与 Node 行为测试；按 `git diff <base-ref>...HEAD` 改动面路由——触及 Swift 源码、测试、工程配置、资源或 CI/构建脚本时追加 `unit`，仅改文档时跳过 Xcode 编译 | GitHub PR 检查 `Full CI` |
 
 - GitHub Actions 保留稳定检查名 `Full CI` 与 `main` 分支保护，仅在 `pull_request`（按改动面执行 `ci`）与手动 `workflow_dispatch`（全量 `unit`）运行，不设 `push: main` 重复构建。
 - `Tests/` 禁止 `import WebKit` 与 `XCUI*` 依赖，且 `WebUI/`、`scripts/` 下不留存脱离统一入口的孤儿测试脚本。

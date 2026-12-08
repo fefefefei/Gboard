@@ -2,17 +2,17 @@ import { renderOverview } from './overview.js';
 import { mountPerspectiveDock, perspectiveDock } from './perspective-dock.js';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
 import { boardWindow, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
-import { bridge, isNative } from './environment.js';
+import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
 import { ICONS } from './icons.js';
-import { formatYMD, getBuckets, localTimestamp, syncCalendar, weekdayNames } from './calendar.js';
+import { formatYMD, getBuckets, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
 import { connectAppSettings, THEMES, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
-import { createSeedStore, previewClock, simNow } from './preview-store.js';
+import { simNow } from './environment.js';
 
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
 connectEventEditor({ switchWindowView });
@@ -27,7 +27,7 @@ connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView,
 let frameX = 0;
 let frameY = 0;
 boardWindow.addEventListener('pointerdown', e => {
-  if (isNative) {
+  if (client.capabilities.nativeWindow) {
     if (e.button === 0 && e.target.closest('.window-topbar') && !e.target.closest('button, input, textarea, [role=tablist], #viewDock')) nativeCommand('beginWindowDrag').catch(reportNativeError);
     return;
   }
@@ -60,7 +60,7 @@ engine.frameHooks.add(() => {
   renderViewMotion();
   perspectiveDock.frameRender();
   focusDeck.frameRender();
-  if (isNative && !viewState.pendingConfirmations && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && nativeState.deferredNativeState) {
+  if (!viewState.pendingConfirmations && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && nativeState.deferredNativeState) {
     const state = nativeState.deferredNativeState;
     nativeState.deferredNativeState = null;
     applyNativeState(state);
@@ -145,39 +145,22 @@ motionPreference.addEventListener('change', e => setReducedMotion(e.matches));
 document.getElementById('btnReduceMotion').addEventListener('click', () => setReducedMotion(!engine.reduceMotion));
 document.getElementById('btnTheme').addEventListener('click', () => {
   const idx = THEMES.findIndex(([key]) => key === boardState.store.prefs.theme);
-  setTheme(THEMES[(idx + 1) % THEMES.length][0]);
-  if (ui.view === 'settings') renderCurrentView();
+  nativeCommand('updatePref', { key: 'theme', value: THEMES[(idx + 1) % THEMES.length][0] }).catch(reportNativeError);
 });
 document.getElementById('btnToggleOverdueDemo').addEventListener('click', () => {
-  const { overdue } = getBuckets();
-  if (overdue.length > 0) {
-    const nowIso = localTimestamp(simNow());
-    overdue.forEach(ev => { ev.status = 'archived'; ev.completedAt = nowIso; ev.archivedAt = nowIso; });
-    ui.lastAction = 'demo-clear-overdue';
-    if (ui.view === 'overdue') switchWindowView(perspectiveDock.selectedKey());
-    else renderCurrentView();
-  } else {
-    ['e2', 'e5'].forEach(id => {
-      const ev = boardState.store.events.find(e => e.id === id);
-      if (ev) { ev.status = 'open'; delete ev.completedAt; delete ev.archivedAt; }
-    });
-    ui.lastAction = 'demo-restore-overdue';
-    renderCurrentView();
-  }
+  nativeCommand('demoOverdue').catch(reportNativeError);
 });
 document.getElementById('btnInspector').addEventListener('click', e => {
   ui.inspectorOpen = !ui.inspectorOpen;
   e.currentTarget.classList.toggle('on', ui.inspectorOpen);
   renderInspectorOnly();
 });
-document.getElementById('btnReset').addEventListener('click', () => {
-  boardState.store = createSeedStore();
+document.getElementById('btnReset').addEventListener('click', async () => {
+  await nativeCommand('resetPreview');
   ui.focusedId = null;
   ui.activeCol = 'pending';
-  previewClock.simOffset = 0;
   calendarSeen = simNow();
   viewState.lastOverdue = '';
-  syncCalendar();
   setTheme(boardState.store.prefs.theme);
   resetBoardFrame();
   refreshCalendar();
@@ -191,10 +174,12 @@ document.getElementById('btnReset').addEventListener('click', () => {
 
 let calendarSeen = simNow();
 
-function refreshCalendar() {
+async function refreshCalendar() {
   const now = simNow();
   const dayChanged = formatYMD(now) !== formatYMD(calendarSeen);
-  const changed = syncCalendar(now, dayChanged ? calendarSeen : now);
+  const before = JSON.stringify(boardState.store.buckets);
+  if (client.capabilities.preview) await nativeCommand('syncCalendar');
+  const changed = before !== JSON.stringify(boardState.store.buckets);
   calendarSeen = now;
   const overdue = getBuckets(now).overdue.map(ev => ev.id).join(',');
   document.getElementById('menubarClock').textContent = `${now.getMonth() + 1}月${now.getDate()}日 周${weekdayNames[now.getDay()]} ${now.toTimeString().slice(0, 5)}`;
@@ -211,11 +196,8 @@ function refreshCalendar() {
   }
 }
 
-document.getElementById('btnNextDay').addEventListener('click', () => {
-  const now = simNow();
-  const next = new Date(now);
-  next.setHours(24, 0, 0, 0);
-  previewClock.simOffset += next.getTime() - now.getTime();
+document.getElementById('btnNextDay').addEventListener('click', async () => {
+  await nativeCommand('advancePreviewDay');
   refreshCalendar();
 });
 document.getElementById('btnResumePreview').addEventListener('click', e => {
@@ -245,7 +227,7 @@ function reportRuntimeError(kind, error) {
     stack: error?.stack || ''
   };
   console.error('[GBOARD_RUNTIME_ERROR]', payload);
-  if (isNative) bridge.request('reportRuntimeError', payload).catch(() => {});
+  if (client.capabilities.nativeWindow) client.execute('reportRuntimeError', payload).catch(() => {});
 }
 
 window.addEventListener('error', event => {
@@ -257,13 +239,12 @@ window.addEventListener('unhandledrejection', event => {
 
 setTheme(boardState.store.prefs.theme);
 setReducedMotion(engine.reduceMotion);
-syncCalendar();
 viewState.lastOverdue = getBuckets().overdue.map(ev => ev.id).join(',');
 renderCurrentView();
 viewLayers.set('overview', { pane: viewState.activePane, spring: mk(1, TOKENS.fade) });
 refreshCalendar();
 setInterval(refreshCalendar, 1000);
-if (isNative) nativeCommand('bootstrap').then(result => {
+nativeCommand('bootstrap').then(result => {
   nativeState.systemAppearance = result.appearance || null;
   nativeState.notificationPermission = result.notificationPermission || null;
   nativeState.dataDirectory = result.dataDirectory || '';
@@ -271,7 +252,7 @@ if (isNative) nativeCommand('bootstrap').then(result => {
   setTheme(boardState.store.prefs.theme);
   if (typeof result.reduceMotion === 'boolean') setReducedMotion(result.reduceMotion);
   if (ui.view === 'settings') syncNativeSettings();
-  return bridge.request('webReady', { view: ui.view, commit: nativeState.sourceCommit }).catch(() => {});
+  return client.execute('webReady', { view: ui.view, commit: nativeState.sourceCommit }).catch(() => {});
 }).catch(error => {
   reportRuntimeError('bootstrap', error);
   reportNativeError(error);

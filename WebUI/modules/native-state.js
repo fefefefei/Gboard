@@ -1,6 +1,6 @@
 import { boardState, nativeState, ui, viewState } from './state.js';
 import { getBuckets } from './calendar.js';
-import { bridge, isNative } from './environment.js';
+import { client } from './environment.js';
 
 let boardWindow, focusDeck, perspectiveDock;
 let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording;
@@ -8,7 +8,7 @@ let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, se
 function connectNativeState(dependencies) {
   ({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
     updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording } = dependencies);
-  if (isNative) bridge.subscribe((event, payload) => {
+  client.subscribe((event, payload) => {
     if (event === 'stateDidSync') applyNativeState(payload);
     if (event === 'appearanceDidChange') {
       nativeState.systemAppearance = typeof payload === 'string' ? payload : payload.appearance;
@@ -16,8 +16,6 @@ function connectNativeState(dependencies) {
     }
     if (event === 'reduceMotionDidChange') setReducedMotion(typeof payload === 'boolean' ? payload : payload.reduceMotion);
     if (event === 'hotkeyDidCapture' || event === 'hotkeyCaptureDidCancel') {
-      const hotkey = event === 'hotkeyDidCapture' && (typeof payload === 'string' ? payload : payload.hotkey);
-      if (hotkey) boardState.store.prefs.hotkey = hotkey;
       stopHotkeyRecording(false);
     }
     if (event === 'notificationPermissionDidChange') {
@@ -76,8 +74,7 @@ function syncNativeSettings() {
 async function nativeCommand(command, payload = {}) {
   nativeState.nativeMutationCount += 1;
   try {
-    const result = await bridge.request(command, payload);
-    if (result?.state || result?.tags) nativeState.deferredNativeState = result.state || result;
+    const result = await client.execute(command, payload);
     return result;
   } finally {
     nativeState.nativeMutationCount -= 1;

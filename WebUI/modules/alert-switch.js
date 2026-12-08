@@ -3,7 +3,7 @@ import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.j
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
 import { glassTurn, syncTransient, viewDisposers } from './view-effects.js';
 import { formatYMD, weekdayNames } from './calendar.js';
-import { simNow } from './preview-store.js';
+import { simNow } from './environment.js';
 import { mountBellButton } from './bell-button.js';
 
 function renderScheduleFields(d) {

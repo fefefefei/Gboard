@@ -1,8 +1,7 @@
 import { getTag } from './tag.js';
 import { boardState, ui } from './state.js';
-import { eventTime, formatYMD, isOverdue, localTimestamp, recurringReminder, syncCalendar } from './calendar.js';
-import { isNative } from './environment.js';
-import { simNow } from './preview-store.js';
+import { eventTime, formatYMD, isOverdue, localTimestamp, recurringReminder } from './calendar.js';
+import { simNow } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
@@ -49,7 +48,7 @@ const newRecordId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${
 
 async function saveEditor(d) {
   if (d.saving) return;
-  if (isNative) d.saving = true;
+  d.saving = true;
   const now = simNow();
   const stamp = localTimestamp(now);
   const title = d.title.trim();
@@ -65,20 +64,7 @@ async function saveEditor(d) {
       : { kind: 'daily', time: scheduleTime };
     if (d.notifyRecurring && d.recurringRemindTime) schedule.remindTime = d.recurringRemindTime;
     Object.assign(rule, { title, defaultNote: note, tagId, schedule, reminderLevel: d.notifyRecurring ? 'alert' : 'silent' });
-    if (isNative) {
-      try { await nativeCommand('saveRule', { rule }); } catch (error) { d.saving = false; reportNativeError(error); return; }
-    } else {
-    if (existingRule) Object.assign(existingRule, rule);
-    else boardState.store.rules.push(rule);
-    boardState.store.events.forEach(ev => {
-      if (ev.ruleId !== rule.id || ev.status !== 'open' || ev.instanceEdited) return;
-      Object.assign(ev, { title, note, tagId, reminderLevel: rule.reminderLevel });
-      const day = ev.scheduledAt.slice(0, 10);
-      ev.scheduledAt = schedule.time ? `${day}T${schedule.time}:00` : day;
-      ev.remindAt = recurringReminder(day, rule.reminderLevel, schedule.remindTime || schedule.time);
-    });
-    syncCalendar(now);
-    }
+    try { await nativeCommand('saveRule', { rule }); } catch (error) { d.saving = false; reportNativeError(error); return; }
     target = 'plans';
   } else {
     const existingEvent = boardState.store.events.find(item => item.id === d.eventId);
@@ -96,14 +82,11 @@ async function saveEditor(d) {
       ev.remindAt = ev.reminderLevel === 'alert' ? d.remindAt + ':00' : null;
       if (existingEvent && ev.dueAt !== existingEvent.dueAt) delete ev.reopenedOn;
     }
-    if (isNative) {
-      try { await nativeCommand('saveEvent', { event: ev }); } catch (error) { d.saving = false; reportNativeError(error); return; }
-    } else if (existingEvent) Object.assign(existingEvent, ev);
-    else boardState.store.events.push(ev);
+    try { await nativeCommand('saveEvent', { event: ev }); } catch (error) { d.saving = false; reportNativeError(error); return; }
     if (isOverdue(ev, now)) target = 'overdue';
     else if (eventTime(ev).slice(0, 10) > formatYMD(now)) target = 'plans';
   }
-  if (isNative && ui.editorDraft !== d) return;
+  if (ui.editorDraft !== d) return;
   ui.activeCol = 'pending';
   ui.editorDraft = null;
   if (target === 'overdue') onSwitchView(target);

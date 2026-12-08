@@ -2,11 +2,8 @@ import { boardState } from './state.js';
 import { registerFocusLists, renderRecordContent, renderRecordSection } from './record-components.js';
 
 function renderArchiveView(container) {
-  const inactive = [...boardState.store.rules, ...boardState.store.events]
-    .filter(record => record.status === 'archived' && !record.completedAt)
-    .sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
-  const history = boardState.store.events.filter(ev => ev.status === 'archived' && ev.completedAt)
-    .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+  const inactive = boardState.store.buckets.archiveRecords;
+  const history = boardState.store.buckets.archiveCompleted;
   container.innerHTML = `
     <div class="subview-card" data-module="archive-box">
       ${renderRecordContent('归档', 'archive',

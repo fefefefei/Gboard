@@ -1,5 +1,5 @@
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { bridge, isNative } from './environment.js';
+import { client } from './environment.js';
 
 function runFlip(containerEl, selector, mutateFn, dur = 280) {
   if (!containerEl || engine.reduceMotion) {
@@ -220,7 +220,7 @@ function resetGlassMotion() {
   scheduleGlassEdges();
 }
 const glassBoard = document.getElementById('boardWindow');
-if (isNative) {
+if (client.capabilities.nativeWindow) {
   bridge.subscribe((event, point) => {
     if (event === 'glassPointerDidMove') setGlassPointer(point);
   });

@@ -1,6 +1,5 @@
 import { TOKENS, mk } from './motion.js';
-import { isNative } from './environment.js';
-import { createSeedStore } from './preview-store.js';
+import { client } from './environment.js';
 
 const ui = {
   view: 'overview',
@@ -19,10 +18,6 @@ const nativeState = { systemAppearance: null, notificationPermission: null, data
 
 const viewState = { pendingConfirmations: 0, deferredView: null, deferredColumn: null, activePane: null, columnEntering: false, lastOverdue: '' };
 
-const boardState = { store: isNative ? {
-  tags: [{ id: 'default', color: '#8E8E93', icon: 'circle', isDefault: true }],
-  rules: [], events: [],
-  prefs: { hotkey: '', displayAnchor: '常驻显示器', archivePurgeDays: 0, theme: 'system', launchAtLogin: false }
-} : createSeedStore() };
+const boardState = { store: client.snapshot() };
 
 export { ui, railPress, viewLayers, nativeState, viewState, boardState };

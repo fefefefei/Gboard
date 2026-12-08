@@ -3,9 +3,8 @@ import { boardState, nativeState, viewState } from './state.js';
 import { escapeHtml } from './event-note.js';
 import { ICONS } from './icons.js';
 import { bindScrollEdgeFade, mountElasticSegmented, syncTransient, resetGlassMotion } from './view-effects.js';
-import { isNative } from './environment.js';
+import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
-import { syncCalendar } from './calendar.js';
 import { renderInspectorOnly } from './inspector.js';
 
 let onResetBoardFrame;
@@ -32,7 +31,6 @@ let themeApplied = false;
 let themeFadeTimer;
 
 function setTheme(id) {
-  boardState.store.prefs.theme = id;
   const resolved = id === 'system' ? (nativeState.systemAppearance || (systemLight.matches ? 'light' : 'dark')) : id;
   document.getElementById('btnTheme').textContent = THEMES.find(([key]) => key === id)[1];
   if (themeApplied && document.body.dataset.theme !== resolved) {
@@ -52,7 +50,7 @@ function stopHotkeyRecording(notifyNative = true) {
   const recorder = viewState.activePane?.querySelector('#recordHotkey');
   if (!recorder?.classList.contains('key-recording')) return;
   syncTransient(stopHotkeyRecording, false);
-  if (notifyNative && isNative) nativeCommand('cancelHotkeyCapture').catch(reportNativeError);
+  if (notifyNative && client.capabilities.nativeWindow) nativeCommand('cancelHotkeyCapture').catch(reportNativeError);
   recorder.classList.remove('key-recording');
   recorder.setAttribute('aria-pressed', 'false');
   recorder.textContent = boardState.store.prefs.hotkey;
@@ -107,20 +105,7 @@ function renderSettingsView(container) {
   container.querySelectorAll('[data-pref]').forEach(btn => btn.addEventListener('click', () => {
     const key = btn.dataset.pref;
     const value = btn.dataset.value;
-    if (isNative) {
-      nativeCommand('updatePref', { key, value: key === 'displayAnchor' || key === 'theme' ? value : JSON.parse(value) }).catch(reportNativeError);
-      return;
-    }
-    if (key === 'theme') setTheme(value);
-    else prefs[key] = key === 'displayAnchor' ? value : JSON.parse(value);
-    const group = btn.closest('.seg-pills');
-    group.querySelectorAll('[data-pref]').forEach(item => {
-      item.classList.toggle('on', item === btn);
-      item.setAttribute('aria-pressed', String(item === btn));
-    });
-    group._syncElastic?.(false);
-    if (key === 'archivePurgeDays') syncCalendar();
-    renderInspectorOnly();
+    nativeCommand('updatePref', { key, value: key === 'displayAnchor' || key === 'theme' ? value : JSON.parse(value) }).catch(reportNativeError);
   }));
 
   const recorder = container.querySelector('#recordHotkey');
@@ -130,36 +115,35 @@ function renderSettingsView(container) {
     recorder.setAttribute('aria-pressed', 'true');
     recorder.textContent = '录制中…';
     syncTransient(stopHotkeyRecording, true);
-    if (isNative) nativeCommand('startHotkeyCapture').catch(reportNativeError);
+    if (client.capabilities.nativeWindow) nativeCommand('startHotkeyCapture').catch(reportNativeError);
   });
   recorder.addEventListener('blur', () => stopHotkeyRecording());
   recorder.addEventListener('keydown', e => {
-    if (isNative) return;
+    if (client.capabilities.nativeWindow) return;
     if (!recorder.classList.contains('key-recording')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat || ['Control', 'Alt', 'Shift', 'Meta', 'Dead', 'Process'].includes(e.key)) return;
     const modifiers = [e.ctrlKey && '⌃', e.altKey && '⌥', e.shiftKey && '⇧', e.metaKey && '⌘'].filter(Boolean).join('');
-    prefs.hotkey = [modifiers, e.code === 'Space' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join(' ');
-    stopHotkeyRecording();
-    renderInspectorOnly();
+    const hotkey = [modifiers, e.code === 'Space' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join(' ');
+    nativeCommand('capturePreviewHotkey', { hotkey }).then(() => { stopHotkeyRecording(); renderInspectorOnly(); }).catch(reportNativeError);
   });
 
   container.querySelector('#resetBoardFrame').addEventListener('click', onResetBoardFrame);
   const folder = container.querySelector('#showDataFolder');
   const path = container.querySelector('#dataFolderPath');
   folder.addEventListener('click', () => {
-    if (isNative) { nativeCommand('revealDataDirectory').catch(reportNativeError); return; }
+    if (client.capabilities.nativeWindow) { nativeCommand('revealDataDirectory').catch(reportNativeError); return; }
     path.hidden = !path.hidden;
     folder.setAttribute('aria-expanded', String(!path.hidden));
   });
   container.querySelector('#openNotificationSettings').addEventListener('click', () => {
-    if (!isNative) return;
+    if (!client.capabilities.nativeWindow) return;
     if (nativeState.notificationPermission === 'notDetermined') nativeCommand('requestNotificationPermission').catch(reportNativeError);
     else nativeCommand('openNotificationSettings').catch(reportNativeError);
   });
   container.querySelector('#exitPreview').addEventListener('click', () => {
-    if (isNative) { nativeCommand('quitApp').catch(reportNativeError); return; }
+    if (client.capabilities.nativeWindow) { nativeCommand('quitApp').catch(reportNativeError); return; }
     onExitPreview();
   });
 }
