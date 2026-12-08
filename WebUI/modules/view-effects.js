@@ -221,7 +221,7 @@ function resetGlassMotion() {
 }
 const glassBoard = document.getElementById('boardWindow');
 if (client.capabilities.nativeWindow) {
-  bridge.subscribe((event, point) => {
+  client.subscribe((event, point) => {
     if (event === 'glassPointerDidMove') setGlassPointer(point);
   });
 } else {
