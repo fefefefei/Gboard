@@ -1,6 +1,7 @@
+import { newRecordId } from './record-id.js';
 import { eventTime, formatYMD, isOverdue, recurringReminder } from './board-calendar.js';
 
-function createEventDraft({ rule, event, tagId = rule?.tagId || event?.tagId || 'default', now = () => new Date(), id = () => crypto.randomUUID() } = {}) {
+function createEventDraft({ rule, event, tagId = rule?.tagId || event?.tagId || 'default', now = () => new Date(), id = newRecordId } = {}) {
   const original = event ? structuredClone(event) : null;
   const locked = Boolean(rule || event);
   const due = event?.dueAt || '';

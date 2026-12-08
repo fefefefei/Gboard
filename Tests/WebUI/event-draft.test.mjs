@@ -62,3 +62,19 @@ test('invalid title, calendar dates and incomplete reminder never produce save c
   draft.change({ field: 'reminderTime', value: '25:00' });
   assert.equal(draft.prepareSave().error.field, 'reminder');
 });
+
+test('new Event can be saved when the host does not expose crypto.randomUUID', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+  try {
+    const draft = createEventDraft({ now });
+    draft.change({ field: 'title', value: 'Read' });
+    const result = draft.prepareSave();
+    assert.equal(result.command, 'saveEvent');
+    assert.equal(typeof result.payload.event.id, 'string');
+    assert.ok(result.payload.event.id.length > 0);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'crypto', descriptor);
+    else delete globalThis.crypto;
+  }
+});
