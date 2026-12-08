@@ -27,6 +27,7 @@ modules/plans.js
 modules/preview-board-adapter.js
 modules/preview-store.js
 modules/record-components.js
+modules/record-id.js
 modules/segmented-control.js
 modules/state.js
 modules/tag-picker.js

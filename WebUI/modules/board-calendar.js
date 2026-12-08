@@ -46,7 +46,7 @@ function computeBuckets(store, now = new Date()) {
   const archived = [...store.rules, ...store.events].filter(record => record.status === 'archived' && !record.completedAt).sort(byDescending('archivedAt'));
   const history = store.events.filter(event => event.status === 'archived' && event.completedAt).sort(byDescending('completedAt'));
   return { overviewPending: [...today, ...anytime, ...future], overviewCompleted: completed, overdue,
-    plansRules: store.rules.filter(rule => rule.status === 'active'), plansEvents: future,
+    plansRules: store.rules.filter(rule => rule.status === 'active').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || byID(a, b)), plansEvents: future,
     archiveRecords: archived, archiveCompleted: history };
 
 }

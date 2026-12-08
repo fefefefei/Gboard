@@ -1,3 +1,4 @@
+import { newRecordId } from './record-id.js';
 import { archiveEvent, computeBuckets, formatYMD, isOverdue, localTimestamp, recurringReminder, syncPreviewCalendar } from './board-calendar.js';
 
 function createPreviewBoardAdapter({ store, clock }) {
@@ -33,7 +34,7 @@ function createPreviewBoardAdapter({ store, clock }) {
     if (command === 'bootstrap' || command === 'syncCalendar') { synchronize(now); return; }
     if (command === 'saveRule') {
       const input = payload.rule || payload;
-      const id = input.id ?? crypto.randomUUID();
+      const id = input.id ?? newRecordId();
       if (!id) fail('A Rule ID is required');
       const old = state.rules.find(item => item.id === id);
       const rule = { ...(old || { id, status: 'active', createdAt: stamp, skippedDays: [] }) };
@@ -55,7 +56,7 @@ function createPreviewBoardAdapter({ store, clock }) {
     }
     if (command === 'saveEvent') {
       const input = payload.event || payload;
-      const id = input.id ?? crypto.randomUUID();
+      const id = input.id ?? newRecordId();
       if (!id) fail('An Event ID is required');
       const old = state.events.find(item => item.id === id);
       const event = { ...(old || { id, kind: 'adhoc', status: 'open', createdAt: stamp, instanceEdited: false }) };
@@ -84,7 +85,7 @@ function createPreviewBoardAdapter({ store, clock }) {
     }
     if (command === 'upsertTag') {
       const input = payload.tag || payload;
-      const id = input.id ?? crypto.randomUUID();
+      const id = input.id ?? newRecordId();
       if (!id) fail('A Tag ID is required');
       const old = state.tags.find(item => item.id === id);
       const color = input.color ?? old?.color;

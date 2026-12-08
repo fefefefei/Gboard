@@ -70,3 +70,14 @@ test('native client consumes authoritative buckets and coalesces response with p
   receive('appearanceDidChange', { appearance: 'dark' });
   assert.equal(observed.length, 1);
 });
+
+test('Plans Rule order matches native creation time and ID order', async () => {
+  const store = empty();
+  store.rules = [
+    { id: 'b', title: 'B', status: 'active', createdAt: '2026-12-02T08:00:00', schedule: { kind: 'daily' } },
+    { id: 'later', title: 'Later', status: 'active', createdAt: '2026-12-03T08:00:00', schedule: { kind: 'daily' } },
+    { id: 'a', title: 'A', status: 'active', createdAt: '2026-12-02T08:00:00', schedule: { kind: 'daily' } }
+  ];
+  const client = createBoardClient({ store, clock: () => new Date('2026-12-03T10:00:00') });
+  assert.deepEqual(client.snapshot().buckets.plansRules.map(rule => rule.id), ['a', 'b', 'later']);
+});

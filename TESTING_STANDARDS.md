@@ -49,7 +49,7 @@ bash scripts/test.sh ci origin/main
 | `unit [Class[/method] ...]` | `static` + `Tests/WebUI/*.test.mjs` 的 Node 行为测试 + Swift 编译与全部（或指定）XCTest | 本地核心验证、手动 `workflow_dispatch` |
 | `ci [base-ref]` | 必跑 `static` 与 Node 行为测试；按 `git diff <base-ref>...HEAD` 改动面路由——触及 Swift 源码、测试、工程配置、资源或 CI/构建脚本时追加 `unit`，仅改文档时跳过 Xcode 编译 | GitHub PR 检查 `Full CI` |
 
-- GitHub Actions 保留稳定检查名 `Full CI` 与 `main` 分支保护，仅在 `pull_request`（按改动面执行 `ci`）与手动 `workflow_dispatch`（全量 `unit`）运行，不设 `push: main` 重复构建。
+- GitHub Actions 保留稳定检查名 `Full CI` 与 `main` 分支保护，仅在面向 `main` 或 `codex/**` 的 `pull_request`（按改动面执行 `ci`，覆盖串联 PR）与手动 `workflow_dispatch`（全量 `unit`）运行，不设 `push: main` 重复构建。
 - `Tests/` 禁止 `import WebKit` 与 `XCUI*` 依赖，且 `WebUI/`、`scripts/` 下不留存脱离统一入口的孤儿测试脚本。
 
 ## 5. 工作台、日志与开发隔离核验
