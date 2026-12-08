@@ -15,6 +15,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private var missionControlTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
     private var missionControlActive = false
+    private var glassPointerDisplayLink: CADisplayLink?
+    private var lastGlassPointer: CGPoint?
     private var themeDisplayLink: CADisplayLink?
     private var themeFallbackWorkItem: DispatchWorkItem?
     private var themeFromDark = true
@@ -453,12 +455,32 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     func windowDidResize(_ notification: Notification) { applyPresentation() }
 
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        glassPointerDisplayLink?.isPaused = !occlusionState.contains(.visible)
+    }
+
+    @objc private func updateGlassPointer() {
+        guard !(missionControlActive && !isFront), !reduceMotion(), let layer = shell.layer else {
+            lastGlassPointer = nil
+            return
+        }
+        let bounds = layer.convert(layer.bounds, to: layer.superlayer)
+        let mouse = mouseLocationOutsideOfEventStream
+        let scale = presentationSpring.scale
+        let point = CGPoint(x: (mouse.x - bounds.minX) / scale, y: (bounds.maxY - mouse.y) / scale)
+        guard point != lastGlassPointer else { return }
+        lastGlassPointer = point
+        bridge.send(event: "glassPointerDidMove", payload: ["x": point.x, "y": point.y])
+    }
+
     override func close() {
         #if DEBUG
         onClose?()
         #endif
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
+        glassPointerDisplayLink?.invalidate()
+        glassPointerDisplayLink = nil
         missionControlTimer?.invalidate()
         missionControlTimer = nil
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
@@ -494,6 +516,15 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
         decisionHandler(url?.scheme == "gboard" && url?.host == "app" ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        lastGlassPointer = nil
+        guard glassPointerDisplayLink == nil else { return }
+        let link = shell.displayLink(target: self, selector: #selector(updateGlassPointer))
+        link.isPaused = !occlusionState.contains(.visible)
+        glassPointerDisplayLink = link
+        link.add(to: .main, forMode: .common)
     }
 }
 

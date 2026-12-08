@@ -1,7 +1,7 @@
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { syncTransient, viewDisposers } from './view-effects.js';
+import { glassAngle, syncTransient, viewDisposers } from './view-effects.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './preview-store.js';
 import { mountBellButton } from './bell-button.js';
@@ -451,7 +451,7 @@ function mountGenie(foot, card) {
       [...el.children].forEach(paint);
       const edge = getComputedStyle(el, '::after');
       if (edge.content !== 'none' && edge.content !== 'normal' && edge.backgroundImage.includes('gradient')) {
-        const angle = parseFloat(style.getPropertyValue('--glass-angle')) || 315;
+        const angle = glassAngle(box);
         const edgeColor = edge.getPropertyValue('--glass-edge-color').trim();
         const edgeClear = edge.getPropertyValue('--glass-edge-clear').trim();
         const edgeStart = parseFloat(edge.getPropertyValue('--glass-edge-start')) / 100;

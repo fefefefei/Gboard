@@ -1,4 +1,5 @@
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
+import { bridge, isNative } from './environment.js';
 
 function runFlip(containerEl, selector, mutateFn, dur = 280) {
   if (!containerEl || engine.reduceMotion) {
@@ -185,41 +186,48 @@ const glassSelector = [...document.styleSheets].flatMap(sheet => {
 const glassAngles = new WeakMap();
 let glassFrame = 0;
 let glassPointer = null;
-let glassLastFrame = 0;
-function updateGlassEdges(time) {
+function glassAngle(rect) {
+  if (!glassPointer || engine.reduceMotion) return 315;
+  return Math.round(Math.atan2(glassPointer.y - rect.top - rect.height / 2, glassPointer.x - rect.left - rect.width / 2) * 180 / Math.PI + 90);
+}
+function updateGlassEdges() {
   glassFrame = 0;
-  const step = Math.min((glassLastFrame ? time - glassLastFrame : 16) / 220, 1);
-  glassLastFrame = time;
-  let moving = false;
   if (!glassSelector) return;
+  const changes = [];
   document.querySelectorAll(glassSelector).forEach(el => {
     const rect = el.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const target = glassPointer && !engine.reduceMotion
-      ? Math.atan2(glassPointer.y - rect.top - rect.height / 2, glassPointer.x - rect.left - rect.width / 2) * 180 / Math.PI + 90
-      : 315;
-    const current = glassAngles.get(el) ?? target;
-    const delta = ((target - current + 540) % 360) - 180;
-    const next = Math.abs(delta) < 0.1 || engine.reduceMotion ? target : current + delta * step;
-    glassAngles.set(el, next);
-    el.style.setProperty('--glass-angle', `${next}deg`);
-    if (Math.abs(delta) >= 0.1 && !engine.reduceMotion) moving = true;
+    const angle = glassAngle(rect);
+    if (glassAngles.get(el) !== angle) changes.push([el, angle]);
   });
-  if (moving) glassFrame = requestAnimationFrame(updateGlassEdges);
-  else glassLastFrame = 0;
+  for (const [el, angle] of changes) {
+    glassAngles.set(el, angle);
+    el.style.setProperty('--glass-angle', `${angle}deg`);
+  }
 }
 function scheduleGlassEdges() { if (!glassFrame) glassFrame = requestAnimationFrame(updateGlassEdges); }
+function setGlassPointer(point) {
+  glassPointer = point;
+  if (!engine.reduceMotion) scheduleGlassEdges();
+}
 function resetGlassMotion() {
   glassPointer = null;
-  glassLastFrame = 0;
   scheduleGlassEdges();
 }
 const glassBoard = document.getElementById('boardWindow');
-glassBoard.addEventListener('pointermove', event => {
-  if (engine.reduceMotion) return;
-  glassPointer = { x: event.clientX, y: event.clientY };
-  scheduleGlassEdges();
-});
-glassBoard.addEventListener('pointerleave', resetGlassMotion);
+if (isNative) {
+  bridge.subscribe((event, point) => {
+    if (event === 'glassPointerDidMove') setGlassPointer(point);
+  });
+} else {
+  document.addEventListener('pointermove', event => setGlassPointer({ x: event.clientX, y: event.clientY }), { passive: true });
+  document.documentElement.addEventListener('pointerleave', resetGlassMotion);
+}
+const refreshGlass = () => { if (glassPointer && !engine.reduceMotion) scheduleGlassEdges(); };
+new MutationObserver(records => {
+  if (records.some(record => [...record.addedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) refreshGlass();
+}).observe(glassBoard, { childList: true, subtree: true });
+glassBoard.addEventListener('scroll', refreshGlass, { capture: true, passive: true });
+window.addEventListener('resize', refreshGlass);
 
-export { resetGlassMotion };
+export { glassAngle, resetGlassMotion };
