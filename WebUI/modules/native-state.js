@@ -1,3 +1,4 @@
+import { syncElastic } from './view-effects.js';
 import { boardState, nativeState, ui, viewState } from './state.js';
 import { getBuckets } from './calendar.js';
 import { client } from './environment.js';
@@ -65,7 +66,7 @@ function syncNativeSettings() {
     button.classList.toggle('on', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  viewState.activePane?.querySelectorAll('.seg-pills').forEach(group => group._syncElastic?.(false));
+  viewState.activePane?.querySelectorAll('.seg-pills').forEach(group => syncElastic(group, false));
   const recorder = viewState.activePane?.querySelector('#recordHotkey');
   if (recorder && !recorder.classList.contains('key-recording')) recorder.textContent = boardState.store.prefs.hotkey;
   const permission = viewState.activePane?.querySelector('#openNotificationSettings');

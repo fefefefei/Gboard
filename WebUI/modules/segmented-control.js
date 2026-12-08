@@ -22,7 +22,7 @@ function mountToggleSwitch(switchEl, config, getValue, onToggle, { getVisual = g
     options.forEach(option => option.classList.toggle('on', option.dataset.switchOpt === visual));
   }
   sync();
-  mountElasticSegmented(switchEl, { autoClick: autoElastic, trail: TOKENS.selectOpen });
+  const elastic = mountElasticSegmented(switchEl, { autoClick: autoElastic, trail: TOKENS.selectOpen });
   switchEl.addEventListener('click', () => {
     const next = getValue() === firstKey ? secondKey : firstKey;
     onToggle(next);
@@ -30,9 +30,10 @@ function mountToggleSwitch(switchEl, config, getValue, onToggle, { getVisual = g
   });
   return {
     sync,
+    isAt: index => elastic?.isAt(index) || false,
     syncElastic(immediate = true) {
       sync();
-      switchEl._syncElastic?.(immediate);
+      elastic?.sync(immediate);
     }
   };
 }

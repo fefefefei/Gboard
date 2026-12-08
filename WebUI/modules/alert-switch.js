@@ -1,7 +1,8 @@
+import { mountGenie } from './schedule-genie.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { glassTurn, syncTransient, viewDisposers } from './view-effects.js';
+import { syncTransient, viewDisposers } from './view-effects.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
 import { mountBellButton } from './bell-button.js';
@@ -311,205 +312,9 @@ function renderTimePanelHtml(timeStr, allowClear) {
   `;
 }
 
-function mountGenie(foot, card) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'schedule-genie';
-  canvas.setAttribute('aria-hidden', 'true');
-  canvas.hidden = true;
-  foot.prepend(canvas);
-  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true });
-  if (!gl) return null;
-  const shader = (type, source) => {
-    const item = gl.createShader(type);
-    gl.shaderSource(item, source);
-    gl.compileShader(item);
-    return item;
-  };
-  const program = gl.createProgram();
-  gl.attachShader(program, shader(gl.VERTEX_SHADER, `
-    attribute vec2 point;
-    varying vec2 uv;
-    uniform vec2 size;
-    uniform vec3 bounds;
-    uniform vec2 mouth;
-    uniform mediump float progress;
-    void main() {
-      uv = point;
-      float bend = smoothstep(0.0, 0.4, progress);
-      float drain = clamp((progress - 0.3) / 0.7, 0.0, 1.0);
-      float bottom = mix(bounds.z, size.y, bend);
-      float y = point.y * bottom + drain * (size.y + 4.0);
-      float funnel = 0.5 - 0.5 * cos(3.14159265 * clamp(y / size.y, 0.0, 1.0));
-      float x = mix(bounds.x + point.x * bounds.y, mouth.x + (point.x - 0.5) * mouth.y, bend * funnel);
-      gl_Position = vec4(x / size.x * 2.0 - 1.0, 1.0 - y / size.y * 2.0, 0.0, 1.0);
-    }
-  `));
-  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
-    precision mediump float;
-    varying vec2 uv;
-    uniform sampler2D image;
-    uniform float progress;
-    void main() {
-      gl_FragColor = texture2D(image, uv) * (1.0 - smoothstep(0.92, 1.0, progress));
-    }
-  `));
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { canvas.remove(); return null; }
-  gl.useProgram(program);
-  const sizeUniform = gl.getUniformLocation(program, 'size');
-  const boundsUniform = gl.getUniformLocation(program, 'bounds');
-  const mouthUniform = gl.getUniformLocation(program, 'mouth');
-  const progressUniform = gl.getUniformLocation(program, 'progress');
-  const vertices = [];
-  for (let y = 0; y < 48; y++) for (let x = 0; x < 16; x++) {
-    const l = x / 16, r = (x + 1) / 16, t = y / 48, b = (y + 1) / 48;
-    vertices.push(l, t, l, b, r, t, r, t, l, b, r, b);
-  }
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
-  const point = gl.getAttribLocation(program, 'point');
-  gl.enableVertexAttribArray(point);
-  gl.vertexAttribPointer(point, 2, gl.FLOAT, false, 0, 0);
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  let geometry = null;
-  function capture(button) {
-    const frame = foot.getBoundingClientRect();
-    const rect = card.getBoundingClientRect();
-    const trigger = button.getBoundingClientRect();
-    if (!rect.width || !rect.height || !trigger.width) return false;
-    const ratio = window.devicePixelRatio || 1;
-    const picture = document.createElement('canvas');
-    picture.width = Math.ceil(rect.width * ratio);
-    picture.height = Math.ceil(rect.height * ratio);
-    const ctx = picture.getContext('2d');
-    ctx.scale(ratio, ratio);
-    const paint = el => {
-      const style = getComputedStyle(el);
-      const box = el.getBoundingClientRect();
-      if (style.display === 'none' || style.visibility === 'hidden' || !box.width || !box.height) return;
-      const x = box.left - rect.left, y = box.top - rect.top;
-      ctx.save();
-      ctx.globalAlpha *= Number(style.opacity);
-      if (el instanceof SVGElement) {
-        if (el.tagName.toLowerCase() === 'svg') {
-          const view = el.viewBox.baseVal;
-          if (view.width && view.height) {
-            ctx.translate(x, y);
-            ctx.scale(box.width / view.width, box.height / view.height);
-            ctx.translate(-view.x, -view.y);
-            ctx.strokeStyle = style.color;
-            ctx.lineWidth = parseFloat(style.strokeWidth) || 1.5;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            el.querySelectorAll('path, line').forEach(shape => {
-              if (shape.tagName.toLowerCase() === 'path') ctx.stroke(new Path2D(shape.getAttribute('d') || ''));
-              else {
-                ctx.beginPath();
-                ctx.moveTo(Number(shape.getAttribute('x1')), Number(shape.getAttribute('y1')));
-                ctx.lineTo(Number(shape.getAttribute('x2')), Number(shape.getAttribute('y2')));
-                ctx.stroke();
-              }
-            });
-          }
-        }
-        ctx.restore();
-        return;
-      }
-      if (style.overflowY === 'auto' || style.overflowY === 'hidden') {
-        ctx.beginPath(); ctx.rect(x, y, box.width, box.height); ctx.clip();
-      }
-      if (style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
-        ctx.fillStyle = style.backgroundColor;
-        ctx.beginPath(); ctx.roundRect(x, y, box.width, box.height, Math.min(parseFloat(style.borderRadius) || 0, box.width / 2, box.height / 2)); ctx.fill();
-      }
-      const directText = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent.trim()).join(' ');
-      if (directText) {
-        ctx.fillStyle = style.color;
-        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        const centered = style.textAlign === 'center' || style.justifyItems === 'center' || el instanceof HTMLButtonElement;
-        ctx.textAlign = centered ? 'center' : 'left';
-        ctx.textBaseline = 'middle';
-        if (el.classList.contains('time-opt') && style.transform !== 'none') {
-          ctx.save();
-          ctx.translate(x + box.width / 2, y + box.height / 2);
-          ctx.scale(1, Math.max(0.1, box.height / el.offsetHeight));
-          ctx.textAlign = 'center';
-          ctx.fillText(directText, 0, 0, box.width);
-          ctx.restore();
-        } else {
-          ctx.fillText(directText, centered ? x + box.width / 2 : x + parseFloat(style.paddingLeft), y + box.height / 2, box.width);
-        }
-      }
-      [...el.children].forEach(paint);
-      const edge = getComputedStyle(el, '::before');
-      if (edge.getPropertyValue('--glass-edge') === '1') {
-        const ambientAngle = parseFloat(edge.getPropertyValue('--glass-edge-angle'));
-        const edgeClear = edge.getPropertyValue('--glass-edge-clear').trim();
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x + 0.5, y + 0.5, Math.max(0, box.width - 1), Math.max(0, box.height - 1), Math.min(parseFloat(style.borderRadius) || 0, box.width / 2, box.height / 2));
-        for (const [layer, angle] of [['ambient', ambientAngle], ['glint', ambientAngle + glassTurn(box)]]) {
-          const color = edge.getPropertyValue(`--glass-edge-${layer}-color`).trim();
-          const spread = parseFloat(edge.getPropertyValue(`--glass-edge-${layer}-spread`)) / 100;
-          const gradient = ctx.createConicGradient((angle - 90) * Math.PI / 180, x + box.width / 2, y + box.height / 2);
-          gradient.addColorStop(0, color);
-          gradient.addColorStop(spread, edgeClear);
-          gradient.addColorStop(1 - spread, edgeClear);
-          gradient.addColorStop(1, color);
-          ctx.strokeStyle = gradient;
-          ctx.stroke();
-        }
-      } else if (el.classList.contains('cal-day') && el.classList.contains('today') && !el.classList.contains('on')) {
-        ctx.fillStyle = style.color;
-        ctx.beginPath();
-        ctx.arc(x + box.width / 2, y + box.height - 4.5, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    };
-    paint(card);
-    const top = rect.top - frame.top;
-    const bottom = trigger.top + trigger.height / 2 - frame.top;
-    const left = Math.min(rect.left, trigger.left) - frame.left;
-    const right = Math.max(rect.right, trigger.right) - frame.left;
-    geometry = { left, top, width: right - left, height: bottom - top,
-      cardX: rect.left - frame.left - left, cardWidth: rect.width, cardHeight: rect.height,
-      mouthX: trigger.left + trigger.width / 2 - frame.left - left, mouthWidth: trigger.width };
-    const scale = frame.width / foot.offsetWidth;
-    canvas.style.left = `${left / scale}px`;
-    canvas.style.top = `${top / scale}px`;
-    canvas.style.width = `${geometry.width / scale}px`;
-    canvas.style.height = `${geometry.height / scale}px`;
-    canvas.width = Math.ceil(geometry.width * ratio);
-    canvas.height = Math.ceil(geometry.height * ratio);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-    return true;
-  }
-  function draw(progress) {
-    if (!geometry) return;
-    canvas.hidden = false;
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform2f(sizeUniform, geometry.width, geometry.height);
-    gl.uniform3f(boundsUniform, geometry.cardX, geometry.cardWidth, geometry.cardHeight);
-    gl.uniform2f(mouthUniform, geometry.mouthX, geometry.mouthWidth);
-    gl.uniform1f(progressUniform, progress);
-    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 2);
-  }
-  return { capture, draw, hide: () => { canvas.hidden = true; }, dispose: () => { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); canvas.remove(); } };
-}
-
-function mountScheduleFields(root, d, clearError) {
+function mountScheduleFields(root, draft, clearError, { setPresentation }) {
+  let d = draft.snapshot();
+  const change = (field, value) => { draft.change({ field, value }); d = draft.snapshot(); };
   const get = selector => root.querySelector(selector);
   const calendar = get('#scheduleCalendar');
   const bellOnce = get('#btnNotifyOnce');
@@ -520,8 +325,6 @@ function mountScheduleFields(root, d, clearError) {
   const cardLayer = get('#scheduleCardLayer');
   const card = get('#scheduleCard');
   const genie = mountGenie(root, card);
-  const editor = root.parentElement;
-  const editorContent = [...editor.querySelectorAll(':scope > :is(.subview-head, .editor-stack)')];
   let flightReady = false;
   let phase = 0;
   let flightKey = null;
@@ -534,8 +337,6 @@ function mountScheduleFields(root, d, clearError) {
   const onceRow = get('[data-schedule-mode="once"]');
   const recRow = get('[data-schedule-mode="recurring"]');
 
-  let onceReminderDate = d.remindAt.slice(0, 10);
-  let onceReminderTime = d.remindAt.slice(11, 16);
   let openCardKey = null;
   let calMonth = null;
   let oncePanel = 'date';
@@ -558,19 +359,19 @@ function mountScheduleFields(root, d, clearError) {
   function cardTimeConfig(key) {
     if (key === 'due') return {
       value: () => d.dueTime,
-      set: v => { d.dueTime = v; },
+      set: v => { change('dueTime', v); },
       allowClear: true,
       defaultHour: '09'
     };
     if (key === 'reminder') return {
-      value: () => onceReminderTime,
-      set: v => { onceReminderTime = v; },
+      value: () => d.reminderTime,
+      set: v => { change('reminderTime', v); },
       allowClear: false,
       defaultHour: '12'
     };
     return {
       value: () => d.recurringRemindTime,
-      set: v => { d.recurringRemindTime = v; },
+      set: v => { change('recurringRemindTime', v); },
       allowClear: false,
       defaultHour: '09'
     };
@@ -604,9 +405,7 @@ function mountScheduleFields(root, d, clearError) {
       `;
       card.querySelectorAll('[data-sched-wd]').forEach(btn => btn.addEventListener('click', () => {
         const day = Number(btn.dataset.schedWd);
-        d.scheduleWeekdays = d.scheduleWeekdays.includes(day)
-          ? d.scheduleWeekdays.filter(v => v !== day)
-          : [...d.scheduleWeekdays, day].sort((a, b) => (a + 6) % 7 - (b + 6) % 7);
+        change('weekday', day);
         const on = d.scheduleWeekdays.includes(day);
         btn.classList.toggle('on', on);
         btn.setAttribute('aria-pressed', String(on));
@@ -623,7 +422,7 @@ function mountScheduleFields(root, d, clearError) {
       return;
     }
     const isDue = key === 'due';
-    const selectedDate = isDue ? d.dueDate : onceReminderDate;
+    const selectedDate = isDue ? d.dueDate : d.reminderDate;
     if (!calMonth) calMonth = parseYM(selectedDate);
     const cfg = cardTimeConfig(key);
     card.innerHTML = `
@@ -648,8 +447,8 @@ function mountScheduleFields(root, d, clearError) {
     }));
     card.querySelectorAll('[data-cal-date]').forEach(btn => btn.addEventListener('click', () => {
       const picked = btn.dataset.calDate;
-      if (isDue) d.dueDate = picked;
-      else onceReminderDate = picked;
+      if (isDue) change('dueDate', picked);
+      else change('reminderDate', picked);
       calMonth = parseYM(picked);
       sync();
       clearError();
@@ -746,7 +545,7 @@ function mountScheduleFields(root, d, clearError) {
     if (!reversing) {
       phase = cardSpring.x = 0;
       cardSpring.v = 0;
-      calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(onceReminderDate) : null;
+      calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(d.reminderDate) : null;
       const endAligned = key === 'reminder' || key === 'recurringReminder';
       cardLayer.classList.toggle('align-end', endAligned);
       card.style.transformOrigin = endAligned ? 'bottom right' : 'bottom left';
@@ -759,7 +558,7 @@ function mountScheduleFields(root, d, clearError) {
       flightReady = !engine.reduceMotion && captureCard(key);
       flightKey = key;
     }
-    editorContent.forEach(node => { node.inert = true; });
+    setPresentation(1, true);
     cardSpring.t = 1;
     drawCard(0);
     sync();
@@ -770,8 +569,7 @@ function mountScheduleFields(root, d, clearError) {
     card.inert = true;
     genie?.hide();
     card.style.visibility = '';
-    editor.style.removeProperty('--editor-content-opacity');
-    editorContent.forEach(node => { node.inert = false; });
+    setPresentation(1, false);
     flightKey = null;
     flightReady = false;
   }
@@ -808,7 +606,7 @@ function mountScheduleFields(root, d, clearError) {
         hideCard();
         return;
       }
-      editor.style.setProperty('--editor-content-opacity', f2(1 - progress * dim));
+      setPresentation(f2(1 - progress * dim), true);
       const settledOpen = target === 1 && progress >= 0.998;
       if (settledOpen) {
         phase = 1;
@@ -827,7 +625,7 @@ function mountScheduleFields(root, d, clearError) {
     }
     if (flightReady) phase = Math.acos(1 - 2 * progress) / Math.PI;
     genie?.hide();
-    editor.style.setProperty('--editor-content-opacity', f2(1 - progress * dim));
+    setPresentation(f2(1 - progress * dim), true);
     card.style.visibility = 'visible';
     card.style.opacity = f2(progress);
     card.style.transform = `translate3d(0, ${f2((1 - progress) * 8)}px, 0) scale(${f2(0.96 + 0.04 * progress)})`;
@@ -878,7 +676,7 @@ function mountScheduleFields(root, d, clearError) {
         visualFreq = 'weekly';
         frequencySwitch?.syncElastic(false);
       }
-      if (splitWeek.target() !== 1 && frequency._isElasticAt?.(1)) {
+      if (splitWeek.target() !== 1 && frequencySwitch?.isAt(1)) {
         splitWeek(true, false, 2.5);
       }
     } else {
@@ -911,7 +709,6 @@ function mountScheduleFields(root, d, clearError) {
   });
 
   function sync(immediateSplits = false) {
-    d.remindAt = onceReminderDate && onceReminderTime ? `${onceReminderDate}T${onceReminderTime}` : '';
     calendar.classList.toggle('on', d.scheduled);
     calendar.setAttribute('aria-pressed', String(d.scheduled));
     setCalendar(d.scheduled);
@@ -932,21 +729,16 @@ function mountScheduleFields(root, d, clearError) {
   }
 
   const setBellOnce = mountBellButton(bellOnce, d.notifyOnce, on => {
-    d.notifyOnce = !on;
-    if (d.notifyOnce) {
-      if (!onceReminderDate) onceReminderDate = d.dueDate || formatYMD(simNow());
-      if (!onceReminderTime) onceReminderTime = '12:00';
-    } else if (openCardKey === 'reminder') {
+    change('notifyOnce', !on);
+    if (!d.notifyOnce && openCardKey === 'reminder') {
       closeCard();
     }
     sync();
     clearError();
   });
   const setBellRecurring = mountBellButton(bellRecurring, d.notifyRecurring, on => {
-    d.notifyRecurring = !on;
-    if (d.notifyRecurring && !d.recurringRemindTime) {
-      d.recurringRemindTime = d.scheduleTime || '09:00';
-    } else if (!d.notifyRecurring && openCardKey === 'recurringReminder') {
+    change('notifyRecurring', !on);
+    if (!d.notifyRecurring && openCardKey === 'recurringReminder') {
       closeCard();
     }
     sync();
@@ -954,11 +746,8 @@ function mountScheduleFields(root, d, clearError) {
   });
 
   calendar.addEventListener('click', () => {
-    d.scheduled = !d.scheduled;
-    if (d.scheduled) {
-      if (!d.dueDate) d.dueDate = formatYMD(simNow());
-    } else {
-      d.notifyOnce = false;
+    change('scheduled', !d.scheduled);
+    if (!d.scheduled) {
       if (openCardKey === 'due' || openCardKey === 'reminder') closeCard();
     }
     sync();
@@ -971,7 +760,7 @@ function mountScheduleFields(root, d, clearError) {
   }));
 
   const frequencySwitch = mountToggleSwitch(frequency, SCHEDULE_FREQUENCIES, () => d.scheduleKind, next => {
-    d.scheduleKind = next;
+    change('scheduleKind', next);
     if (next === 'weekly') {
       visualFreq = 'weekly';
       frequencySwitch?.syncElastic(false);
@@ -990,6 +779,7 @@ function mountScheduleFields(root, d, clearError) {
   sync(true);
   return {
     syncMode() {
+      d = draft.snapshot();
       closeCard(false);
       modeSpring.t = d.type === 'once' ? 0 : 1;
       modeSettled = false;
@@ -998,27 +788,9 @@ function mountScheduleFields(root, d, clearError) {
       sync(true);
       frequencySwitch?.syncElastic(true);
     },
-    validate() {
-      if (d.type === 'once') {
-        if (d.scheduled && !d.dueDate) {
-          openCard('due');
-          return [pullByCard.due, '请选择截止日期'];
-        }
-        if (d.scheduled && d.notifyOnce && (!onceReminderDate || !onceReminderTime)) {
-          openCard('reminder');
-          return [pullByCard.reminder, '请选择提醒时间'];
-        }
-        return null;
-      }
-      if (d.type === 'rule' && d.scheduleKind === 'weekly' && !d.scheduleWeekdays.length) {
-        openCard('weekdays');
-        return [pullByCard.weekdays, '请选择至少一天'];
-      }
-      if (d.notifyRecurring && !d.recurringRemindTime) {
-        openCard('recurringReminder');
-        return [pullByCard.recurringReminder, '请选择提醒时刻'];
-      }
-      return null;
+    reveal(field) {
+      openCard(field);
+      return pullByCard[field];
     }
   };
 }

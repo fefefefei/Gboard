@@ -26,7 +26,7 @@ function tagIconIndex(column, row) {
   return wrap(row) * TAG_PICKER.iconColumns + wrap(column);
 }
 
-function renderTagPickerSection(d) {
+function renderTagPickerSection(draft) {
   const root = document.getElementById('tagPickerRoot');
   if (!root) return;
   root.innerHTML = `<div class="tag-zone" id="edTagZone">
@@ -118,7 +118,7 @@ function renderTagPickerSection(d) {
   }
 
   ui.syncTagPicker = () => {
-    if (!boardState.store.tags.some(tag => tag.id === d.tagId)) d.tagId = 'default';
+    if (!boardState.store.tags.some(tag => tag.id === draft.snapshot().tagId)) draft.change({ field: 'tagId', value: 'default' });
     const mutate = () => {
       zone.querySelectorAll('[data-tag-id]').forEach(pill => {
         if (!boardState.store.tags.some(tag => tag.id === pill.dataset.tagId)) pill.remove();
@@ -144,8 +144,8 @@ function renderTagPickerSection(d) {
         }
         pill.style.background = makeOrbBackground(tag.color);
         pill.innerHTML = getTagIconSvg(tag.icon);
-        pill.classList.toggle('selected', d.tagId === tag.id);
-        pill.setAttribute('aria-pressed', String(d.tagId === tag.id));
+        pill.classList.toggle('selected', draft.snapshot().tagId === tag.id);
+        pill.setAttribute('aria-pressed', String(draft.snapshot().tagId === tag.id));
       });
     };
     mutate();
@@ -153,9 +153,9 @@ function renderTagPickerSection(d) {
   };
 
   function select(pill) {
-    if (d.tagId === pill.dataset.tagId) beginTagGesture(pill, getTag(d.tagId), commit);
+    if (draft.snapshot().tagId === pill.dataset.tagId) beginTagGesture(pill, getTag(draft.snapshot().tagId), commit);
     else {
-      d.tagId = pill.dataset.tagId;
+      draft.change({ field: 'tagId', value: pill.dataset.tagId });
       ui.syncTagPicker();
       renderInspectorOnly();
     }
@@ -164,7 +164,7 @@ function renderTagPickerSection(d) {
   async function commit(tag) {
     if (!root.isConnected) return;
     await nativeCommand('upsertTag', { tag });
-    d.tagId = tag.id;
+    draft.change({ field: 'tagId', value: tag.id });
     ui.syncTagPicker?.();
     renderInspectorOnly();
   }

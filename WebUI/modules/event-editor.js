@@ -1,6 +1,6 @@
 import { getTag } from './tag.js';
 import { boardState, ui } from './state.js';
-import { eventTime, formatYMD, isOverdue, localTimestamp, recurringReminder } from './calendar.js';
+import { createEventDraft } from './event-draft.js';
 import { simNow } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
@@ -21,81 +21,27 @@ function openUnifiedEditor({ ruleId, eventId } = {}) {
   ui.focusedId = null;
   const rule = boardState.store.rules.find(item => item.id === ruleId);
   const event = boardState.store.events.find(item => item.id === eventId);
-  const instance = event?.kind === 'scheduled';
-  const due = event?.dueAt || '';
-  ui.editorDraft = {
-    ruleId: rule?.id,
-    eventId: event?.id,
-    type: rule ? 'rule' : instance ? 'instance' : 'once',
-    title: rule?.title || event?.title || '',
-    note: rule?.defaultNote || event?.note || '',
-    tagId: getTag(rule?.tagId || event?.tagId).id,
-    scheduled: Boolean(due),
-    dueDate: due.slice(0, 10),
-    dueTime: due.slice(11, 16),
-    remindAt: event?.remindAt?.slice(0, 16) || '',
-    notifyOnce: Boolean(due && event.remindAt && event.reminderLevel === 'alert'),
-    notifyRecurring: (rule || event)?.reminderLevel === 'alert',
-    recurringRemindTime: rule?.schedule.remindTime || (instance ? event.remindAt?.slice(11, 16) : '') || (rule?.reminderLevel === 'alert' ? rule?.schedule.time || '' : ''),
-    scheduleKind: rule?.schedule.kind || 'daily',
-    scheduleTime: rule?.schedule.time || (instance && event.scheduledAt.length > 10 ? event.scheduledAt.slice(11, 16) : ''),
-    scheduleWeekdays: [...(rule?.schedule.weekdays || [])]
-  };
+  ui.editorDraft = createEventDraft({ rule, event, tagId: getTag(rule?.tagId || event?.tagId).id, now: simNow });
   onSwitchView('editor');
 }
 
-const newRecordId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-async function saveEditor(d) {
-  if (d.saving) return;
-  d.saving = true;
-  const now = simNow();
-  const stamp = localTimestamp(now);
-  const title = d.title.trim();
-  const note = d.note.trim();
-  const tagId = getTag(d.tagId).id;
-  let target = 'overview';
-  if (d.type === 'rule') {
-    const existingRule = boardState.store.rules.find(item => item.id === d.ruleId);
-    const rule = existingRule ? { ...existingRule } : { id: newRecordId(), status: 'active', createdAt: stamp };
-    const scheduleTime = d.scheduleTime || '';
-    const schedule = d.scheduleKind === 'weekly'
-      ? { kind: 'weekly', weekdays: [...d.scheduleWeekdays], time: scheduleTime }
-      : { kind: 'daily', time: scheduleTime };
-    if (d.notifyRecurring && d.recurringRemindTime) schedule.remindTime = d.recurringRemindTime;
-    Object.assign(rule, { title, defaultNote: note, tagId, schedule, reminderLevel: d.notifyRecurring ? 'alert' : 'silent' });
-    try { await nativeCommand('saveRule', { rule }); } catch (error) { d.saving = false; reportNativeError(error); return; }
-    target = 'plans';
-  } else {
-    const existingEvent = boardState.store.events.find(item => item.id === d.eventId);
-    const ev = existingEvent ? { ...existingEvent } : { id: newRecordId(), kind: 'adhoc', status: 'open', createdAt: stamp };
-    Object.assign(ev, { title, note, tagId });
-    if (d.type === 'instance') {
-      const day = ev.scheduledAt.slice(0, 10);
-      ev.scheduledAt = d.scheduleTime ? `${day}T${d.scheduleTime}:00` : day;
-      ev.reminderLevel = d.notifyRecurring ? 'alert' : 'silent';
-      ev.remindAt = recurringReminder(day, ev.reminderLevel, d.recurringRemindTime || d.scheduleTime);
-      ev.instanceEdited = true;
-    } else {
-      ev.dueAt = d.scheduled ? d.dueDate + (d.dueTime ? 'T' + d.dueTime + ':00' : '') : null;
-      ev.reminderLevel = d.scheduled && d.notifyOnce ? 'alert' : 'silent';
-      ev.remindAt = ev.reminderLevel === 'alert' ? d.remindAt + ':00' : null;
-      if (existingEvent && ev.dueAt !== existingEvent.dueAt) delete ev.reopenedOn;
-    }
-    try { await nativeCommand('saveEvent', { event: ev }); } catch (error) { d.saving = false; reportNativeError(error); return; }
-    if (isOverdue(ev, now)) target = 'overdue';
-    else if (eventTime(ev).slice(0, 10) > formatYMD(now)) target = 'plans';
-  }
-  if (ui.editorDraft !== d) return;
+const savingDrafts = new WeakSet();
+async function saveEditor(draft, prepared) {
+  if (savingDrafts.has(draft)) return;
+  savingDrafts.add(draft);
+  try { await nativeCommand(prepared.command, prepared.payload); }
+  catch (error) { savingDrafts.delete(draft); reportNativeError(error); return; }
+  if (ui.editorDraft !== draft) return;
   ui.activeCol = 'pending';
   ui.editorDraft = null;
-  if (target === 'overdue') onSwitchView(target);
-  else perspectiveDock.selectKey(target);
+  if (prepared.target === 'overdue') onSwitchView(prepared.target);
+  else perspectiveDock.selectKey(prepared.target);
 }
 
 function renderEditorView(container) {
-  const d = ui.editorDraft;
-  if (!d) return;
+  const draft = ui.editorDraft;
+  if (!draft) return;
+  const d = draft.snapshot();
   const isNew = !d.eventId && !d.ruleId;
 
   container.innerHTML = `
@@ -127,7 +73,15 @@ function renderEditorView(container) {
   const noteEl = container.querySelector('#edNote');
   const notePreview = container.querySelector('#edNotePreview');
   const error = container.querySelector('#editorError');
-  const scheduleControls = mountScheduleFields(container.querySelector('.editor-foot'), d, () => clearError());
+  const editor = container.querySelector('[data-module="event-editor"]');
+  const editorContent = [...editor.querySelectorAll(':scope > :is(.subview-head, .editor-stack)')];
+  const scheduleControls = mountScheduleFields(container.querySelector('.editor-foot'), draft, () => clearError(), {
+    setPresentation(opacity, inert) {
+      if (opacity === 1) editor.style.removeProperty('--editor-content-opacity');
+      else editor.style.setProperty('--editor-content-opacity', String(opacity));
+      editorContent.forEach(node => { node.inert = inert; });
+    }
+  });
 
   function clearError() {
     error.hidden = true;
@@ -154,31 +108,32 @@ function renderEditorView(container) {
   });
 
   [[titleEl, 'title'], [noteEl, 'note']].forEach(([input, key]) => input.addEventListener('input', () => {
-    d[key] = input.value;
+    draft.change({ field: key, value: input.value });
     clearError();
   }));
 
-  mountToggleSwitch(container.querySelector('.subview-head .editor-intent'), EVENT_TYPES, () => d.type, next => {
-    d.type = next;
+  mountToggleSwitch(container.querySelector('.subview-head .editor-intent'), EVENT_TYPES, () => draft.snapshot().type, next => {
+    draft.change({ field: 'type', value: next });
     scheduleControls.syncMode();
     clearError();
   });
 
   container.querySelector('#eventForm').addEventListener('submit', e => {
     e.preventDefault();
-    const invalid = !d.title.trim() ? [titleEl, '请输入标题'] : scheduleControls.validate();
-    if (invalid) {
-      const [field, message] = invalid;
-      error.textContent = message;
+    const prepared = draft.prepareSave();
+    if (prepared.error) {
+      const invalid = prepared.error;
+      const field = invalid.field === 'title' ? titleEl : scheduleControls.reveal(invalid.field);
+      error.textContent = invalid.message;
       error.hidden = false;
-      field.setAttribute('aria-invalid', 'true');
-      field.focus();
+      field?.setAttribute('aria-invalid', 'true');
+      field?.focus();
       return;
     }
-    saveEditor(d);
+    saveEditor(draft, prepared);
   });
 
-  renderTagPickerSection(d);
+  renderTagPickerSection(draft);
 }
 
 export { connectEventEditor, openUnifiedEditor, renderEditorView };
