@@ -87,7 +87,11 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(ids(tags), ["default"])
         XCTAssertEqual(tags.first?["color"] as? String, "#123456")
         XCTAssertEqual(tags.first?["icon"] as? String, "circle")
-        XCTAssertTrue((state["events"] as? [[String: Any]] ?? []).allSatisfy { $0["tagId"] as? String == "default" })
+        let events = try XCTUnwrap(state["events"] as? [[String: Any]])
+        for id in ["one", "event-daily:2026-12-03"] {
+            let event = try XCTUnwrap(events.first { $0["id"] as? String == id }, "missing Event \(id) after reopening")
+            XCTAssertEqual(event["tagId"] as? String, "default", "Tag for Event \(id) after reopening")
+        }
         XCTAssertEqual((state["rules"] as? [[String: Any]])?.first?["tagId"] as? String, "default")
         XCTAssertThrowsError(try reopened.execute(command: "updatePref", payload: ["key": "archivePurgeDays", "value": -1]))
     }

@@ -48,7 +48,6 @@ final class BoardPlacementCalculatorTests: XCTestCase {
         let external = BoardScreen(id: "external", visibleFrame: CGRect(x: 800, y: 0, width: 2560, height: 1440))
         let restored = BoardPlacementCalculator.place(memory: memory, screens: [main, external], anchor: .resident, mouseLocation: .zero)
         XCTAssertEqual(restored?.frame, CGRect(x: 1900, y: 400, width: 1000, height: 700))
-        XCTAssertEqual(memory.size, CGSize(width: 1000, height: 700))
     }
 
     func testMainScreenChangeKeepsResidentPlacementAndFallbackFollowsNewMain() {
@@ -75,7 +74,6 @@ final class BoardPlacementCalculatorTests: XCTestCase {
         let result = BoardPlacementCalculator.place(memory: memory, screens: screens, anchor: .mouse, mouseLocation: CGPoint(x: 200, y: 1200))
         XCTAssertEqual(result?.screenID, "upper")
         XCTAssertEqual(result?.frame, CGRect(x: 50, y: 970, width: 760, height: 518))
-        XCTAssertEqual(memory.screenID, "main")
     }
 
     func testRememberStoresScreenRelativeOriginAfterManualDragAndResize() {

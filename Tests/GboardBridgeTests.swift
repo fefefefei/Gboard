@@ -33,8 +33,11 @@ final class GboardBridgeTests: XCTestCase {
         let input = try XCTUnwrap(message["payload"] as? [String: Any])
         XCTAssertEqual(input["dx"] as? Double, -3.5)
         XCTAssertEqual(input["dy"] as? Double, 8)
-        let cancel = try GboardBridge.encode(["event": "tagGestureDidCancel", "payload": [:]])
-        XCTAssertEqual(cancel, "{\"event\":\"tagGestureDidCancel\",\"payload\":{}}")
+        let cancelJSON = try GboardBridge.encode(["event": "tagGestureDidCancel", "payload": [:]])
+        let cancel = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(cancelJSON.utf8)) as? [String: Any])
+        XCTAssertEqual(cancel["event"] as? String, "tagGestureDidCancel")
+        let cancelPayload = try XCTUnwrap(cancel["payload"] as? [String: Any])
+        XCTAssertTrue(cancelPayload.isEmpty)
     }
 
     func testStateEventRoundTripsIndependentlyOfRequestReplies() throws {
