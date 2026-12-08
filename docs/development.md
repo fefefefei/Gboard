@@ -1,6 +1,6 @@
 # 开发流程
 
-本文件是开发流程的唯一规则来源。检查命令与测试选择见 [testing.md](testing.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
+本文件是开发流程的唯一规则来源。检查命令见 [testing.md](testing.md)，什么测试配得上留存见 [TESTING_STANDARDS.md](TESTING_STANDARDS.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
 
 ## 主线与任务
 
@@ -14,13 +14,13 @@
 
 首次使用本克隆时执行 `bash scripts/setup-dev.sh`，安装版本化 pre-commit。配置由该克隆及其 linked worktree 共用；脚本发现已有其他钩子路径时停止，不覆盖配置。
 
-pre-commit 仅执行 `static` 静态检查。提 PR 或直推前运行 `bash scripts/test.sh unit` 验证核心逻辑与 Swift 编译，并在开发版实机核验界面改动。命令与测试留存规则只在 [testing.md](testing.md) 维护。
+pre-commit 仅执行 `static` 静态检查。提 PR 或直推前运行 `bash scripts/test.sh unit` 验证核心逻辑与 Swift 编译，并在开发版实机核验界面改动。测试命令只在 [testing.md](testing.md) 维护，留存标准只在 [TESTING_STANDARDS.md](TESTING_STANDARDS.md) 维护。
 
 只提交本任务的文件。提交前检查暂存差异，保留其他任务的未提交文件。静态检查读取当前工作区，并检查工作区与暂存区的空白错误；它不证明部分暂存的快照已经独立通过测试。测试后改动代码时，重新运行受影响检查。
 
 ## PR 与 GitHub 验证
 
-本地检查通过后，推送任务分支并创建目标为 `main` 的非 Draft PR；尚未完成、需要提前讨论的工作才使用 Draft。PR 关联 issue，说明问题、最终行为、本地验证结果、临时测试清理情况和未完成的人工验收。
+本地检查通过后，推送任务分支并创建目标为 `main` 的非 Draft PR；尚未完成、需要提前讨论的工作才使用 Draft。PR 关联 issue，说明问题、最终行为、新增或修改测试所保护的真实缺陷或外部契约、本地定向与全量验证结果、非 seam 临时探针的清理情况，以及未完成的人工实机验收。
 
 PR 创建或更新后，GitHub `Full CI` 运行 `bash scripts/test.sh unit`。使用 `pull_request` 默认的测试合并提交，不改为只检查分支 HEAD。同一 PR 的新运行取消过时运行。
 

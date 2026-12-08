@@ -1,6 +1,6 @@
 # 测试说明
 
-本文件是 Gboard 测试入口与测试留存规则的唯一来源。`AGENTS.md` 只保留指向本文件的导航；分支、合并与 CI 流程见 [development.md](development.md)。
+本文件是 Gboard 测试执行的唯一来源：唯一入口、CI 门禁、测试工作台与开发隔离核验。什么测试配得上留存（质量标准、反模式与三类测试边界）见 [TESTING_STANDARDS.md](TESTING_STANDARDS.md)；分支、合并与 CI 流程见 [development.md](development.md)。`AGENTS.md` 只保留指向本文件的导航。
 
 ## 唯一入口
 
@@ -21,34 +21,18 @@ bash scripts/test.sh unit BoardEngineTests
 
 pre-commit 只运行 `static`；提 PR 或合并前在本地与 GitHub `Full CI` 运行 `unit`。
 
-## 测试留存规则
+## 测试留存模型
 
-### 两类测试与默认生命周期
-
-仓库将自动化测试分为两类：
-
-- **临时验证测试**：开发、修 bug 或执行 `/tdd` 时编写的脚手架脚本、探索探针与临时断言。**默认提交前删除，不进入仓库。**
-- **长期自动化测试**：实行**毕业制**，仅保留核心底层业务逻辑与数据安全隔离契约（当前为 `BoardEngineTests` 与 `BoardIdentityTests`）以及 `static` 静态检查。
-
-### 不纳入长期自动化的范围
-
-以下内容不进入仓库测试套件与 `Full CI`，改由 `bash scripts/run-dev.sh` 开发期验证与实机验收承担：
-
-- WebUI 布局、视觉比例、配色与玻璃材质参数
-- AppKit 原生窗口缩放、焦点、遮挡与弹簧动效时序
-- 系统服务交互、Debug 专用工具、脚本自身测试与打包安装测试
-
-**规范文档与自动化测试解绑**：[CODING_STANDARDS.md](../CODING_STANDARDS.md)、[GLOSSARY.md](../GLOSSARY.md) 与 ADR 定义设计理念、领域词表与人工验收标准，不自动赋予自动化测试资格。
-
-### 故障分类与提交前剪枝
-
-- 使用 `/tdd` 或新增测试前，先区分“临时验证”与“长期核心逻辑契约”；提交前删除未达到毕业标准的临时测试。
-- 需求或引擎语义变化时，同步更新受影响的留存单测。
+- 写测试前先确认待测的公开接口 seam（只通过公开接口观察外部行为、不进入内部的测试边界）。
+- 落在已确认 seam 上、满足 [TESTING_STANDARDS.md](TESTING_STANDARDS.md) 质量标准的行为测试（包括 `/tdd` 产出的测试）默认留存，进入 `unit` 档与 GitHub `Full CI`。
+- 未落在稳定 seam 上的探索探针与脚手架测试在提交前删除，不进入仓库。
+- 重构未改变外部行为却导致测试变红时，判定该测试耦合内部实现细节：重写为行为测试或删除，不改产品代码迁就测试。
 - 测试失败时先区分产品故障、测试故障或环境故障再动手，不以重跑代替解释。
+- 需求或引擎语义有意变化时，同步更新受影响的留存测试。
 
 ## GitHub CI
 
-工作流位于 `.github/workflows/ci.yml`，检查名固定为 `Full CI`，调用 `bash scripts/test.sh unit`。XCTest 日志保留七天。自动测试不代表视觉观感、真实鼠标与系统权限等人工验收已完成。
+工作流位于 `.github/workflows/ci.yml`，检查名固定为 `Full CI`，调用 `bash scripts/test.sh unit`，无过滤运行仓库内全部留存单测与静态检查。仓库内不存在「留存但 CI 不跑」的孤儿测试；本地开发只定向运行受改动影响的用例，全量验证由 `Full CI` 承担。XCTest 日志保留七天。`Full CI` 通过不代表视觉观感、真实鼠标与系统权限等人工验收已完成。
 
 ## 测试工作台与并发锁
 
