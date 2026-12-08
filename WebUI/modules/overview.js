@@ -26,11 +26,15 @@ function renderOverview(container) {
     ? PENDING_TIERS.map(tier => ({ records: buckets[tier.key], context: tier.context }))
     : [{ records: buckets.completed, context: 'overview' }];
 
+  const previousRail = container.querySelector('[data-list="overview-rail"]');
+  const previousKey = previousRail?.dataset.railKey;
+  const previousCards = previousKey === railKey ? [...previousRail.children] : [];
+
   container.innerHTML = `
     <div class="board-two-cols" data-module="overview">
       <div class="col-pane compressed" role="button" tabindex="0" aria-label="${railLabel}" title="${railLabel}">
         <div class="ex-list-scroll" data-scroll="overview-rail">
-          <div class="ex-list" data-list="overview-rail" aria-hidden="true">
+          <div class="ex-list" data-list="overview-rail" data-rail-key="${railKey}" aria-hidden="true">
             ${rail.map(ev => `<div class="ex-card rail-card" data-card-id="${ev.id}"><div class="ex-head">${renderTagBadgeHtml(getTag(ev.tagId))}</div></div>`).join('')}
           </div>
         </div>
@@ -41,6 +45,19 @@ function renderOverview(container) {
       </div>
     </div>
   `;
+
+  const nextRail = container.querySelector('[data-list="overview-rail"]');
+  previousCards.forEach(card => {
+    const replacement = [...nextRail.children].find(item => item.dataset.cardId === card.dataset.cardId);
+    if (replacement) {
+      delete card.dataset.railExit;
+      card.innerHTML = replacement.innerHTML;
+      replacement.replaceWith(card);
+    } else {
+      card.dataset.railExit = 'true';
+      nextRail.appendChild(card);
+    }
+  });
 
   const pane = container.querySelector('.compressed');
   pane.addEventListener('pointerdown', e => { if (e.button === 0) railPress.t = 0.97; });

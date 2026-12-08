@@ -13,7 +13,7 @@ status: accepted
 ## Consequences
 
 - **外壳与合成边界**：原生外壳承担 `NSGlassEffectView` 与底层 `CABackdropLayer` 滤镜，不叠加顶层黑纱，也不对外层壳体做 `masksToBounds` 裁边以保留玻璃边缘高光；WebUI 保持透明合成边界并在原生宿主内禁用整窗 CSS `backdrop-filter`。
-- **桌面层级与空间行为**：桌面层级使用 `desktopIcon + 3`（实测原生 Widgets 的投影与内容分别占 `+1` 与 `+2`）；`collectionBehavior` 使用 `.transient`；显示桌面、Mission Control 与 Stage Manager 行为以实机验收为准。
+- **桌面层级与空间行为**：桌面层级使用 `desktopIcon + 3`（实测原生 Widgets 的投影与内容分别占 `+1` 与 `+2`）。桌面态使用 `.stationary` 和 `.canJoinAllSpaces`，呼出态改用 `.fullScreenAuxiliary`；切换 Space 时立即退回桌面层。Mission Control 避让通过窗口列表中的 Dock 全屏覆盖层判定，不读取窗口名称或申请录屏权限。覆盖层属于系统实现细节，显示桌面、Mission Control、全屏 Space 与 Stage Manager 行为以实机验收为准。
 - **锁定活跃玻璃外观**：覆写 `NSGlassEffectView` 相关的私有 `_hasActiveAppearance` 返回 `true`，防止非 key 桌面层面板退回平面材质（若未来系统移除该 selector，仅退回平面外观而不崩溃）。
 - **呼出与退回动效**：AppKit 宿主通过弹簧驱动原位缩放与降层时机，保持窗口 frame 不变并支持中途反向；减弱动态效果模式下切换为等时长临界阻尼。
 - **桌面层手势聚焦**：**Tag Picker** 选色/选图标手势在桌面层静默激活窗口取得 Key 焦点后锁定光标，不呼出看板。

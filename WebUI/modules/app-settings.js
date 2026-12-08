@@ -2,7 +2,7 @@ import { engine } from './motion.js';
 import { boardState, nativeState, viewState } from './state.js';
 import { escapeHtml } from './event-note.js';
 import { ICONS } from './icons.js';
-import { bindScrollEdgeFade, mountElasticSegmented, syncTransient } from './view-effects.js';
+import { bindScrollEdgeFade, mountElasticSegmented, syncTransient, resetGlassMotion } from './view-effects.js';
 import { isNative } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { syncCalendar } from './calendar.js';
@@ -22,6 +22,7 @@ const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 
 function setReducedMotion(on) {
   engine.reduceMotion = on;
+  if (on) resetGlassMotion();
   document.body.classList.toggle('reduce-motion', on);
   document.getElementById('btnReduceMotion').classList.toggle('on', on);
   renderInspectorOnly();
@@ -66,7 +67,7 @@ function renderSettingsView(container) {
     <div class="subview-card" data-module="app-settings">
       <div class="settings-stack" data-scroll="settings">
         <div class="settings-panel">
-          <span class="settings-sec-title">窗口</span>
+          <span class="settings-sec-title">外观与窗口</span>
           <div class="setting-kv"><span>全局快捷键</span>
             <button type="button" class="seg-pill on tabular" id="recordHotkey" aria-label="录制全局快捷键">${escapeHtml(prefs.hotkey)}</button>
           </div>
@@ -91,6 +92,8 @@ function renderSettingsView(container) {
             <button type="button" class="sym-btn sm" id="showDataFolder" aria-label="打开应用数据目录" aria-expanded="false">${ICONS.folder}</button>
           </div>
           <div class="setting-path setting-value" id="dataFolderPath" hidden>${escapeHtml(nativeState.dataDirectory || '~/Library/Application Support/Gboard')}</div>
+        </div>
+        <div class="settings-panel settings-exit">
           <div class="setting-kv"><span>退出应用</span>
             <button type="button" class="sym-btn sm danger" id="exitPreview" aria-label="退出应用">${ICONS.power}</button>
           </div>

@@ -12,6 +12,11 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     var isFront: Bool { presentationSpring.isFront }
     private var presentationSpring = BoardPresentationSpring()
     private var presentationDisplayLink: CADisplayLink?
+    private var missionControlTimer: Timer?
+    private var spaceObserver: NSObjectProtocol?
+    private var missionControlActive = false
+    private var glassPointerDisplayLink: CADisplayLink?
+    private var lastGlassPointer: CGPoint?
     private var themeDisplayLink: CADisplayLink?
     private var themeFallbackWorkItem: DispatchWorkItem?
     private var themeFromDark = true
@@ -58,8 +63,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         isMovableByWindowBackground = false
         becomesKeyOnlyIfNeeded = true
         acceptsMouseMovedEvents = true
-        // stationary 会让看板在 Mission Control 里原地可见，transient 才随桌面一起退场
-        collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
+        collectionBehavior = Self.desktopBehavior
         delegate = self
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(resourceHandler, forURLScheme: "gboard")
@@ -122,6 +126,51 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         center()
         applyPresentation()
         lowerToDesktop()
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.spaceDidChange()
+        }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.updateMissionControl() }
+        RunLoop.main.add(timer, forMode: .common)
+        missionControlTimer = timer
+    }
+
+    private static let desktopBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenDisallowsTiling, .canJoinAllApplications]
+    private static let frontBehavior: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
+
+    private func spaceDidChange() {
+        guard isFront || level != Self.desktopLevel else { return }
+        presentationDisplayLink?.invalidate()
+        presentationDisplayLink = nil
+        presentationSpring = BoardPresentationSpring()
+        applyPresentation()
+        lowerToDesktop()
+        bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
+        updateMissionControl()
+    }
+
+    private func updateMissionControl() {
+        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
+        let screens = NSScreen.screens.map(\.frame.size)
+        let active = windows.contains { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let layer = window[kCGWindowLayer as String] as? Int,
+                  pid == dockPID, layer == 18,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return false }
+            return screens.contains { abs($0.width - rect.width) < 2 && abs($0.height - rect.height) < 2 }
+        }
+        guard active != missionControlActive else { return }
+        missionControlActive = active
+        updateMissionControlVisibility()
+    }
+
+    private func updateMissionControlVisibility() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            if reduceMotion() { context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1.0) }
+            animator().alphaValue = missionControlActive && !isFront ? 0 : 1
+        }
     }
 
     private func makeFallbackShell(in frame: CGRect) -> NSView {
@@ -350,6 +399,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     func showFront() {
         presentationSpring.summon(at: CACurrentMediaTime())
+        collectionBehavior = Self.frontBehavior
+        updateMissionControlVisibility()
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
@@ -368,7 +419,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     private func lowerToDesktop() {
         level = Self.desktopLevel
+        collectionBehavior = Self.desktopBehavior
         orderFrontRegardless()
+        updateMissionControlVisibility()
     }
 
     private func animatePresentation() {
@@ -402,12 +455,36 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     func windowDidResize(_ notification: Notification) { applyPresentation() }
 
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        glassPointerDisplayLink?.isPaused = !occlusionState.contains(.visible)
+    }
+
+    @objc private func updateGlassPointer() {
+        guard !(missionControlActive && !isFront), !reduceMotion(), let layer = shell.layer else {
+            lastGlassPointer = nil
+            return
+        }
+        let bounds = layer.convert(layer.bounds, to: layer.superlayer)
+        let mouse = mouseLocationOutsideOfEventStream
+        let scale = presentationSpring.scale
+        let point = CGPoint(x: (mouse.x - bounds.minX) / scale, y: (bounds.maxY - mouse.y) / scale)
+        guard point != lastGlassPointer else { return }
+        lastGlassPointer = point
+        bridge.send(event: "glassPointerDidMove", payload: ["x": point.x, "y": point.y])
+    }
+
     override func close() {
         #if DEBUG
         onClose?()
         #endif
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
+        glassPointerDisplayLink?.invalidate()
+        glassPointerDisplayLink = nil
+        missionControlTimer?.invalidate()
+        missionControlTimer = nil
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        spaceObserver = nil
         themeFallbackWorkItem?.cancel()
         themeFallbackWorkItem = nil
         themeDisplayLink?.invalidate()
@@ -439,6 +516,15 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
         decisionHandler(url?.scheme == "gboard" && url?.host == "app" ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        lastGlassPointer = nil
+        guard glassPointerDisplayLink == nil else { return }
+        let link = shell.displayLink(target: self, selector: #selector(updateGlassPointer))
+        link.isPaused = !occlusionState.contains(.visible)
+        glassPointerDisplayLink = link
+        link.add(to: .main, forMode: .common)
     }
 }
 
