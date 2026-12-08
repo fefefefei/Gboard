@@ -64,14 +64,16 @@
 .schedule-card-layer {
   position: absolute;
   bottom: calc(100% + var(--schedule-card-gap));
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   display: flex;
   justify-content: flex-start;
   pointer-events: none;
   z-index: 30;
 }
 .schedule-card-layer.align-end { justify-content: flex-end; }
+.schedule-card-layer:has(> .schedule-card > .schedule-card-tabs) {
+  inset-inline: var(--editor-field-inset) calc(var(--editor-field-inset) + var(--editor-tag-gap) + var(--editor-tag-width) - var(--editor-tag-outset));
+}
 .schedule-card {
   --card-space: min(296px, calc(100cqh + var(--subview-pad-y) - var(--foot-height) - var(--schedule-card-gap)));
   --day-size: clamp(16px, calc((var(--card-space) - 101px) / 6), 26px);
@@ -85,7 +87,10 @@
   overflow-y: auto;
   pointer-events: auto;
 }
-.schedule-card:has(.schedule-card-tabs) { height: var(--picker-height); }
+.schedule-card:has(.schedule-card-tabs) {
+  width: 100%;
+  height: var(--picker-height);
+}
 [data-module="event-editor"] > :is(.subview-head, .editor-stack) {
   opacity: var(--editor-content-opacity, 1);
 }

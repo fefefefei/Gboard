@@ -12,7 +12,14 @@
   flex-direction: column;
   gap: 4px;
 }
-.subview-card[data-module="event-editor"] { container-type: size; gap: 8px; }
+.subview-card[data-module="event-editor"] {
+  --editor-field-inset: 6px;
+  --editor-tag-gap: 8px;
+  --editor-tag-width: 42px;
+  --editor-tag-outset: 3px;
+  container-type: size;
+  gap: 8px;
+}
 .subview-head {
   display: flex;
   align-items: center;
@@ -39,7 +46,7 @@
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
-  padding-inline: 6px;
+  padding-inline: var(--editor-field-inset);
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -49,7 +56,7 @@
   min-height: 0;
   display: flex;
   align-items: stretch;
-  gap: 8px;
+  gap: var(--editor-tag-gap);
 }
 .editor-main {
   flex: 1 1 0;
@@ -59,9 +66,9 @@
   gap: 8px;
 }
 .editor-block [data-module="tag-picker"] {
-  flex: 0 0 42px;
+  flex: 0 0 var(--editor-tag-width);
   /* 负边距把 32pt 色球列的中线拉回 28pt 对齐轴上 */
-  margin-right: -3px;
+  margin-inline-end: calc(-1 * var(--editor-tag-outset));
   display: flex;
   flex-direction: column;
   min-height: 0;
