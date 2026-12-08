@@ -4,10 +4,12 @@
   --vessel: rgba(255, 255, 255, 0.1);
   --vessel-hover: rgba(255, 255, 255, 0.15);
   --glass-fill: rgba(255, 255, 255, 0.1);
-  --glass-edge-color: rgba(255, 255, 255, 0.34);
+  --glass-edge-angle: 315deg;
+  --glass-edge-ambient-color: rgba(255, 255, 255, 0.13);
+  --glass-edge-glint-color: rgba(255, 255, 255, 0.10);
   --glass-edge-clear: rgba(255, 255, 255, 0);
-  --glass-edge-start: 22%;
-  --glass-edge-end: 78%;
+  --glass-edge-ambient-spread: 29%;
+  --glass-edge-glint-spread: 18%;
   --card: var(--glass-fill);
   --surface: rgba(255, 255, 255, 0.15);
   --dock-bg: rgba(37, 37, 41, 0.6);
@@ -107,7 +109,12 @@ html.theme-fade *::after {
 .tabular { font-variant-numeric: tabular-nums; }
 
 
-:is(.ex-card:not(.rail-card), .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn), .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on), .settings-panel, .editor-title-glass, .editor-note, .schedule-card)::after {
+:is(
+  .ex-card:not(.rail-card), .rail-card .tag-badge,
+  .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn),
+  .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on),
+  .settings-panel, .editor-title-glass, .editor-note, .schedule-card
+)::before {
   --glass-edge: 1;
   content: '';
   position: absolute;
@@ -116,11 +123,15 @@ html.theme-fade *::after {
   border-radius: inherit;
   pointer-events: none;
   z-index: 3;
-  background: conic-gradient(from var(--glass-angle, 315deg), var(--glass-edge-color), var(--glass-edge-clear) var(--glass-edge-start), var(--glass-edge-clear) var(--glass-edge-end), var(--glass-edge-color));
+  background:
+    conic-gradient(from calc(var(--glass-edge-angle) + var(--glass-edge-turn, 0deg) * var(--glass-motion, 1)),
+      var(--glass-edge-glint-color), var(--glass-edge-clear) var(--glass-edge-glint-spread),
+      var(--glass-edge-clear) calc(100% - var(--glass-edge-glint-spread)), var(--glass-edge-glint-color)),
+    conic-gradient(from var(--glass-edge-angle),
+      var(--glass-edge-ambient-color), var(--glass-edge-clear) var(--glass-edge-ambient-spread),
+      var(--glass-edge-clear) calc(100% - var(--glass-edge-ambient-spread)), var(--glass-edge-ambient-color));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-body.reduce-motion :is(.ex-card, .sym-btn, .seg-pills, .setting-kv > .seg-pill, .weekday-pill, .settings-panel, .editor-title-glass, .editor-note, .schedule-card) {
-  --glass-angle: 315deg !important;
-}
+body.reduce-motion { --glass-motion: 0; }

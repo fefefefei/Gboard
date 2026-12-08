@@ -182,13 +182,18 @@ export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewE
 
 const glassSelector = [...document.styleSheets].flatMap(sheet => {
   try { return [...sheet.cssRules]; } catch { return []; }
-}).find(rule => rule.style?.getPropertyValue('--glass-edge') === '1')?.selectorText.replace(/::after$/, '');
-const glassAngles = new WeakMap();
+}).find(rule => rule.style?.getPropertyValue('--glass-edge') === '1')?.selectorText.replace(/::before$/, '');
+const glassTurns = new WeakMap();
+const glassTurnLimit = 26;
+const glassTurnFalloff = 96;
 let glassFrame = 0;
 let glassPointer = null;
-function glassAngle(rect) {
-  if (!glassPointer || engine.reduceMotion) return 315;
-  return Math.round(Math.atan2(glassPointer.y - rect.top - rect.height / 2, glassPointer.x - rect.left - rect.width / 2) * 180 / Math.PI + 90);
+function glassTurn(rect) {
+  if (!glassPointer || engine.reduceMotion) return 0;
+  const dx = glassPointer.x - rect.left - rect.width / 2;
+  const dy = glassPointer.y - rect.top - rect.height / 2;
+  const tangent = (dx + dy) / Math.SQRT2;
+  return Math.round(glassTurnLimit * tangent / (Math.hypot(dx, dy) + glassTurnFalloff));
 }
 function updateGlassEdges() {
   glassFrame = 0;
@@ -197,12 +202,12 @@ function updateGlassEdges() {
   document.querySelectorAll(glassSelector).forEach(el => {
     const rect = el.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const angle = glassAngle(rect);
-    if (glassAngles.get(el) !== angle) changes.push([el, angle]);
+    const turn = glassTurn(rect);
+    if (glassTurns.get(el) !== turn) changes.push([el, turn]);
   });
-  for (const [el, angle] of changes) {
-    glassAngles.set(el, angle);
-    el.style.setProperty('--glass-angle', `${angle}deg`);
+  for (const [el, turn] of changes) {
+    glassTurns.set(el, turn);
+    el.style.setProperty('--glass-edge-turn', `${turn}deg`);
   }
 }
 function scheduleGlassEdges() { if (!glassFrame) glassFrame = requestAnimationFrame(updateGlassEdges); }
@@ -230,4 +235,4 @@ new MutationObserver(records => {
 glassBoard.addEventListener('scroll', refreshGlass, { capture: true, passive: true });
 window.addEventListener('resize', refreshGlass);
 
-export { glassAngle, resetGlassMotion };
+export { glassTurn, resetGlassMotion };

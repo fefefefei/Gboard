@@ -1,7 +1,7 @@
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { glassAngle, syncTransient, viewDisposers } from './view-effects.js';
+import { glassTurn, syncTransient, viewDisposers } from './view-effects.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './preview-store.js';
 import { mountBellButton } from './bell-button.js';
@@ -449,23 +449,24 @@ function mountGenie(foot, card) {
         }
       }
       [...el.children].forEach(paint);
-      const edge = getComputedStyle(el, '::after');
-      if (edge.content !== 'none' && edge.content !== 'normal' && edge.backgroundImage.includes('gradient')) {
-        const angle = glassAngle(box);
-        const edgeColor = edge.getPropertyValue('--glass-edge-color').trim();
+      const edge = getComputedStyle(el, '::before');
+      if (edge.getPropertyValue('--glass-edge') === '1') {
+        const ambientAngle = parseFloat(edge.getPropertyValue('--glass-edge-angle'));
         const edgeClear = edge.getPropertyValue('--glass-edge-clear').trim();
-        const edgeStart = parseFloat(edge.getPropertyValue('--glass-edge-start')) / 100;
-        const edgeEnd = parseFloat(edge.getPropertyValue('--glass-edge-end')) / 100;
-        const gradient = ctx.createConicGradient((angle - 90) * Math.PI / 180, x + box.width / 2, y + box.height / 2);
-        gradient.addColorStop(0, edgeColor);
-        gradient.addColorStop(edgeStart, edgeClear);
-        gradient.addColorStop(edgeEnd, edgeClear);
-        gradient.addColorStop(1, edgeColor);
-        ctx.strokeStyle = gradient;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.roundRect(x + 0.5, y + 0.5, Math.max(0, box.width - 1), Math.max(0, box.height - 1), Math.min(parseFloat(style.borderRadius) || 0, box.width / 2, box.height / 2));
-        ctx.stroke();
+        for (const [layer, angle] of [['ambient', ambientAngle], ['glint', ambientAngle + glassTurn(box)]]) {
+          const color = edge.getPropertyValue(`--glass-edge-${layer}-color`).trim();
+          const spread = parseFloat(edge.getPropertyValue(`--glass-edge-${layer}-spread`)) / 100;
+          const gradient = ctx.createConicGradient((angle - 90) * Math.PI / 180, x + box.width / 2, y + box.height / 2);
+          gradient.addColorStop(0, color);
+          gradient.addColorStop(spread, edgeClear);
+          gradient.addColorStop(1 - spread, edgeClear);
+          gradient.addColorStop(1, color);
+          ctx.strokeStyle = gradient;
+          ctx.stroke();
+        }
       } else if (el.classList.contains('cal-day') && el.classList.contains('today') && !el.classList.contains('on')) {
         ctx.fillStyle = style.color;
         ctx.beginPath();
