@@ -314,6 +314,7 @@ function renderTimePanelHtml(timeStr, allowClear) {
 function mountGenie(foot, card) {
   const canvas = document.createElement('canvas');
   canvas.className = 'schedule-genie';
+  canvas.setAttribute('aria-hidden', 'true');
   canvas.hidden = true;
   foot.prepend(canvas);
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true });
@@ -329,16 +330,17 @@ function mountGenie(foot, card) {
     attribute vec2 point;
     varying vec2 uv;
     uniform vec2 size;
-    uniform vec4 bounds;
+    uniform vec3 bounds;
     uniform vec2 mouth;
-    uniform float progress;
+    uniform mediump float progress;
     void main() {
       uv = point;
-      float stage1 = clamp(progress / 0.4, 0.0, 1.0);
-      float stage2 = clamp((progress - 0.3) / 0.7, 0.0, 1.0);
-      float bend = 0.5 - 0.5 * cos(3.14159265 * clamp(point.y + stage1, 0.0, 1.0));
-      float x = mix(bounds.x + point.x * bounds.z, mouth.x + (point.x - 0.5) * mouth.y, bend * stage1);
-      float y = mix(bounds.y + point.y * bounds.w, size.y, stage2);
+      float bend = smoothstep(0.0, 0.4, progress);
+      float drain = clamp((progress - 0.3) / 0.7, 0.0, 1.0);
+      float bottom = mix(bounds.z, size.y, bend);
+      float y = point.y * bottom + drain * (size.y + 4.0);
+      float funnel = 0.5 - 0.5 * cos(3.14159265 * clamp(y / size.y, 0.0, 1.0));
+      float x = mix(bounds.x + point.x * bounds.y, mouth.x + (point.x - 0.5) * mouth.y, bend * funnel);
       gl_Position = vec4(x / size.x * 2.0 - 1.0, 1.0 - y / size.y * 2.0, 0.0, 1.0);
     }
   `));
@@ -346,11 +348,18 @@ function mountGenie(foot, card) {
     precision mediump float;
     varying vec2 uv;
     uniform sampler2D image;
-    void main() { gl_FragColor = texture2D(image, uv); }
+    uniform float progress;
+    void main() {
+      gl_FragColor = texture2D(image, uv) * (1.0 - smoothstep(0.92, 1.0, progress));
+    }
   `));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { canvas.remove(); return null; }
   gl.useProgram(program);
+  const sizeUniform = gl.getUniformLocation(program, 'size');
+  const boundsUniform = gl.getUniformLocation(program, 'bounds');
+  const mouthUniform = gl.getUniformLocation(program, 'mouth');
+  const progressUniform = gl.getUniformLocation(program, 'progress');
   const vertices = [];
   for (let y = 0; y < 48; y++) for (let x = 0; x < 16; x++) {
     const l = x / 16, r = (x + 1) / 16, t = y / 48, b = (y + 1) / 48;
@@ -382,10 +391,6 @@ function mountGenie(foot, card) {
     picture.height = Math.ceil(rect.height * ratio);
     const ctx = picture.getContext('2d');
     ctx.scale(ratio, ratio);
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(0, 0, rect.width, rect.height, parseFloat(getComputedStyle(card).borderRadius) || 0);
-    ctx.clip();
     const paint = el => {
       const style = getComputedStyle(el);
       const box = el.getBoundingClientRect();
@@ -429,18 +434,18 @@ function mountGenie(foot, card) {
       if (directText) {
         ctx.fillStyle = style.color;
         ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        ctx.textAlign = style.textAlign === 'left' || style.textAlign === 'start' ? 'left' : 'center';
+        const centered = style.textAlign === 'center' || style.justifyItems === 'center' || el instanceof HTMLButtonElement;
+        ctx.textAlign = centered ? 'center' : 'left';
         ctx.textBaseline = 'middle';
         if (el.classList.contains('time-opt') && style.transform !== 'none') {
-          const tilt = new DOMMatrixReadOnly(style.transform);
           ctx.save();
           ctx.translate(x + box.width / 2, y + box.height / 2);
-          ctx.scale(1, Math.max(0.1, Math.abs(tilt.m22)));
+          ctx.scale(1, Math.max(0.1, box.height / el.offsetHeight));
           ctx.textAlign = 'center';
           ctx.fillText(directText, 0, 0, box.width);
           ctx.restore();
         } else {
-          ctx.fillText(directText, ctx.textAlign === 'left' ? x : x + box.width / 2, y + box.height / 2, box.width);
+          ctx.fillText(directText, centered ? x + box.width / 2 : x + parseFloat(style.paddingLeft), y + box.height / 2, box.width);
         }
       }
       [...el.children].forEach(paint);
@@ -470,7 +475,6 @@ function mountGenie(foot, card) {
       ctx.restore();
     };
     paint(card);
-    ctx.restore();
     const top = rect.top - frame.top;
     const bottom = trigger.top + trigger.height / 2 - frame.top;
     const left = Math.min(rect.left, trigger.left) - frame.left;
@@ -478,10 +482,11 @@ function mountGenie(foot, card) {
     geometry = { left, top, width: right - left, height: bottom - top,
       cardX: rect.left - frame.left - left, cardWidth: rect.width, cardHeight: rect.height,
       mouthX: trigger.left + trigger.width / 2 - frame.left - left, mouthWidth: trigger.width };
-    canvas.style.left = `${left}px`;
-    canvas.style.top = `${top}px`;
-    canvas.style.width = `${geometry.width}px`;
-    canvas.style.height = `${geometry.height}px`;
+    const scale = frame.width / foot.offsetWidth;
+    canvas.style.left = `${left / scale}px`;
+    canvas.style.top = `${top / scale}px`;
+    canvas.style.width = `${geometry.width / scale}px`;
+    canvas.style.height = `${geometry.height / scale}px`;
     canvas.width = Math.ceil(geometry.width * ratio);
     canvas.height = Math.ceil(geometry.height * ratio);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -494,10 +499,10 @@ function mountGenie(foot, card) {
     canvas.hidden = false;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform2f(gl.getUniformLocation(program, 'size'), geometry.width, geometry.height);
-    gl.uniform4f(gl.getUniformLocation(program, 'bounds'), geometry.cardX, 0, geometry.cardWidth, geometry.cardHeight);
-    gl.uniform2f(gl.getUniformLocation(program, 'mouth'), geometry.mouthX, geometry.mouthWidth);
-    gl.uniform1f(gl.getUniformLocation(program, 'progress'), progress);
+    gl.uniform2f(sizeUniform, geometry.width, geometry.height);
+    gl.uniform3f(boundsUniform, geometry.cardX, geometry.cardWidth, geometry.cardHeight);
+    gl.uniform2f(mouthUniform, geometry.mouthX, geometry.mouthWidth);
+    gl.uniform1f(progressUniform, progress);
     gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 2);
   }
   return { capture, draw, hide: () => { canvas.hidden = true; }, dispose: () => { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); canvas.remove(); } };
@@ -514,7 +519,10 @@ function mountScheduleFields(root, d, clearError) {
   const cardLayer = get('#scheduleCardLayer');
   const card = get('#scheduleCard');
   const genie = mountGenie(root, card);
+  const editor = root.parentElement;
+  const editorContent = [...editor.querySelectorAll(':scope > :is(.subview-head, .editor-stack)')];
   let flightReady = false;
+  let phase = 0;
   let flightKey = null;
   const wheelCancels = new Set();
   const cancelWheelSelections = () => wheelCancels.forEach(cancel => cancel());
@@ -567,10 +575,14 @@ function mountScheduleFields(root, d, clearError) {
     };
   }
 
+  function wheelOffset(col, button) {
+    return button.offsetTop + button.offsetHeight / 2 - col.scrollTop - col.clientHeight / 2;
+  }
+
   function scrollTimeSelection() {
     card.querySelectorAll('.time-col').forEach(col => {
       const active = col.querySelector('.time-opt.on');
-      if (active) col.scrollTop += active.getBoundingClientRect().top + active.offsetHeight / 2 - col.getBoundingClientRect().top - col.clientHeight / 2;
+      if (active) col.scrollTop += wheelOffset(col, active);
       col.dispatchEvent(new Event('wheel-layout'));
     });
   }
@@ -583,9 +595,9 @@ function mountScheduleFields(root, d, clearError) {
     if (key === 'weekdays') {
       card.innerHTML = `
         <div class="schedule-card-weekdays" role="group" aria-label="每周触发日">
-          ${[1, 2, 3, 4, 5, 6, 0].map((day, i) => {
+          ${[1, 2, 3, 4, 5, 6, 0].map(day => {
             const on = d.scheduleWeekdays.includes(day);
-            return `<button type="button" class="weekday-pill ${on ? 'on' : ''}" data-sched-wd="${day}" aria-label="周${weekdayNames[day]}" aria-pressed="${on}">${i + 1}</button>`;
+            return `<button type="button" class="weekday-pill ${on ? 'on' : ''}" data-sched-wd="${day}" aria-label="周${weekdayNames[day]}" aria-pressed="${on}">${weekdayNames[day]}</button>`;
           }).join('')}
         </div>
       `;
@@ -631,28 +643,16 @@ function mountScheduleFields(root, d, clearError) {
         const shifted = new Date(calMonth.year, calMonth.month + Number(nav), 1);
         calMonth = { year: shifted.getFullYear(), month: shifted.getMonth() };
       }
-      const scrollH = card.querySelector('[data-time-col="h"]')?.scrollTop || 0;
-      const scrollM = card.querySelector('[data-time-col="m"]')?.scrollTop || 0;
-      renderCardContent(key, false);
-      const hCol = card.querySelector('[data-time-col="h"]');
-      const mCol = card.querySelector('[data-time-col="m"]');
-      if (hCol) hCol.scrollTop = scrollH;
-      if (mCol) mCol.scrollTop = scrollM;
+      renderCardContent(key);
     }));
     card.querySelectorAll('[data-cal-date]').forEach(btn => btn.addEventListener('click', () => {
       const picked = btn.dataset.calDate;
       if (isDue) d.dueDate = picked;
       else onceReminderDate = picked;
       calMonth = parseYM(picked);
-      const scrollH = card.querySelector('[data-time-col="h"]')?.scrollTop || 0;
-      const scrollM = card.querySelector('[data-time-col="m"]')?.scrollTop || 0;
       sync();
       clearError();
-      renderCardContent(key, false);
-      const hCol = card.querySelector('[data-time-col="h"]');
-      const mCol = card.querySelector('[data-time-col="m"]');
-      if (hCol) hCol.scrollTop = scrollH;
-      if (mCol) mCol.scrollTop = scrollM;
+      renderCardContent(key);
     }));
     bindTimePanel(cfg);
     if (scrollIntoView) requestAnimationFrame(scrollTimeSelection);
@@ -688,10 +688,11 @@ function mountScheduleFields(root, d, clearError) {
       wheelCancels.add(cancelWheelSelection);
       ['wheel', 'pointerdown', 'keydown'].forEach(type => col.addEventListener(type, () => { interacting = true; }, { passive: true }));
       const drawWheel = () => {
-        const center = col.getBoundingClientRect().top + col.clientHeight / 2;
-        options.forEach(btn => {
-          const rect = btn.getBoundingClientRect();
-          const offset = (rect.top + rect.height / 2 - center) / 28;
+        const rowHeight = options[0].offsetHeight;
+        if (!rowHeight) return;
+        const firstOffset = wheelOffset(col, options[0]) / rowHeight;
+        options.forEach((btn, index) => {
+          const offset = firstOffset + index;
           btn.style.transform = `rotateX(${f2(clamp(-offset * 22, -70, 70))}deg)`;
           btn.style.opacity = f2(clamp(1 - Math.abs(offset) * 0.22, 0.15, 1));
         });
@@ -711,17 +712,16 @@ function mountScheduleFields(root, d, clearError) {
         drawWheel();
         clearTimeout(timer);
         if (!interacting) return;
-        const center = col.getBoundingClientRect().top + col.clientHeight / 2;
-        select(options.reduce((best, btn) => {
-          const distance = Math.abs(btn.getBoundingClientRect().top + btn.offsetHeight / 2 - center);
-          return distance < best.distance ? { btn, distance } : best;
-        }, { btn: null, distance: Infinity }).btn);
+        const rowHeight = options[0].offsetHeight;
+        if (!rowHeight) return;
+        const index = Math.round(-wheelOffset(col, options[0]) / rowHeight);
+        select(options[clamp(index, 0, options.length - 1)]);
         timer = setTimeout(() => { interacting = false; }, 120);
       }, { passive: true });
       options.forEach(btn => btn.addEventListener('click', () => {
         cancelWheelSelection();
         select(btn);
-        col.scrollTo({ top: col.scrollTop + btn.getBoundingClientRect().top + btn.offsetHeight / 2 - col.getBoundingClientRect().top - col.clientHeight / 2, behavior: engine.reduceMotion ? 'auto' : 'smooth' });
+        col.scrollTo({ top: col.scrollTop + wheelOffset(col, btn), behavior: engine.reduceMotion ? 'auto' : 'smooth' });
       }));
       requestAnimationFrame(drawWheel);
     });
@@ -739,80 +739,98 @@ function mountScheduleFields(root, d, clearError) {
       closeCard();
       return;
     }
-    const reversing = !openCardKey && flightKey === key && cardSpring.x > 0.01;
+    const reversing = !openCardKey && flightKey === key && !card.hidden;
     syncTransient(closeCard, true);
     openCardKey = key;
-    calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(onceReminderDate) : null;
-    const endAligned = key === 'reminder' || key === 'recurringReminder';
-    cardLayer.classList.toggle('align-end', endAligned);
-    card.style.transformOrigin = endAligned ? 'bottom right' : 'bottom left';
-    if (!reversing) renderCardContent(key, true);
-    card.hidden = false;
-    card.style.visibility = 'visible';
-    card.style.transform = '';
-    card.style.opacity = '';
-    if (!reversing) scrollTimeSelection();
-    if (!engine.reduceMotion && !reversing) flightReady = captureCard(key);
-    flightKey = key;
-    card.inert = false;
-    tune(cardSpring, ...TOKENS.selectOpen);
+    if (!reversing) {
+      phase = cardSpring.x = 0;
+      cardSpring.v = 0;
+      calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(onceReminderDate) : null;
+      const endAligned = key === 'reminder' || key === 'recurringReminder';
+      cardLayer.classList.toggle('align-end', endAligned);
+      card.style.transformOrigin = endAligned ? 'bottom right' : 'bottom left';
+      renderCardContent(key);
+      card.hidden = false;
+      card.style.visibility = 'visible';
+      card.style.transform = '';
+      card.style.opacity = '';
+      scrollTimeSelection();
+      flightReady = !engine.reduceMotion && captureCard(key);
+      flightKey = key;
+    }
+    editorContent.forEach(node => { node.inert = true; });
     cardSpring.t = 1;
+    drawCard(0);
     sync();
+  }
+
+  function hideCard() {
+    card.hidden = true;
+    card.inert = true;
+    genie?.hide();
+    card.style.visibility = '';
+    editor.style.removeProperty('--editor-content-opacity');
+    editorContent.forEach(node => { node.inert = false; });
+    flightKey = null;
+    flightReady = false;
   }
 
   function closeCard(immediate = false) {
     if (!openCardKey && card.hidden) return;
     cancelWheelSelections();
-    const settledVisible = cardSpring.t === 1 && cardSpring.x >= 0.998 && Math.abs(cardSpring.v) < 0.02 && card.style.visibility === 'visible';
-    if (!engine.reduceMotion && settledVisible && openCardKey) flightReady = captureCard(openCardKey);
+    if (flightReady && phase === 1 && openCardKey) flightReady = captureCard(openCardKey);
     openCardKey = null;
     syncTransient(closeCard, false);
+    cardSpring.t = 0;
+    card.inert = true;
     if (immediate) {
-      cardSpring.x = cardSpring.t = 0;
-      cardSpring.v = 0;
-      card.hidden = true;
-      card.inert = true;
-      genie?.hide();
-      card.style.visibility = '';
-      card.style.clipPath = '';
+      phase = cardSpring.x = cardSpring.v = 0;
+      hideCard();
     } else {
-      tune(cardSpring, ...TOKENS.selectOpen);
-      cardSpring.t = 0;
-      card.inert = true;
+      drawCard(0);
     }
     sync();
   }
 
-  function drawCard() {
-    if (!card.isConnected) return;
-    if (cardSpring.t === 0 && cardSpring.x <= 0.01 && Math.abs(cardSpring.v) < 0.04) {
-      if (!card.hidden) {
-        card.hidden = true;
-        card.style.visibility = '';
-        genie?.hide();
-        flightReady = false;
-        card.style.clipPath = '';
+  function drawCard(dt) {
+    if (card.hidden) return;
+    const target = Number(Boolean(openCardKey));
+    const dim = flightKey === 'weekdays' ? 0.75 : 1;
+    if (flightReady && !engine.reduceMotion) {
+      phase = clamp(phase + Math.sign(target - phase) * dt / TOKENS.genieDuration, Math.min(phase, target), Math.max(phase, target));
+      const progress = 0.5 - 0.5 * Math.cos(Math.PI * phase);
+      cardSpring.x = progress;
+      cardSpring.v = 0;
+      card.style.transform = '';
+      card.style.opacity = '';
+      if (target === 0 && progress <= 0.002) {
+        hideCard();
+        return;
       }
-      return;
-    }
-    const p = clamp(cardSpring.x, 0, 1);
-    if (!engine.reduceMotion && flightReady) {
-      if (cardSpring.t === 1 && p >= 0.998 && Math.abs(cardSpring.v) < 0.02) {
+      editor.style.setProperty('--editor-content-opacity', f2(1 - progress * dim));
+      const settledOpen = target === 1 && progress >= 0.998;
+      if (settledOpen) {
+        phase = 1;
         genie.hide();
-        card.style.visibility = 'visible';
-        card.inert = false;
       } else {
-        card.style.visibility = 'hidden';
-        card.inert = true;
-        genie.draw(1 - p);
+        genie.draw(1 - progress);
       }
+      card.style.visibility = settledOpen ? 'visible' : 'hidden';
+      card.inert = !settledOpen;
       return;
     }
+    const progress = clamp(cardSpring.x, 0, 1);
+    if (target === 0 && progress <= 0.01 && Math.abs(cardSpring.v) < 0.04) {
+      hideCard();
+      return;
+    }
+    if (flightReady) phase = Math.acos(1 - 2 * progress) / Math.PI;
     genie?.hide();
+    editor.style.setProperty('--editor-content-opacity', f2(1 - progress * dim));
     card.style.visibility = 'visible';
-    card.style.opacity = f2(p);
-    card.style.transform = `translate3d(0, ${f2((1 - p) * 8)}px, 0) scale(${f2(0.96 + 0.04 * p)})`;
-
+    card.style.opacity = f2(progress);
+    card.style.transform = `translate3d(0, ${f2((1 - progress) * 8)}px, 0) scale(${f2(0.96 + 0.04 * progress)})`;
+    card.inert = !target;
   }
   engine.frameHooks.add(drawCard);
 

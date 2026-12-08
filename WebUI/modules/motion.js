@@ -20,7 +20,8 @@ const TOKENS = {
   dockPop:        [520, 16],
   gooOut:         [300, 18],
   gooIn:          [520, 34],
-  selectOpen:     [360, 24]
+  selectOpen:     [360, 24],
+  genieDuration:  0.42
 };
 
 const engine = {
