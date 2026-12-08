@@ -2,8 +2,8 @@ import AppKit
 
 @MainActor
 final class GboardApp: NSObject, NSApplicationDelegate {
+    private var coordinator: BoardCoordinator?
     private var board: DesktopBoard?
-    private var engine: BoardEngine?
     private var services: GboardSystemServices?
     #if DEBUG
     private var palette: BoardPaletteController?
@@ -18,12 +18,13 @@ final class GboardApp: NSObject, NSApplicationDelegate {
             let dataDirectory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent(BoardIdentity.current.dataDirectoryName, isDirectory: true)
             let services = GboardSystemServices(panel: board, dataDirectory: dataDirectory)
             let engine = try BoardEngine(databaseURL: dataDirectory.appendingPathComponent("gboard.sqlite"), notificationClient: services.notifications)
-            self.engine = engine
+            let coordinator = BoardCoordinator(engine: engine, services: services)
+            self.coordinator = coordinator
             self.services = services
             board.bridge.bootstrapProvider = { [weak self] in
-                guard let self else { return [:] }
-                var snapshot = services.snapshot()
-                snapshot["state"] = try self.snapshot()
+                guard let coordinator = self?.coordinator else { throw selfUnavailable() }
+                var snapshot = self?.services?.snapshot() ?? [:]
+                snapshot["state"] = try coordinator.snapshot()
                 #if DEBUG
                 snapshot["sourceCommit"] = ProcessInfo.processInfo.environment["GBOARD_DEV_COMMIT"] ?? "debug"
                 #endif
@@ -45,40 +46,38 @@ final class GboardApp: NSObject, NSApplicationDelegate {
                 fflush(stderr)
             }
             #endif
-            board.bridge.commandHandler = { [weak self] command, payload in
-                guard let self else { throw selfUnavailable() }
-                if try services.handle(command: command, payload: payload) == nil {
-                    _ = try engine.execute(command: command, payload: payload)
-                }
-                let snapshot = try self.snapshot()
-                board.bridge.send(event: "stateDidSync", payload: snapshot)
+            board.bridge.commandHandler = { [weak self, weak board] command, payload in
+                guard let coordinator = self?.coordinator else { throw selfUnavailable() }
+                let snapshot = try coordinator.execute(command: command, payload: payload)
+                board?.bridge.send(event: "stateDidSync", payload: snapshot)
                 return snapshot
             }
             services.onSummon = { [weak board] in board?.showFront() }
             services.onReturnToDesktop = { [weak board] in board?.returnToDesktop() }
             services.onCalendarSync = { [weak self] in
+                guard let coordinator = self?.coordinator else { return }
                 self?.perform {
-                    try engine.syncCalendar()
-                    board.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
+                    board.bridge.send(event: "stateDidSync", payload: try coordinator.refresh(reason: .calendar))
                 }
             }
             services.onWake = { [weak self] in
+                guard let coordinator = self?.coordinator else { return }
                 self?.perform {
-                    try engine.catchUpAfterWake()
-                    board.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
+                    board.bridge.send(event: "stateDidSync", payload: try coordinator.refresh(reason: .wake))
                 }
             }
             services.onEvent = { [weak self, weak board] event, payload in
                 board?.bridge.send(event: event, payload: payload)
                 if event.hasPrefix("tagGesture") { return }
+                guard let coordinator = self?.coordinator else { return }
                 self?.perform {
-                    board?.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
+                    board?.bridge.send(event: "stateDidSync", payload: try coordinator.snapshot())
                 }
             }
             services.onNotificationAction = { [weak self] eventID, _ in
+                guard let coordinator = self?.coordinator else { return }
                 self?.perform {
-                    _ = try engine.execute(command: "completeEvent", payload: ["id": eventID])
-                    board.bridge.send(event: "stateDidSync", payload: try self?.snapshot() ?? [:])
+                    board.bridge.send(event: "stateDidSync", payload: try coordinator.execute(command: "completeEvent", payload: ["id": eventID]))
                 }
             }
             services.onError = { [weak self] error in self?.report(error) }
@@ -114,15 +113,6 @@ final class GboardApp: NSObject, NSApplicationDelegate {
         palette?.stop()
         #endif
         services?.stop()
-    }
-
-    private func snapshot() throws -> [String: Any] {
-        guard let engine, let services else { throw selfUnavailable() }
-        var state = try engine.snapshot()
-        var prefs = state["prefs"] as? [String: Any] ?? [:]
-        prefs.merge(services.snapshot()["prefs"] as? [String: Any] ?? [:]) { _, new in new }
-        state["prefs"] = prefs
-        return state
     }
 
     private func perform(_ operation: () throws -> Void) {
