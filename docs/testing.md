@@ -19,7 +19,9 @@ bash scripts/test.sh unit BoardEngineTests
 | `static` | `verify-source.py`（JavaScript 语法、模块与离线资源）、Python 语法、shell 与钩子的 `bash -n`、工作区与暂存区的 `git diff --check` | 秒级 | 否 |
 | `unit [Class[/method] ...]` | `static`、Swift 编译与核心逻辑 XCTest；不带参数时运行全部留存单测 | 不足 1 秒（增量编译后） | 是 |
 
-pre-commit 只运行 `static`；提 PR 或合并前在本地与 GitHub `Full CI` 运行 `unit`。
+pre-commit 只运行 `static`；提 PR 或直推前在本地运行无过滤的 `unit`，GitHub `Full CI` 也运行无过滤的 `unit`。开发中不设置定向测试或实机验收的必跑阶段；选择器与开发版启动命令保留供按需使用。
+
+`static` 检查 JavaScript、Python 与 Shell 语法，ES 模块无环依赖与导出完整性、离线资源清单与引用、内联脚本/样式限制、CSS 花括号配对、测试文件边界，以及工作区与暂存区的 Git 空白错误。它不运行 ESLint、SwiftLint 等通用 lint，也不执行类型检查；Swift 类型检查由 `unit` 中的编译完成。
 
 ## 测试留存模型
 
@@ -32,7 +34,7 @@ pre-commit 只运行 `static`；提 PR 或合并前在本地与 GitHub `Full CI`
 
 ## GitHub CI
 
-工作流位于 `.github/workflows/ci.yml`，检查名固定为 `Full CI`，调用 `bash scripts/test.sh unit`，无过滤运行仓库内全部留存单测与静态检查。仓库内不存在「留存但 CI 不跑」的孤儿测试；本地开发只定向运行受改动影响的用例，全量验证由 `Full CI` 承担。XCTest 日志保留七天。`Full CI` 通过不代表视觉观感、真实鼠标与系统权限等人工验收已完成。
+工作流位于 `.github/workflows/ci.yml`，检查名固定为 `Full CI`，调用 `bash scripts/test.sh unit`，无过滤运行仓库内全部留存单测与静态检查。仓库内不存在「留存但 CI 不跑」的孤儿测试；本地交付前与 CI 均执行全量验证。XCTest 日志保留七天。`Full CI` 不覆盖视觉观感、真实鼠标交互与系统权限；这些项目不设必跑验收阶段。
 
 ## 测试工作台与并发锁
 
@@ -46,7 +48,7 @@ XCTest 固定使用独立工作台 `build/test/DerivedData`，与开发工作台
 
 XCTest 的完整输出写入 `build/test/logs/xctest.log`。失败时入口先打印去重后的失败用例行与 `文件:行: error:` 断言行；没有这类结构化失败（例如编译失败）时，回退到通用的 `error:` / `failed` 摘要（前 40 行），并将日志路径打印到标准错误。
 
-## 手动验证开发隔离
+## 按需手动验证开发隔离
 
 `bash scripts/run-dev.sh` 构建并启动开发版。验收时先记录正式版与正式数据的指纹，启动后再比较一次：
 
