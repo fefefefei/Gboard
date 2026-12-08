@@ -19,6 +19,22 @@ final class BoardCoordinatorTests: XCTestCase {
         XCTAssertEqual((try harness.coordinator.snapshot()["events"] as? [[String: Any]])?.count, 1)
     }
 
+    func testArchivePolicyUpdatePurgesInactiveRecordsAndKeepsCompletedHistory() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        _ = try harness.coordinator.execute(command: "saveEvent", payload: ["id": "drop", "title": "Drop"])
+        _ = try harness.coordinator.execute(command: "archiveRecord", payload: ["id": "drop"])
+        _ = try harness.coordinator.execute(command: "saveEvent", payload: ["id": "keep", "title": "Keep"])
+        _ = try harness.coordinator.execute(command: "completeEvent", payload: ["id": "keep"])
+        harness.clock.now = ISO8601DateFormatter().date(from: "2026-12-20T10:00:00Z")!
+        let state = try harness.coordinator.execute(command: "updatePref", payload: ["key": "archivePurgeDays", "value": 14])
+        XCTAssertEqual((state["events"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["keep"])
+        XCTAssertThrowsError(try harness.coordinator.execute(command: "updatePref", payload: ["key": "archivePurgeDays", "value": 7]))
+        XCTAssertEqual((try harness.coordinator.snapshot()["prefs"] as? [String: Any])?["archivePurgeDays"] as? Int, 14)
+        XCTAssertThrowsError(try harness.coordinator.execute(command: "updatePref", payload: ["key": "hotkey", "value": "⌘X"]))
+        XCTAssertEqual((try harness.coordinator.snapshot()["prefs"] as? [String: Any])?["hotkey"] as? String, "⌃⌥ Space")
+    }
+
     func testCalendarAndWakeRefreshGenerateMissedRuleInstances() throws {
         let harness = try Harness()
         defer { harness.tearDown() }
@@ -51,7 +67,7 @@ private final class Harness {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let clock = self.clock
-        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), clock: { clock.now }, defaults: defaults, calendar: calendar)
+        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), clock: { clock.now }, archivePurgeDays: { [defaults] in defaults.integer(forKey: "archivePurgeDays") }, calendar: calendar)
         coordinator = BoardCoordinator(engine: engine, services: services)
     }
 

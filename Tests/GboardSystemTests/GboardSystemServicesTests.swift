@@ -73,7 +73,7 @@ final class GboardSystemServicesTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let notifications = NotificationDouble(initialStatus: "authorized", requestedStatus: "authorized")
-        let engine = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: storage.defaults, calendar: calendar, notificationClient: notifications)
+        let engine = try BoardEngine(databaseURL: databaseURL, clock: { now },  calendar: calendar, notificationClient: notifications)
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 518), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let services = GboardSystemServices(panel: panel, dataDirectory: storage.directory, preferences: BoardPreferences(defaults: storage.defaults), notifications: notifications, launch: LaunchDouble(isEnabled: false))
         defer { panel.close() }
@@ -94,7 +94,7 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertEqual(completed["status"] as? String, "completed")
         XCTAssertEqual(completed["completedAt"] as? String, "2026-12-03T10:00:00")
         let reopenedNotifications = NotificationDouble(initialStatus: "authorized", requestedStatus: "authorized")
-        let reopened = try BoardEngine(databaseURL: databaseURL, clock: { now }, defaults: UserDefaults(suiteName: storage.suite)!, calendar: calendar, notificationClient: reopenedNotifications)
+        let reopened = try BoardEngine(databaseURL: databaseURL, clock: { now },  calendar: calendar, notificationClient: reopenedNotifications)
         let reopenedEvent = try XCTUnwrap((try reopened.snapshot()["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
         XCTAssertEqual(reopenedEvent["status"] as? String, "completed")
         XCTAssertEqual(reopenedEvent["completedAt"] as? String, "2026-12-03T10:00:00")
@@ -102,36 +102,7 @@ final class GboardSystemServicesTests: XCTestCase {
         XCTAssertThrowsError(try reopened.execute(command: "completeEvent", payload: ["id": "one"]))
     }
 
-    func testPreferenceValuesAreJudgedIdenticallyByEngineAndServices() throws {
-        let harness = try Harness(initialPermission: "authorized", requestedPermission: "authorized")
-        defer { harness.tearDown() }
-        let suite = "GboardSystemServicesTests.Prefs." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: directory)
-        }
-        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
-        let grid: [(key: String, value: Any, valid: Bool)] = [
-            ("theme", "dark", true),
-            ("theme", "sepia", false),
-            ("displayAnchor", "当前光标屏", true),
-            ("displayAnchor", "右侧屏幕", false),
-            ("archivePurgeDays", 30, true),
-            ("archivePurgeDays", 7, false),
-            ("launchAtLogin", true, true),
-            ("hotkey", "⌘X", false),
-            ("unknown", 1, false)
-        ]
-        for entry in grid {
-            let engineAccepted = (try? engine.execute(command: "updatePref", payload: ["key": entry.key, "value": entry.value])) != nil
-            let servicesResult = try? harness.services.handle(command: "updatePref", payload: ["key": entry.key, "value": entry.value])
-            let composedAccepted = servicesResult != nil ? true : engineAccepted
-            XCTAssertEqual(engineAccepted, entry.valid, "engine verdict for \(entry.key)")
-            XCTAssertEqual(composedAccepted, entry.valid, "composed verdict for \(entry.key)")
-        }
-    }
+
 }
 
 private struct IsolatedStorage {

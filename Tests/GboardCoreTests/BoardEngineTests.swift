@@ -12,7 +12,7 @@ final class BoardEngineTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory)
         }
         defaults.set(["obsolete", "#123456"], forKey: "tagPaletteColors")
-        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"), defaults: defaults)
+        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"))
         let state = try engine.snapshot()
         XCTAssertNil(state["tagColors"])
         XCTAssertNil((state["prefs"] as? [String: Any])?["tagPaletteColors"])
@@ -25,9 +25,9 @@ final class BoardEngineTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let now = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
-        let engine = try BoardEngine(databaseURL: url, clock: { now }, defaults: defaults)
+        let engine = try BoardEngine(databaseURL: url, clock: { now })
         _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Read"])
-        let reopened = try BoardEngine(databaseURL: url, clock: { now }, defaults: defaults)
+        let reopened = try BoardEngine(databaseURL: url, clock: { now })
         let state = try reopened.snapshot()
         XCTAssertEqual((state["events"] as? [[String: Any]])?.first?["title"] as? String, "Read")
         XCTAssertEqual((state["tags"] as? [[String: Any]])?.first?["id"] as? String, "default")
@@ -91,7 +91,7 @@ final class BoardEngineTests: XCTestCase {
         let now = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
         let url = directory.appendingPathComponent("gboard.sqlite")
         do {
-            let engine = try BoardEngine(databaseURL: url, clock: { now }, defaults: defaults, calendar: calendar)
+            let engine = try BoardEngine(databaseURL: url, clock: { now }, archivePurgeDays: { defaults.integer(forKey: "archivePurgeDays") }, calendar: calendar)
             _ = try engine.execute(command: "upsertTag", payload: ["id": "default", "color": "#123456", "icon": "book"])
             _ = try engine.execute(command: "upsertTag", payload: ["id": "reading", "color": "#34C759", "icon": "book"])
             _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Read", "tagId": "reading"])
@@ -99,7 +99,7 @@ final class BoardEngineTests: XCTestCase {
             _ = try engine.execute(command: "deleteTag", payload: ["id": "reading"])
             XCTAssertThrowsError(try engine.execute(command: "deleteTag", payload: ["id": "default"]))
         }
-        let reopened = try BoardEngine(databaseURL: url, clock: { now }, defaults: UserDefaults(suiteName: suite)!, calendar: calendar)
+        let reopened = try BoardEngine(databaseURL: url, clock: { now },  calendar: calendar)
         let state = try reopened.snapshot()
         let tags = try XCTUnwrap(state["tags"] as? [[String: Any]])
         XCTAssertEqual(ids(tags), ["default"])
@@ -119,7 +119,7 @@ final class BoardEngineTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let url = directory.appendingPathComponent("gboard.sqlite")
-        let engine = try BoardEngine(databaseURL: url, clock: { now }, defaults: defaults, calendar: calendar)
+        let engine = try BoardEngine(databaseURL: url, clock: { now }, archivePurgeDays: { defaults.integer(forKey: "archivePurgeDays") }, calendar: calendar)
         _ = try engine.execute(command: "saveEvent", payload: ["id": "older", "title": "Older"])
         now.addTimeInterval(1)
         _ = try engine.execute(command: "saveEvent", payload: ["id": "newer", "title": "Newer", "note": "**note**"])
@@ -133,7 +133,7 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(ids(buckets["overviewCompleted"]), ["newer"])
         _ = try engine.execute(command: "restoreRecord", payload: ["id": "newer", "kind": "event"])
         _ = try engine.execute(command: "archiveRecord", payload: ["id": "older", "kind": "event"])
-        let reopened = try BoardEngine(databaseURL: url, clock: { now }, defaults: UserDefaults(suiteName: suite)!, calendar: calendar)
+        let reopened = try BoardEngine(databaseURL: url, clock: { now },  calendar: calendar)
         let state = try reopened.snapshot()
         buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
         XCTAssertEqual(ids(buckets["overviewPending"]), ["early", "newer", "late"])
@@ -265,8 +265,9 @@ final class BoardEngineTests: XCTestCase {
 
     func testPurgeSparesHistoryCompletedAndExpiresInactiveArchive() throws {
         var now = try testDate("2026-12-01T09:00:00")
-        let engine = try makeEngine(clock: { now })
-        _ = try engine.execute(command: "updatePref", payload: ["key": "archivePurgeDays", "value": 14])
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        defaults.set(14, forKey: "archivePurgeDays")
+        let engine = try makeEngine(clock: { now }, defaults: defaults)
         _ = try engine.execute(command: "saveEvent", payload: ["id": "done", "title": "Done"])
         _ = try engine.execute(command: "completeEvent", payload: ["id": "done"])
         _ = try engine.execute(command: "saveEvent", payload: ["id": "dropped", "title": "Dropped"])
@@ -455,18 +456,6 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(recorder.latest, [])
     }
 
-    func testUpdatePrefNeverOverwritesNativeHotkeyCaptureValue() throws {
-        let suite = "GboardCoreTests." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(["keyCode": 49, "modifiers": 6144, "label": "⌃⌥ Space"], forKey: "hotkey")
-        let engine = try makeEngine(defaults: defaults)
-        XCTAssertThrowsError(try engine.execute(command: "updatePref", payload: ["key": "hotkey", "value": "⌘X"]))
-        XCTAssertEqual(defaults.dictionary(forKey: "hotkey")?["label"] as? String, "⌃⌥ Space")
-        let prefs = try XCTUnwrap(try engine.snapshot()["prefs"] as? [String: Any])
-        XCTAssertEqual(prefs["hotkey"] as? String, "⌃⌥ Space")
-    }
-
     private func ids(_ value: Any?) -> [String] {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
@@ -483,7 +472,7 @@ final class BoardEngineTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return try BoardEngine(databaseURL: url, clock: clock, defaults: defaults, calendar: calendar, notificationClient: notifications)
+        return try BoardEngine(databaseURL: url, clock: clock, archivePurgeDays: { defaults.integer(forKey: "archivePurgeDays") }, calendar: calendar, notificationClient: notifications)
     }
 
 }

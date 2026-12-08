@@ -15,10 +15,13 @@ public final class BoardCoordinator {
     }
 
     public func execute(command: String, payload: [String: Any] = [:]) throws -> [String: Any] {
-        if try services.handle(command: command, payload: payload) == nil {
+        switch try services.handle(command: command, payload: payload) {
+        case .unhandled:
             return mergingPreferences(into: try engine.execute(command: command, payload: payload))
+        case .handled:
+            if command == "updatePref", payload["key"] as? String == "archivePurgeDays" { try engine.syncCalendar() }
+            return try snapshot()
         }
-        return try snapshot()
     }
 
     public func refresh(reason: RefreshReason) throws -> [String: Any] {
@@ -35,9 +38,7 @@ public final class BoardCoordinator {
 
     private func mergingPreferences(into snapshot: [String: Any]) -> [String: Any] {
         var state = snapshot
-        var prefs = state["prefs"] as? [String: Any] ?? [:]
-        prefs.merge(services.snapshot()["prefs"] as? [String: Any] ?? [:]) { _, new in new }
-        state["prefs"] = prefs
+        state["prefs"] = services.snapshot()["prefs"]
         return state
     }
 }
