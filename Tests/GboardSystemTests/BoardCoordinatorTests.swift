@@ -4,6 +4,18 @@ import XCTest
 
 @MainActor
 final class BoardCoordinatorTests: XCTestCase {
+    func testLegacyPalettePreferencesCannotLeakIntoBoardStateOrBeEdited() throws {
+        let harness = try Harness()
+        defer { harness.tearDown() }
+        harness.defaults.set(["obsolete", "#123456"], forKey: "tagPaletteColors")
+        let state = try harness.coordinator.snapshot()
+        XCTAssertNil(state["tagColors"])
+        XCTAssertNil((state["prefs"] as? [String: Any])?["tagPaletteColors"])
+        XCTAssertThrowsError(try harness.coordinator.execute(command: "upsertTagPaletteColor", payload: ["color": "#ABCDEF"]))
+        XCTAssertThrowsError(try harness.coordinator.execute(command: "deleteTagPaletteColor", payload: ["color": "#123456"]))
+        XCTAssertEqual(harness.defaults.stringArray(forKey: "tagPaletteColors"), ["obsolete", "#123456"])
+    }
+
     func testEventWorkflowReturnsDomainStateAndSystemPreferences() throws {
         let harness = try Harness()
         defer { harness.tearDown() }

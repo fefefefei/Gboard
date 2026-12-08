@@ -3,24 +3,6 @@ import XCTest
 @testable import Gboard
 
 final class BoardEngineTests: XCTestCase {
-    func testLegacyTagPaletteIsIgnoredAndCannotBeEdited() throws {
-        let suite = "BoardEngineTests.LegacyPalette." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: directory)
-        }
-        defaults.set(["obsolete", "#123456"], forKey: "tagPaletteColors")
-        let engine = try BoardEngine(databaseURL: directory.appendingPathComponent("gboard.sqlite"))
-        let state = try engine.snapshot()
-        XCTAssertNil(state["tagColors"])
-        XCTAssertNil((state["prefs"] as? [String: Any])?["tagPaletteColors"])
-        XCTAssertThrowsError(try engine.execute(command: "upsertTagPaletteColor", payload: ["color": "#ABCDEF"]))
-        XCTAssertThrowsError(try engine.execute(command: "deleteTagPaletteColor", payload: ["color": "#123456"]))
-        XCTAssertEqual(defaults.stringArray(forKey: "tagPaletteColors"), ["obsolete", "#123456"])
-    }
-
     func testEventAndTagSurviveReopeningDatabase() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
