@@ -6,19 +6,42 @@ function createBoardClient({ transport, store, clock = () => new Date(), seed = 
   const listeners = new Set();
   let current = transport ? structuredClone(store) : adapter.snapshot();
   let fingerprint = JSON.stringify(current);
-  let cancelDeadline;
-  function scheduleDeadline() {
-    if (!transport) return;
-    cancelDeadline?.();
-    cancelDeadline = null;
-    const now = clock();
-    const deadlines = current.events.filter(event => event.status === 'open' && event.kind === 'adhoc' && event.dueAt?.length > 10 && event.reopenedOn !== formatYMD(now))
-      .map(event => new Date(event.dueAt).getTime()).filter(time => Number.isFinite(time) && time >= now.getTime());
-    if (!deadlines.length) return;
-    const delay = Math.min(2147483647, Math.max(1, Math.min(...deadlines) - now.getTime() + 1));
-    cancelDeadline = schedule(() => execute('syncCalendar').catch(error => {
+  let cancelDeadline = null;
+  let cancelStaleRefresh = null;
+  let staleRefreshSignature;
+  function requestSync(delay) {
+    return schedule(() => execute('syncCalendar').catch(error => {
+      // 拉取失败时允许下一个权威快照重试，避免过期 buckets 永久停留
+      staleRefreshSignature = undefined;
       listeners.forEach(listener => listener('operationDidFail', { message: error.message }));
     }), delay);
+  }
+  function scheduleRefresh() {
+    if (!transport) return;
+    const now = clock();
+    const nowMs = now.getTime();
+    const today = formatYMD(now);
+    const dueTime = event => {
+      const eligible = event.status === 'open' && event.kind === 'adhoc' && event.dueAt?.length > 10 && event.reopenedOn !== today;
+      const time = eligible ? new Date(event.dueAt).getTime() : NaN;
+      return Number.isFinite(time) ? time : null;
+    };
+    const upcoming = current.events.map(dueTime).filter(time => time !== null && time >= nowMs);
+    cancelDeadline?.();
+    cancelDeadline = upcoming.length ? requestSync(Math.min(2147483647, Math.max(1, Math.min(...upcoming) - nowMs + 1))) : null;
+    const stale = (current.buckets.overviewPending ?? []).filter(event => {
+      const time = dueTime(event);
+      return time !== null && time < nowMs;
+    });
+    const signature = stale.map(event => `${event.id}:${event.dueAt}`).sort().join('|');
+    if (stale.length && signature !== staleRefreshSignature) {
+      staleRefreshSignature = signature;
+      cancelStaleRefresh?.();
+      cancelStaleRefresh = requestSync(1);
+    } else if (!stale.length && cancelStaleRefresh) {
+      cancelStaleRefresh();
+      cancelStaleRefresh = null;
+    }
   }
   async function execute(command, payload = {}) {
     if (!transport && command === 'resetPreview') { resetClock(); publish(adapter.reset(seed())); return structuredClone(current); }
@@ -33,7 +56,7 @@ function createBoardClient({ transport, store, clock = () => new Date(), seed = 
     const next = { ...state, tags: state.tags.map(tag => ({ ...tag, isDefault: tag.id === 'default' })) };
     const nextFingerprint = JSON.stringify(next);
     current = structuredClone(next);
-    scheduleDeadline();
+    scheduleRefresh();
     if (nextFingerprint === fingerprint) return;
     fingerprint = nextFingerprint;
     listeners.forEach(listener => listener('stateDidSync', structuredClone(current)));

@@ -98,3 +98,76 @@ test('native deadlines request a fresh authoritative snapshot without another us
   assert.deepEqual(commands, ['bootstrap', 'syncCalendar']);
   assert.deepEqual(client.snapshot().buckets.overdue.map(item => item.id), ['due']);
 });
+
+test('a stale pending Event requests an immediate refresh without dropping the future deadline', async () => {
+  let now = new Date('2026-12-03T09:59:59');
+  const stale = { id: 'stale', kind: 'adhoc', title: 'Stale', status: 'open', dueAt: '2026-12-03T09:00:00' };
+  const future = { id: 'future', kind: 'adhoc', title: 'Future', status: 'open', dueAt: '2026-12-03T10:00:00' };
+  const state = { ...empty(), events: [stale, future], buckets: { overviewPending: [stale, future], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } };
+  const alarms = [];
+  const transport = { subscribe() {}, async request() { return state; } };
+  const client = createBoardClient({ transport, store: empty(), clock: () => now, schedule(callback, delay) { const alarm = { callback, delay, cancelled: false }; alarms.push(alarm); return () => { alarm.cancelled = true; }; } });
+  await client.execute('bootstrap');
+  assert.equal(alarms.length, 2);
+  assert.equal(alarms.filter(alarm => alarm.delay === 1).length, 1);
+  assert.equal(alarms.filter(alarm => alarm.delay > 1).length, 1);
+});
+
+test('a failed stale refresh is retried by the next authoritative snapshot', async () => {
+  let now = new Date('2026-12-03T09:59:59');
+  let receive;
+  let failing = false;
+  const stale = { id: 'stale', kind: 'adhoc', title: 'Stale', status: 'open', dueAt: '2026-12-03T09:00:00' };
+  const state = { ...empty(), events: [stale], buckets: { overviewPending: [stale], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } };
+  const alarms = [];
+  const commands = [];
+  const transport = { subscribe(listener) { receive = listener; }, async request(command) { commands.push(command); if (failing) throw new Error('bridge'); return state; } };
+  const client = createBoardClient({ transport, store: empty(), clock: () => now, schedule(callback) { const alarm = { callback, cancelled: false }; alarms.push(alarm); return () => { alarm.cancelled = true; }; } });
+  await client.execute('bootstrap');
+  failing = true;
+  await alarms[0].callback();
+  assert.equal(alarms.length, 1);
+  failing = false;
+  receive('stateDidSync', state);
+  assert.equal(alarms.length, 2);
+  await alarms[1].callback();
+  assert.deepEqual(commands, ['bootstrap', 'syncCalendar', 'syncCalendar']);
+});
+
+test('a duplicate authoritative snapshot does not cancel the pending stale refresh', async () => {
+  let now = new Date('2026-12-03T09:59:59');
+  let receive;
+  const stale = { id: 'stale', kind: 'adhoc', title: 'Stale', status: 'open', dueAt: '2026-12-03T09:00:00' };
+  const state = { ...empty(), events: [stale], buckets: { overviewPending: [stale], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } };
+  const alarms = [];
+  const commands = [];
+  const transport = { subscribe(listener) { receive = listener; }, async request(command) { commands.push(command); return state; } };
+  const client = createBoardClient({ transport, store: empty(), clock: () => now, schedule(callback) { const alarm = { callback, cancelled: false }; alarms.push(alarm); return () => { alarm.cancelled = true; }; } });
+  await client.execute('bootstrap');
+  assert.equal(alarms.length, 1);
+  now = new Date('2026-12-03T10:00:01');
+  receive('stateDidSync', state);
+  assert.equal(alarms[0].cancelled, false);
+  assert.equal(alarms.length, 1);
+  await alarms[0].callback();
+  assert.deepEqual(commands, ['bootstrap', 'syncCalendar']);
+});
+
+test('a snapshot delivered after its deadline still triggers one refresh and cannot spin on a stale reply', async () => {
+  let now = new Date('2026-12-03T09:59:59');
+  let receive;
+  const event = { id: 'due', kind: 'adhoc', title: 'Due', status: 'open', dueAt: '2026-12-03T10:00:00' };
+  const state = { ...empty(), events: [event], buckets: { overviewPending: [event], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } };
+  const alarms = [];
+  const commands = [];
+  const transport = { subscribe(listener) { receive = listener; }, async request(command) { commands.push(command); return state; } };
+  const client = createBoardClient({ transport, store: empty(), clock: () => now, schedule(callback) { const alarm = { callback, cancelled: false }; alarms.push(alarm); return () => { alarm.cancelled = true; }; } });
+  await client.execute('bootstrap');
+  now = new Date('2026-12-03T10:00:01');
+  receive('stateDidSync', state);
+  assert.equal(alarms[0].cancelled, true);
+  assert.equal(alarms.length, 2);
+  await alarms[1].callback();
+  assert.deepEqual(commands, ['bootstrap', 'syncCalendar']);
+  assert.equal(alarms.length, 2);
+});
