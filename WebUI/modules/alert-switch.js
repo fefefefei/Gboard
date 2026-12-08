@@ -513,7 +513,7 @@ function mountScheduleFields(root, d, clearError) {
   const pullByCard = Object.fromEntries(pullButtons.map(btn => [btn.dataset.scheduleCard, btn]));
   const cardLayer = get('#scheduleCardLayer');
   const card = get('#scheduleCard');
-  const genie = mountGenie(get('.editor-foot'), card);
+  const genie = mountGenie(root, card);
   let flightReady = false;
   let flightKey = null;
   const wheelCancels = new Set();
