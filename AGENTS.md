@@ -18,7 +18,11 @@
 
 ### Testing
 
-新增、修改、删减或运行测试前，阅读 `docs/testing.md`（执行手册：唯一入口、CI 门禁、测试工作台）与 `docs/TESTING_STANDARDS.md`（质量标准：可证伪准绳、五类反模式、三类测试边界）。
+运行或增改测试前，阅读 `docs/testing.md`（唯一入口 `scripts/test.sh`、本地定向运行、工作台与锁；全量由 `Full CI` 承担）。
+
+### Agent docs
+
+仓内面向 Agent 的规范文档只写可执行规则与正例，不写分工元说明、长篇背景论述与外部参考链接。
 
 ### Coding standards
 

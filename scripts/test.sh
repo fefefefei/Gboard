@@ -12,6 +12,32 @@ import sys
 for path in Path(sys.argv[1]).glob('*.py'):
     ast.parse(path.read_text(), filename=str(path))
 PY
+    python3 - "$project_dir" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+failures = []
+
+for path in sorted((root / 'Tests').rglob('*.swift')):
+    src = path.read_text()
+    rel = path.relative_to(root).as_posix()
+    if re.search(r'^\s*import\s+WebKit\b', src, re.MULTILINE):
+        failures.append(f'Forbidden WebKit import in test: {rel}')
+    if re.search(r'\bXCUI(Application|Element)\b', src):
+        failures.append(f'Forbidden XCUI automation in test: {rel}')
+
+for path in sorted((root / 'WebUI').rglob('*.test.*')):
+    failures.append(f'Orphan WebUI test outside Full CI: {path.relative_to(root).as_posix()}')
+
+for pattern in ('test_*.py', 'test_*.sh'):
+    for path in sorted((root / 'scripts').glob(pattern)):
+        failures.append(f'Orphan script test outside Full CI: {path.relative_to(root).as_posix()}')
+
+if failures:
+    raise SystemExit('\n'.join(failures))
+PY
     for script in "$project_dir"/scripts/*.sh "$project_dir/启动开发版.command"; do /bin/bash -n "$script"; done
     /bin/bash -n "$project_dir/.githooks/pre-commit"
     git -C "$project_dir" diff --check
