@@ -3,7 +3,7 @@ import { getBuckets } from './calendar.js';
 import { registerFocusLists, renderRecordContent, renderRecordSection } from './record-components.js';
 
 function renderPlans(container) {
-  const rules = boardState.store.rules.filter(rule => rule.status === 'active').sort((a, b) => (a.schedule.time || a.schedule.remindTime || '').localeCompare(b.schedule.time || b.schedule.remindTime || ''));
+  const rules = boardState.store.buckets.plansRules;
   const { future } = getBuckets();
   container.innerHTML = `
     <div class="subview-card" data-module="plans">

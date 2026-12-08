@@ -3,10 +3,8 @@ import { boardState, nativeState, railPress, ui, viewState } from './state.js';
 import { TOKENS, after, clamp, engine, f2, mk } from './motion.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
-import { archiveEvent, formatYMD, getBuckets, isOverdue, localTimestamp, syncCalendar } from './calendar.js';
-import { isNative } from './environment.js';
+import { getBuckets } from './calendar.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
-import { simNow } from './preview-store.js';
 import { bindHoldConfirmBtn, bindHoldToArchiveBtn } from './hold-confirm.js';
 
 const CARD_GAP = 8;
@@ -271,91 +269,26 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         renderCurrentView();
       }
     };
-    const mutate = (command, change) => exitCard(row.id, () => {
-      if (isNative) {
-        nativeCommand(command, { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) }).then(finish).catch(reportNativeError);
-        return;
-      }
-      if (!(ev ? boardState.store.events.includes(ev) : boardState.store.rules.includes(rule))) return;
-      change(simNow());
-      finish();
+    const mutate = command => exitCard(row.id, () => {
+      nativeCommand(command, { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) }).then(() => {
+        ui.lastAction = `${command}:${row.id}`;
+        finish();
+      }).catch(error => { reportNativeError(error); renderCurrentView(); });
     });
-
     const complete = card.querySelector('[data-hold-complete]');
-    if (complete) {
-      const wasOverdue = isOverdue(ev);
-      bindHoldConfirmBtn(complete, {
-        hasPendingExits,
-        confettiColor: getTag(ev.tagId).color,
-        withConfetti: true,
-        onConfirm: () => mutate('completeEvent', now => {
-          ev.completedAt = localTimestamp(now);
-          ev.status = 'completed';
-          if (wasOverdue || isOverdue({ ...ev, status: 'open' }, now)) {
-            archiveEvent(ev, now);
-          }
-          ui.lastAction = `hold-complete:${ev.id}`;
-        })
-      });
-    }
-
-    const archive = card.querySelector('[data-hold-archive]');
-    if (archive) bindHoldToArchiveBtn(archive, {
-      hasPendingExits,
-      onCommit: () => mutate('archiveRecord', now => {
-        if (rule) {
-          archiveEvent(rule, now);
-          boardState.store.events.filter(item => item.ruleId === rule.id && item.status === 'open')
-            .forEach(item => archiveEvent(item, now));
-        } else {
-          archiveEvent(ev, now);
-        }
-        ui.lastAction = `archive:${row.id}`;
-      })
+    if (complete) bindHoldConfirmBtn(complete, {
+      hasPendingExits, confettiColor: getTag(ev.tagId).color, withConfetti: true,
+      onConfirm: () => mutate('completeEvent')
     });
-
-    card.querySelector('[data-edit-event]')?.addEventListener('click', e => {
-      e.stopPropagation();
+    const archive = card.querySelector('[data-hold-archive]');
+    if (archive) bindHoldToArchiveBtn(archive, { hasPendingExits, onCommit: () => mutate('archiveRecord') });
+    card.querySelector('[data-edit-event]')?.addEventListener('click', event => {
+      event.stopPropagation();
       openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
     });
-
-    card.querySelector('[data-restore-record]')?.addEventListener('click', e => {
-      e.stopPropagation();
-      mutate('restoreRecord', now => {
-        if (rule) {
-          rule.status = 'active';
-          delete rule.archivedAt;
-          syncCalendar(now);
-        } else {
-          ev.status = 'open';
-          delete ev.completedAt;
-          delete ev.archivedAt;
-          if (isOverdue(ev, now)) {
-            ev.reopenedOn = formatYMD(now);
-          }
-        }
-        ui.lastAction = `restore:${row.id}`;
-      });
-    });
-
+    card.querySelector('[data-restore-record]')?.addEventListener('click', event => { event.stopPropagation(); mutate('restoreRecord'); });
     const purge = card.querySelector('[data-purge-record]');
-    if (purge) bindHoldConfirmBtn(purge, {
-      hasPendingExits,
-      withConfetti: false,
-      onConfirm: () => mutate('purgeRecord', () => {
-        if (rule) {
-          boardState.store.events.forEach(item => { if (item.ruleId === rule.id) item.ruleId = null; });
-          boardState.store.rules = boardState.store.rules.filter(item => item !== rule);
-        } else {
-          if (ev.ruleId && ev.scheduledAt) {
-            const linked = boardState.store.rules.find(item => item.id === ev.ruleId);
-            if (linked) linked.skippedDays = [...new Set([...(linked.skippedDays || []), ev.scheduledAt.slice(0, 10)])];
-          }
-          boardState.store.events = boardState.store.events.filter(item => item !== ev);
-        }
-        ui.lastAction = `purge:${row.id}`;
-      })
-    });
+    if (purge) bindHoldConfirmBtn(purge, { hasPendingExits, withConfetti: false, onConfirm: () => mutate('purgeRecord') });
   }
 
   function reset() {

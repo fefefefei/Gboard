@@ -186,8 +186,8 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
     }
 
     private func resetGlass() {
-        board.darkGlass = BoardPresentationSpring.darkGlass
-        board.lightGlass = BoardPresentationSpring.lightGlass
+        board.darkGlass = BoardGlassMaterial.dark
+        board.lightGlass = BoardGlassMaterial.light
     }
 
     private func failure(_ message: String) -> NSError {

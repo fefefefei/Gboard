@@ -79,7 +79,7 @@ for name in paths:
             failures.append(f'{name}: {result.stderr}')
         references += re.findall(r'\b(?:from\s*|import\s*(?:\(\s*)?)[\'"]([^\'"]+)', source)
         for names, target in re.findall(r'import\s*\{([^}]+)\}\s*from\s*[\'"]([^\'"]+)', source):
-            imports.append((name, target, [n.strip() for n in names.split(',')]))
+            imports.append((name, target, [n.strip().split(" as ")[0] for n in names.split(',')]))
         exports[name] = set(n.strip() for group in re.findall(r'export\s*\{([^}]+)\}', source) for n in group.split(','))
     if path.suffix == '.js':
         module_dependencies[name] = []

@@ -3,7 +3,6 @@ import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
     private static let cornerRadius: CGFloat = 28
-    private static let themeTransitionDuration: TimeInterval = 0.42
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
@@ -19,21 +18,16 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private var lastGlassPointer: CGPoint?
     private var themeDisplayLink: CADisplayLink?
     private var themeFallbackWorkItem: DispatchWorkItem?
-    private var themeFromDark = true
-    private var themeToDark = true
-    private var themeProgress: CGFloat = 1
-    private var themeTargetProgress: CGFloat = 1
-    private var themeLastStepTime: TimeInterval?
-    private var renderedDarkGlass = true
-    private(set) var currentBackdropMaterial = BoardPresentationSpring.darkGlass
+    private var themeTransition = BoardThemeTransition()
+    private(set) var currentBackdropMaterial = BoardGlassMaterial.dark
     private weak var outgoingGlassView: NSView?
     private let reduceMotion: () -> Bool
     private var shell: NSView!
     private let resourceHandler: BoardResourceHandler
     private(set) weak var backdropView: NSView?
     private(set) weak var glassView: NSView?
-    var darkGlass = BoardPresentationSpring.darkGlass { didSet { refreshGlassMaterial(animated: false) } }
-    var lightGlass = BoardPresentationSpring.lightGlass { didSet { refreshGlassMaterial(animated: false) } }
+    var darkGlass = BoardGlassMaterial.dark { didSet { refreshGlassMaterial(animated: false) } }
+    var lightGlass = BoardGlassMaterial.light { didSet { refreshGlassMaterial(animated: false) } }
     private var usesDarkGlass: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     var activeGlassMaterial: BoardGlassMaterial { usesDarkGlass ? darkGlass : lightGlass }
     var isAnimatingThemeTransition: Bool { themeDisplayLink != nil || outgoingGlassView != nil }
@@ -213,7 +207,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     private func refreshGlassMaterial(animated: Bool) {
         let targetDark = usesDarkGlass
-        if !animated || (targetDark == renderedDarkGlass && outgoingGlassView == nil) {
+        if !animated || (targetDark == themeTransition.currentDark && outgoingGlassView == nil) {
             cancelThemeTransition()
             return
         }
@@ -226,45 +220,33 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         themeFallbackWorkItem = nil
         themeDisplayLink?.invalidate()
         themeDisplayLink = nil
-        themeLastStepTime = nil
         outgoingGlassView?.removeFromSuperview()
         outgoingGlassView = nil
         glassView?.alphaValue = 1
         glassView?.appearance = nil
-        renderedDarkGlass = usesDarkGlass
-        themeFromDark = renderedDarkGlass
-        themeToDark = renderedDarkGlass
-        themeProgress = 1
-        themeTargetProgress = 1
+        themeTransition.reset(dark: usesDarkGlass)
         currentBackdropMaterial = activeGlassMaterial
         applyGlassViewMaterial(glassView, material: currentBackdropMaterial)
         refreshBackdropFilters(for: currentBackdropMaterial)
     }
 
     private func startOrReverseThemeTransition(toDark targetDark: Bool) {
-        if outgoingGlassView == nil && themeDisplayLink == nil {
-            themeFromDark = renderedDarkGlass
-            themeToDark = targetDark
-            themeProgress = 0
-            themeTargetProgress = 1
+        if themeTransition.retarget(toDark: targetDark, at: CACurrentMediaTime()) {
             #if compiler(>=6.2)
             if #available(macOS 26.0, *), let oldGlass = glassView as? NSGlassEffectView, let container = oldGlass.superview {
-                oldGlass.appearance = NSAppearance(named: themeFromDark ? .darkAqua : .aqua)
+                oldGlass.appearance = NSAppearance(named: themeTransition.fromDark ? .darkAqua : .aqua)
                 outgoingGlassView = oldGlass
                 let newGlass = NSGlassEffectView(frame: container.bounds)
                 newGlass.cornerRadius = Self.cornerRadius
                 newGlass.autoresizingMask = [.width, .height]
-                newGlass.appearance = NSAppearance(named: themeToDark ? .darkAqua : .aqua)
+                newGlass.appearance = NSAppearance(named: themeTransition.toDark ? .darkAqua : .aqua)
                 newGlass.alphaValue = 0
-                applyGlassViewMaterial(newGlass, material: themeToDark ? darkGlass : lightGlass)
+                applyGlassViewMaterial(newGlass, material: themeTransition.toDark ? darkGlass : lightGlass)
                 container.addSubview(newGlass, positioned: .above, relativeTo: oldGlass)
                 glassView = newGlass
             }
             #endif
-        } else {
-            themeTargetProgress = targetDark == themeToDark ? 1 : 0
         }
-        themeLastStepTime = CACurrentMediaTime()
         if themeDisplayLink == nil {
             let link = shell.displayLink(target: self, selector: #selector(stepThemeTransition))
             themeDisplayLink = link
@@ -273,58 +255,42 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         themeFallbackWorkItem?.cancel()
         let fallback = DispatchWorkItem { [weak self] in
             guard let self, self.isAnimatingThemeTransition else { return }
-            self.finishThemeTransition(atEnd: self.themeTargetProgress == 1)
+            self.finishThemeTransition()
         }
         themeFallbackWorkItem = fallback
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.themeTransitionDuration + 0.25, execute: fallback)
+        DispatchQueue.main.asyncAfter(deadline: .now() + BoardThemeTransition.duration + 0.25, execute: fallback)
     }
 
     @objc private func stepThemeTransition() {
-        let now = CACurrentMediaTime()
-        let dt = min(max(now - (themeLastStepTime ?? now), 0), 1.0 / 15.0)
-        themeLastStepTime = now
-        let delta = CGFloat(dt / Self.themeTransitionDuration)
-        themeProgress = themeTargetProgress > themeProgress
-            ? min(1, themeProgress + delta)
-            : max(0, themeProgress - delta)
-        let p = themeProgress
-        let eased = p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2
+        themeTransition.step(at: CACurrentMediaTime())
+        let eased = themeTransition.fraction
         if let outgoing = outgoingGlassView, let incoming = glassView {
             outgoing.alphaValue = 1 - eased
             incoming.alphaValue = eased
         }
-        let fromMaterial = themeFromDark ? darkGlass : lightGlass
-        let toMaterial = themeToDark ? darkGlass : lightGlass
-        currentBackdropMaterial = fromMaterial.interpolated(to: toMaterial, fraction: eased)
+        currentBackdropMaterial = themeTransition.material(dark: darkGlass, light: lightGlass)
         refreshBackdropFilters(for: currentBackdropMaterial)
-        if themeProgress == themeTargetProgress {
-            finishThemeTransition(atEnd: themeTargetProgress == 1)
-        }
+        if themeTransition.isSettled { finishThemeTransition() }
     }
 
-    private func finishThemeTransition(atEnd: Bool) {
+    private func finishThemeTransition() {
         themeFallbackWorkItem?.cancel()
         themeFallbackWorkItem = nil
         themeDisplayLink?.invalidate()
         themeDisplayLink = nil
-        themeLastStepTime = nil
-        if atEnd {
+        if themeTransition.finish() {
             outgoingGlassView?.removeFromSuperview()
             outgoingGlassView = nil
             glassView?.alphaValue = 1
             glassView?.appearance = nil
-            renderedDarkGlass = themeToDark
         } else {
             glassView?.removeFromSuperview()
             glassView = outgoingGlassView
             outgoingGlassView = nil
             glassView?.alphaValue = 1
             glassView?.appearance = nil
-            renderedDarkGlass = themeFromDark
         }
-        themeProgress = 1
-        themeTargetProgress = 1
-        currentBackdropMaterial = renderedDarkGlass ? darkGlass : lightGlass
+        currentBackdropMaterial = themeTransition.currentDark ? darkGlass : lightGlass
         applyGlassViewMaterial(glassView, material: currentBackdropMaterial)
         refreshBackdropFilters(for: currentBackdropMaterial)
     }
@@ -554,19 +520,12 @@ private final class BoardWebView: WKWebView {
 }
 
 private final class BoardResizeView: NSView {
-    private static let sideReach: CGFloat = 24
-    private static let controlReach: CGFloat = 16
-    private static let outwardReach: CGFloat = 12
     private weak var shell: NSView?
     private let cornerRadius: CGFloat
-    private var dragEdge: BoardResizeEdge?
+    private var drag: BoardResizeDrag?
     private var showsResizeCursor = false
     private var trackingArea: NSTrackingArea?
     private let hapticFeedback: () -> Void
-    private var snappedWidth: CGFloat?
-    private var snappedHeight: CGFloat?
-    private var startFrame = CGRect.zero
-    private var startLocation = CGPoint.zero
 
     init(shell: NSView, cornerRadius: CGFloat, hapticFeedback: @escaping () -> Void) {
         self.hapticFeedback = hapticFeedback
@@ -596,23 +555,9 @@ private final class BoardResizeView: NSView {
     }
 
     private func resizeEdge(at point: CGPoint) -> BoardResizeEdge? {
-        guard bounds.contains(point), let layer = shell?.layer, bounds.width > 0 else { return nil }
-        guard CGPath(roundedRect: bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil).contains(point) else { return nil }
+        guard let layer = shell?.layer else { return nil }
         let visible = layer.convert(layer.bounds, to: layer.superlayer)
-        let outer = visible.insetBy(dx: -Self.outwardReach, dy: -Self.outwardReach)
-        let radius = cornerRadius * visible.width / bounds.width + Self.outwardReach
-        for edge in BoardResizeEdge.allCases {
-            let nearControls = point.y > visible.maxY - 2 * cornerRadius || point.y < visible.minY + 2 * cornerRadius
-            let reach = edge.horizontal != 0 && !edge.isCorner && !nearControls ? Self.sideReach : Self.controlReach
-            let band = Self.outwardReach + reach
-            let region = edge.placement(in: outer, band: band, cornerRadius: radius)
-            guard region.contains(point) else { continue }
-            if !edge.isCorner { return edge }
-            let center = CGPoint(x: edge.horizontal < 0 ? region.maxX : region.minX, y: edge.vertical < 0 ? region.maxY : region.minY)
-            let distance = hypot(point.x - center.x, point.y - center.y)
-            if distance <= radius && distance >= radius - band { return edge }
-        }
-        return nil
+        return BoardPlacementCalculator.resizeEdge(at: point, bounds: bounds, visibleFrame: visible, cornerRadius: cornerRadius)
     }
 
     func edge(at pointInHost: NSPoint) -> BoardResizeEdge? { resizeEdge(at: convert(pointInHost, from: superview)) }
@@ -635,58 +580,23 @@ private final class BoardResizeView: NSView {
         #if DEBUG
         print("[Gboard resize] down edge=\(edge)")
         #endif
-        dragEdge = edge
-        snappedWidth = nil
-        snappedHeight = nil
-        startFrame = window?.frame ?? .zero
-        startLocation = screenLocation(of: event)
+        drag = BoardResizeDrag(edge: edge, frame: window?.frame ?? .zero, pointer: screenLocation(of: event), minimum: window?.minSize ?? .zero)
         (window as? DesktopBoard)?.beginUserFrameAdjustment()
         edge.cursor.set()
         showsResizeCursor = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let edge = dragEdge else { return }
+        guard let edge = drag?.edge else { return }
         let location = screenLocation(of: event)
-        let minimum = window?.minSize ?? .zero
-        var frame = startFrame
-        if edge.horizontal < 0 {
-            frame.origin.x = min(startFrame.maxX - minimum.width, location.x - startLocation.x + startFrame.minX)
-            frame.size.width = startFrame.maxX - frame.origin.x
-        } else if edge.horizontal > 0 {
-            frame.size.width = max(minimum.width, startFrame.width + location.x - startLocation.x)
-        }
-        if edge.vertical < 0 {
-            frame.origin.y = min(startFrame.maxY - minimum.height, location.y - startLocation.y + startFrame.minY)
-            frame.size.height = startFrame.maxY - frame.origin.y
-        } else if edge.vertical > 0 {
-            frame.size.height = max(minimum.height, startFrame.height + location.y - startLocation.y)
-        }
-        let bypass = event.modifierFlags.contains(.option)
-        if edge.horizontal != 0 {
-            let target = bypass ? nil : BoardPlacementCalculator.snapLength(frame.width, minimum: minimum.width)
-            if let target {
-                if target != snappedWidth { hapticFeedback() }
-                frame.size.width = target
-                if edge.horizontal < 0 { frame.origin.x = startFrame.maxX - target }
-            }
-            snappedWidth = target
-        }
-        if edge.vertical != 0 {
-            let target = bypass ? nil : BoardPlacementCalculator.snapLength(frame.height, minimum: minimum.height)
-            if let target {
-                if target != snappedHeight { hapticFeedback() }
-                frame.size.height = target
-                if edge.vertical < 0 { frame.origin.y = startFrame.maxY - target }
-            }
-            snappedHeight = target
-        }
-        window?.setFrame(frame, display: true)
+        guard let result = drag?.update(pointer: location, bypassSnap: event.modifierFlags.contains(.option)) else { return }
+        for _ in 0..<result.newSnaps { hapticFeedback() }
+        window?.setFrame(result.frame, display: true)
         edge.cursor.set()
     }
 
     override func mouseUp(with event: NSEvent) {
-        dragEdge = nil
+        drag = nil
         refreshCursor(for: event)
     }
 
@@ -705,27 +615,7 @@ private final class BoardResizeView: NSView {
     }
 }
 
-private enum BoardResizeEdge: CaseIterable {
-    case left, right, bottom, top, bottomLeft, bottomRight, topLeft, topRight
-
-    var horizontal: CGFloat {
-        switch self {
-        case .left, .bottomLeft, .topLeft: return -1
-        case .right, .bottomRight, .topRight: return 1
-        default: return 0
-        }
-    }
-
-    var vertical: CGFloat {
-        switch self {
-        case .bottom, .bottomLeft, .bottomRight: return -1
-        case .top, .topLeft, .topRight: return 1
-        default: return 0
-        }
-    }
-
-    var isCorner: Bool { horizontal != 0 && vertical != 0 }
-
+private extension BoardResizeEdge {
     var cursor: NSCursor {
         switch self {
         case .left: return NSCursor.frameResize(position: .left, directions: .all)
@@ -739,19 +629,6 @@ private enum BoardResizeEdge: CaseIterable {
         }
     }
 
-    func placement(in bounds: CGRect, band: CGFloat, cornerRadius: CGFloat) -> CGRect {
-        let span = CGSize(width: bounds.width - 2 * cornerRadius, height: bounds.height - 2 * cornerRadius)
-        switch self {
-        case .left: return CGRect(x: bounds.minX, y: bounds.minY + cornerRadius, width: band, height: span.height)
-        case .right: return CGRect(x: bounds.maxX - band, y: bounds.minY + cornerRadius, width: band, height: span.height)
-        case .bottom: return CGRect(x: bounds.minX + cornerRadius, y: bounds.minY, width: span.width, height: band)
-        case .top: return CGRect(x: bounds.minX + cornerRadius, y: bounds.maxY - band, width: span.width, height: band)
-        case .bottomLeft: return CGRect(x: bounds.minX, y: bounds.minY, width: cornerRadius, height: cornerRadius)
-        case .bottomRight: return CGRect(x: bounds.maxX - cornerRadius, y: bounds.minY, width: cornerRadius, height: cornerRadius)
-        case .topLeft: return CGRect(x: bounds.minX, y: bounds.maxY - cornerRadius, width: cornerRadius, height: cornerRadius)
-        case .topRight: return CGRect(x: bounds.maxX - cornerRadius, y: bounds.maxY - cornerRadius, width: cornerRadius, height: cornerRadius)
-        }
-    }
 }
 
 private final class BoardShellHostView: NSView {

@@ -83,6 +83,11 @@ run_xctest() {
     grep -E "Executed [0-9]+ tests?" "$log" | tail -n 1 || true
 }
 
+webui_tests() {
+    require_tool node "brew install node"
+    node --test "$project_dir"/Tests/WebUI/*.test.mjs
+}
+
 unit_tests() {
     local name arguments=()
     for name in "$@"; do arguments+=("-only-testing:GboardTests/$name"); done
@@ -140,10 +145,12 @@ test_entry() {
         static) static_checks ;;
         unit)
             static_checks
+            webui_tests
             unit_tests "$@"
             ;;
         ci)
             static_checks
+            webui_tests
             if ci_needs_unit_tests "$base_ref"; then
                 unit_tests
             else

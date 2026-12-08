@@ -1,6 +1,7 @@
+import { syncElastic } from './view-effects.js';
 import { boardState, nativeState, ui, viewState } from './state.js';
 import { getBuckets } from './calendar.js';
-import { bridge, isNative } from './environment.js';
+import { client } from './environment.js';
 
 let boardWindow, focusDeck, perspectiveDock;
 let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording;
@@ -8,16 +9,15 @@ let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, se
 function connectNativeState(dependencies) {
   ({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
     updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording } = dependencies);
-  if (isNative) bridge.subscribe((event, payload) => {
+  client.subscribe((event, payload) => {
     if (event === 'stateDidSync') applyNativeState(payload);
+    if (event === 'operationDidFail') reportNativeError(new Error(payload.message));
     if (event === 'appearanceDidChange') {
       nativeState.systemAppearance = typeof payload === 'string' ? payload : payload.appearance;
       setTheme(boardState.store.prefs.theme);
     }
     if (event === 'reduceMotionDidChange') setReducedMotion(typeof payload === 'boolean' ? payload : payload.reduceMotion);
     if (event === 'hotkeyDidCapture' || event === 'hotkeyCaptureDidCancel') {
-      const hotkey = event === 'hotkeyDidCapture' && (typeof payload === 'string' ? payload : payload.hotkey);
-      if (hotkey) boardState.store.prefs.hotkey = hotkey;
       stopHotkeyRecording(false);
     }
     if (event === 'notificationPermissionDidChange') {
@@ -66,7 +66,7 @@ function syncNativeSettings() {
     button.classList.toggle('on', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  viewState.activePane?.querySelectorAll('.seg-pills').forEach(group => group._syncElastic?.(false));
+  viewState.activePane?.querySelectorAll('.seg-pills').forEach(group => syncElastic(group, false));
   const recorder = viewState.activePane?.querySelector('#recordHotkey');
   if (recorder && !recorder.classList.contains('key-recording')) recorder.textContent = boardState.store.prefs.hotkey;
   const permission = viewState.activePane?.querySelector('#openNotificationSettings');
@@ -76,8 +76,7 @@ function syncNativeSettings() {
 async function nativeCommand(command, payload = {}) {
   nativeState.nativeMutationCount += 1;
   try {
-    const result = await bridge.request(command, payload);
-    if (result?.state || result?.tags) nativeState.deferredNativeState = result.state || result;
+    const result = await client.execute(command, payload);
     return result;
   } finally {
     nativeState.nativeMutationCount -= 1;

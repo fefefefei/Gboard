@@ -11,7 +11,7 @@ import { disposeViewEffects } from './view-effects.js';
 import { focusDeck } from './focus-card.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
-import { isNative } from './environment.js';
+import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { TOKENS, clamp, engine, mk } from './motion.js';
 
@@ -57,7 +57,7 @@ function switchWindowView(nextView) {
   if (nextView === ui.view) return;
   const prevView = ui.view;
   if (prevView === 'editor') { ui.editorDraft = null; ui.syncTagPicker = null; }
-  if (isNative && prevView === 'settings') nativeCommand('cancelHotkeyCapture').catch(reportNativeError);
+  if (client.capabilities.nativeWindow && prevView === 'settings') nativeCommand('cancelHotkeyCapture').catch(reportNativeError);
   ui.focusedId = null;
   ui.view = nextView;
   ui.lastAction = `view:${prevView}->${nextView}`;
@@ -100,7 +100,7 @@ function renderViewMotion() {
 }
 
 function resetBoardFrame() {
-  if (isNative) { nativeCommand('resetBoardFrame').catch(reportNativeError); return; }
+  if (client.capabilities.nativeWindow) { nativeCommand('resetBoardFrame').catch(reportNativeError); return; }
   ['width', 'height', 'translate'].forEach(property => boardWindow.style.removeProperty(property));
   focusDeck.remeasureTargets();
 }
