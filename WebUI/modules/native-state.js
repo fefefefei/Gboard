@@ -10,6 +10,7 @@ function connectNativeState(dependencies) {
     updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording } = dependencies);
   client.subscribe((event, payload) => {
     if (event === 'stateDidSync') applyNativeState(payload);
+    if (event === 'operationDidFail') reportNativeError(new Error(payload.message));
     if (event === 'appearanceDidChange') {
       nativeState.systemAppearance = typeof payload === 'string' ? payload : payload.appearance;
       setTheme(boardState.store.prefs.theme);

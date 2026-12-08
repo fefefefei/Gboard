@@ -81,3 +81,20 @@ test('Plans Rule order matches native creation time and ID order', async () => {
   const client = createBoardClient({ store, clock: () => new Date('2026-12-03T10:00:00') });
   assert.deepEqual(client.snapshot().buckets.plansRules.map(rule => rule.id), ['a', 'b', 'later']);
 });
+
+test('native deadlines request a fresh authoritative snapshot without another user action', async () => {
+  let now = new Date('2026-12-03T09:59:59');
+  const event = { id: 'due', kind: 'adhoc', title: 'Due', status: 'open', dueAt: '2026-12-03T10:00:00' };
+  const pending = { ...empty(), events: [event], buckets: { overviewPending: [event], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } };
+  const expired = { ...pending, buckets: { ...pending.buckets, overviewPending: [], overdue: [event] } };
+  const alarms = [];
+  const commands = [];
+  const transport = { subscribe() {}, async request(command) { commands.push(command); return command === 'bootstrap' ? pending : expired; } };
+  const client = createBoardClient({ transport, store: empty(), clock: () => now, schedule(callback, delay) { const alarm = { callback, delay, cancelled: false }; alarms.push(alarm); return () => { alarm.cancelled = true; }; } });
+  await client.execute('bootstrap');
+  assert.equal(alarms.length, 1);
+  now = new Date('2026-12-03T10:00:01');
+  await alarms[0].callback();
+  assert.deepEqual(commands, ['bootstrap', 'syncCalendar']);
+  assert.deepEqual(client.snapshot().buckets.overdue.map(item => item.id), ['due']);
+});

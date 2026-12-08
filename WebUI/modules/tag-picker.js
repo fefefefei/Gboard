@@ -1,3 +1,4 @@
+import { newRecordId } from './record-id.js';
 import { boardState, ui } from './state.js';
 import { getTag, getTagIconSvg, makeOrbBackground, hexToHsl } from './tag.js';
 import { ICONS, TAG_ICON_KEYS } from './icons.js';
@@ -341,7 +342,7 @@ function beginTagGesture(source, tag, commit) {
 
   function finish() {
     const selected = tagIconIndex(iconScrollX.x, iconScrollY.x);
-    const result = { id: tag?.id || `tag_${crypto.randomUUID()}`, color, icon: tag?.id === 'default' ? 'circle' : TAG_ICON_KEYS[selected] };
+    const result = { id: tag?.id || `tag_${newRecordId()}`, color, icon: tag?.id === 'default' ? 'circle' : TAG_ICON_KEYS[selected] };
     overlay.remove();
     source.classList.remove('tag-gesture-origin');
     [expand, film, iconScrollX, iconScrollY].forEach(s => engine.springs.delete(s));
