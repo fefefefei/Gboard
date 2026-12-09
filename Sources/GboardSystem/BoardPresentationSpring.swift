@@ -4,7 +4,6 @@ import CoreGraphics
 public struct BoardPresentationSpring {
     public static let stiffness: CGFloat = 400
     public static let damping: CGFloat = 36
-    public static let desktopScale: CGFloat = 0.94
     public static let desktopCrossingProgress: CGFloat = 0.18
     public static let restPixels: CGFloat = 0.5
     public static let restPixelsPerSecond: CGFloat = 6
@@ -16,7 +15,7 @@ public struct BoardPresentationSpring {
     private var hasCrossed = false
     private var stepTime: TimeInterval?
 
-    public var scale: CGFloat { Self.desktopScale + (1 - Self.desktopScale) * progress }
+    public var scale: CGFloat { 1 }
 
     public init() {}
 

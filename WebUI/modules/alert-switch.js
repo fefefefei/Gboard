@@ -97,10 +97,24 @@ function mountScheduleCalendar(button, initial) {
   return on => { target = Number(on); };
 }
 
+let gooMaskId = 0;
 function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = false } = {}) {
   const svg = surface.querySelector('.goo-fluid');
   const bridge = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  svg.appendChild(bridge);
+  const mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
+  const maskBackground = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  const anchorCutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  const pullCutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  mask.id = `goo-mask-${++gooMaskId}`;
+  maskBackground.setAttribute('x', '-100%');
+  maskBackground.setAttribute('y', '-100%');
+  maskBackground.setAttribute('width', '300%');
+  maskBackground.setAttribute('height', '300%');
+  maskBackground.setAttribute('fill', 'white');
+  for (const cutout of [anchorCutout, pullCutout]) cutout.setAttribute('fill', 'black');
+  mask.append(maskBackground, anchorCutout, pullCutout);
+  svg.append(mask, bridge);
+  bridge.setAttribute('mask', `url(#${mask.id})`);
   const slot = pullBtn.parentElement;
   const icon = pullBtn.firstElementChild;
   const spring = mk(Number(initial), initial ? TOKENS.gooOut : TOKENS.gooIn);
@@ -111,11 +125,11 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
 
   function clearSyncStyles() {
     if (!fromSegmentRight) {
-      anchor.style.removeProperty('background');
+      anchor.style.removeProperty('--button-fill');
       anchor.style.removeProperty('color');
       anchor.style.removeProperty('transition');
     }
-    pullBtn.style.removeProperty('background');
+    pullBtn.style.removeProperty('--button-fill');
     pullBtn.style.removeProperty('color');
     pullBtn.style.removeProperty('transition');
     bridge.style.removeProperty('fill');
@@ -142,6 +156,11 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     }
     const c1 = { x: ax - frame.left, y: ay - frame.top };
     const c2 = { x: cx - frame.left, y: cy - frame.top };
+    for (const [cutout, point] of [[anchorCutout, c1], [pullCutout, c2]]) {
+      cutout.setAttribute('cx', point.x);
+      cutout.setAttribute('cy', point.y);
+      cutout.setAttribute('r', r);
+    }
     const u = d < totalR ? Math.acos(clamp(d / totalR, -1, 1)) : 0;
     const angle = Math.atan2(dy, dx);
     const spread = Math.PI / 2;
@@ -213,13 +232,13 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     if (icon) icon.style.opacity = f2(clamp((t - 0.35) / 0.45, 0, 1));
     if (!fromSegmentRight) {
       const mix = clamp(t / 0.9, 0, 1) * 100;
-      const fill = `color-mix(in srgb, var(--inverse) ${f2(mix)}%, var(--btn-solid))`;
+      const fill = `color-mix(in srgb, var(--inverse) ${f2(mix)}%, var(--glass-fill))`;
       const ink = `color-mix(in srgb, var(--on-inverse) ${f2(mix)}%, ${offColor})`;
       anchor.style.transition = animTransition;
       pullBtn.style.transition = animTransition;
-      anchor.style.background = fill;
+      anchor.style.setProperty('--button-fill', fill);
       anchor.style.color = ink;
-      pullBtn.style.background = fill;
+      pullBtn.style.setProperty('--button-fill', fill);
       pullBtn.style.color = ink;
       bridge.style.fill = fill;
     }

@@ -349,14 +349,16 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       }
       return true;
     });
-    for (const [el, fade] of detailFades) {
-      if (!el.isConnected || settled(fade)) {
-        if (fade.t === 0) el.remove();
-        else el.style.opacity = '';
+    for (const [el, { spring, entering, opacity }] of detailFades) {
+      if (!el.isConnected || settled(spring)) {
+        if (!entering) el.remove();
+        else { el.style.opacity = ''; el.style.transform = ''; }
         detailFades.delete(el);
-        engine.springs.delete(fade);
+        engine.springs.delete(spring);
       } else {
-        el.style.opacity = String(clamp(fade.x, 0, 1));
+        const progress = clamp(spring.x, 0, 1);
+        el.style.opacity = String(opacity * progress);
+        el.style.transform = `translateY(${f2(entering ? (spring.x - 1) * 10 : (1 - spring.x) * 10)}px)`;
       }
     }
     if (rail) rail.style.transform = `scale(${railPress.x.toFixed(4)})`;
@@ -407,7 +409,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
       clone.removeAttribute('id');
       clone.style.cssText += `;position:absolute;left:${rect.left - frame.left}px;top:${rect.top - frame.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
-      clone.style.opacity = getComputedStyle(child).opacity;
+      clone.style.transform = 'none';
       layer.appendChild(clone);
       clone.scrollTop = child.scrollTop;
     });
@@ -418,12 +420,13 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     pane.appendChild(layer);
     const fadeOut = mk(1, TOKENS.fade);
     fadeOut.t = 0;
-    detailFades.set(layer, fadeOut);
+    detailFades.set(layer, { spring: fadeOut, entering: false, opacity: 1 });
     entering.forEach(el => {
       el.style.opacity = '0';
+      el.style.transform = 'translateY(-10px)';
       const fadeIn = mk(0, TOKENS.fade);
       fadeIn.t = 1;
-      detailFades.set(el, fadeIn);
+      detailFades.set(el, { spring: fadeIn, entering: true, opacity: 1 });
     });
   }
 
