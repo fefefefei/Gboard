@@ -31,6 +31,7 @@ modules/preview-board-adapter.js
 modules/preview-store.js
 modules/record-components.js
 modules/record-id.js
+modules/schedule-calendar.js
 modules/schedule-genie.js
 modules/segmented-control.js
 modules/state.js

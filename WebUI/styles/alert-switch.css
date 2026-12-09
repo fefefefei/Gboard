@@ -79,8 +79,7 @@
 }
 .schedule-card {
   --card-space: min(296px, calc(100cqh + var(--subview-pad-y) - var(--foot-height) - var(--schedule-card-gap)));
-  --day-size: clamp(16px, calc((var(--card-space) - 101px) / 6), 26px);
-  --picker-height: calc(101px + 6 * var(--day-size));
+  --day-size: clamp(16px, calc((var(--card-space) - 76px) / 6), 26px);
   position: relative;
   background: var(--glass-fill);
   border-radius: var(--r-vessel);
@@ -90,26 +89,19 @@
   overflow-y: auto;
   pointer-events: auto;
 }
-.schedule-card:has(.schedule-pages) {
-  width: 100%;
-  height: var(--picker-height);
-}
+.schedule-card:has(.schedule-pages) { width: 100%; }
 [data-module="event-editor"] > :is(.subview-head, .editor-stack) {
   opacity: var(--editor-content-opacity, 1);
-}
-.cal-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 .cal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 24px;
+  min-height: 30px;
 }
-.cal-title {
+.cal-title { display: flex; gap: 2px; }
+.cal-title button {
   appearance: none;
   border: 0;
   background: transparent;
@@ -117,13 +109,41 @@
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 2px 6px;
+  padding: 3px 4px;
   border-radius: 8px;
   cursor: pointer;
 }
-.cal-title:hover { background: var(--fill-1); }
-.cal-nav { display: inline-flex; align-items: center; gap: 4px; }
-.cal-nav .sym-btn.sm { width: 24px; height: 24px; }
+.cal-title button:is(:hover, [aria-expanded="true"]) { background: var(--fill-1); }
+.schedule-page-switch.editor-intent .seg-pill,
+.schedule-page-switch.editor-intent .seg-pill-ghost {
+  flex-basis: 20px;
+  width: 20px;
+  height: 20px;
+}
+.cal-body { position: relative; }
+.cal-grid[inert] { visibility: hidden; }
+.cal-wheel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  justify-items: center;
+  gap: 2px;
+}
+.cal-wheel-item {
+  appearance: none;
+  width: min(96px, 100%);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.cal-wheel-item:first-child, .cal-wheel-item:last-child { color: var(--muted); }
+.cal-wheel-item:hover { background: var(--fill-1); }
+.cal-wheel-item.on { background: var(--inverse); color: var(--on-inverse); }
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -208,15 +228,15 @@
 }
 .schedule-genie[hidden] { display: none; }
 
-.schedule-pages {
-  --schedule-paged: 1;
+.schedule-pages { display: grid; gap: 4px; }
+.schedule-viewport {
   display: grid;
-  min-height: 100%;
-  touch-action: pan-y;
-  user-select: none;
+  overflow: hidden;
 }
-.schedule-pages[data-panel="date"] .analog-clock,
-.schedule-pages[data-panel="time"] .schedule-date-page { display: none; }
+.schedule-viewport > * { grid-area: 1 / 1; }
+.schedule-viewport .analog-face {
+  max-width: calc(14px + 12px + 6 * var(--day-size) - 34px);
+}
 .analog-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .analog-face { position: relative; width: min(140px, 100%, max(24px, calc(var(--card-space) - 48px))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; touch-action: none; }
 .analog-face svg { display: block; width: 100%; height: 100%; pointer-events: none; }
@@ -229,13 +249,6 @@
 .analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
 .analog-readout button { position: relative; overflow: hidden; display: grid; min-width: calc(2ch + 4px); border: 0; padding: 2px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
 .analog-clock.dormant .analog-readout { color: var(--muted); }
-@container (min-width: 420px) {
-  .schedule-card:has(.schedule-pages) { height: auto; }
-  .schedule-pages { --schedule-paged: 0; grid-template-columns: minmax(0, 1fr) minmax(140px, 1fr); gap: 12px; }
-  .schedule-pages[data-panel] .analog-clock { display: flex; }
-  .schedule-pages[data-panel] .schedule-date-page { display: block; }
-}
-
 .analog-face:active .analog-hand { transition: none; }
 .analog-digit { grid-area: 1 / 1; }
 body.reduce-motion .analog-hand { transition: none; }

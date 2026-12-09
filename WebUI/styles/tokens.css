@@ -109,11 +109,16 @@ html.theme-fade *::after {
 .tabular { font-variant-numeric: tabular-nums; }
 
 
+:is(.col-pane, .settings-panel) {
+  background: var(--vessel);
+  border-radius: var(--r-vessel);
+}
+
 :is(
   .ex-card:not(.rail-card), .rail-card .tag-badge,
   .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn),
   .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on),
-  .settings-panel, .editor-title-glass, .editor-note, .schedule-card
+  .editor-title-glass, .editor-note, .schedule-card
 )::before {
   --glass-edge: 1;
   content: '';

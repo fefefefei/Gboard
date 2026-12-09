@@ -33,8 +33,6 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--vessel);
-  border-radius: var(--r-vessel);
   padding: 12px;
   display: flex;
   flex-direction: column;

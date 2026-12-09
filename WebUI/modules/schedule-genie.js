@@ -47,9 +47,11 @@ function mountGenie(foot, card) {
     return item;
   };
   const program = gl.createProgram();
+  const maxControls = 4;
   gl.attachShader(program, shader(gl.VERTEX_SHADER, `
     attribute vec2 point;
     varying vec2 uv;
+    varying mediump vec2 position;
     uniform vec2 size;
     uniform vec3 bounds;
     uniform vec2 mouth;
@@ -62,16 +64,30 @@ function mountGenie(foot, card) {
       float y = point.y * bottom + drain * (size.y + 4.0);
       float funnel = 0.5 - 0.5 * cos(3.14159265 * clamp(y / size.y, 0.0, 1.0));
       float x = mix(bounds.x + point.x * bounds.y, mouth.x + (point.x - 0.5) * mouth.y, bend * funnel);
+      position = vec2(x, y);
       gl_Position = vec4(x / size.x * 2.0 - 1.0, 1.0 - y / size.y * 2.0, 0.0, 1.0);
     }
   `));
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
     precision mediump float;
     varying vec2 uv;
+    varying mediump vec2 position;
     uniform sampler2D image;
+    uniform vec4 controls[${maxControls}];
     uniform float progress;
     void main() {
-      gl_FragColor = texture2D(image, uv) * (1.0 - smoothstep(0.92, 1.0, progress));
+      float uncovered = 1.0;
+      for (int i = 0; i < ${maxControls}; i++) {
+        vec4 control = controls[i];
+        if (control.w > 0.0) {
+          vec2 offset = abs(position - control.xy);
+          float radius = min(control.z, control.w);
+          vec2 ends = control.zw - radius;
+          float d = length(max(offset - ends, 0.0));
+          uncovered *= smoothstep(radius - 0.5, radius + 0.5, d);
+        }
+      }
+      gl_FragColor = texture2D(image, uv) * uncovered * (1.0 - smoothstep(0.92, 1.0, progress));
     }
   `));
   gl.linkProgram(program);
@@ -80,6 +96,9 @@ function mountGenie(foot, card) {
   const sizeUniform = gl.getUniformLocation(program, 'size');
   const boundsUniform = gl.getUniformLocation(program, 'bounds');
   const mouthUniform = gl.getUniformLocation(program, 'mouth');
+  const controlsUniform = gl.getUniformLocation(program, 'controls[0]');
+  const controlMasks = new Float32Array(maxControls * 4);
+  let controls = [];
   const progressUniform = gl.getUniformLocation(program, 'progress');
   const vertices = [];
   for (let y = 0; y < 48; y++) for (let x = 0; x < 16; x++) {
@@ -167,6 +186,7 @@ function mountGenie(foot, card) {
     paint(card);
     const top = rect.top - frame.top;
     const bottom = trigger.top + trigger.height / 2 - frame.top;
+    controls = [...button.closest('.schedule-row').querySelectorAll('.schedule-anchor, .goo-pull-btn')];
     const mouths = [trigger, ...returnTargets.filter(Boolean).map(target => target.getBoundingClientRect())];
     const left = Math.min(rect.left, ...mouths.map(mouth => mouth.left)) - frame.left;
     const right = Math.max(rect.right, ...mouths.map(mouth => mouth.right)) - frame.left;
@@ -196,6 +216,18 @@ function mountGenie(foot, card) {
     canvas.hidden = false;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    const frame = foot.getBoundingClientRect();
+    controlMasks.fill(0);
+    controls.forEach((control, index) => {
+      if (control.style.visibility === 'hidden') return;
+      const rect = control.getBoundingClientRect();
+      controlMasks.set([
+        rect.left + rect.width / 2 - frame.left - geometry.left,
+        rect.top + rect.height / 2 - frame.top - geometry.top,
+        rect.width / 2, rect.height / 2
+      ], index * 4);
+    });
+    gl.uniform4fv(controlsUniform, controlMasks);
     gl.uniform2f(sizeUniform, geometry.width, geometry.height);
     gl.uniform3f(boundsUniform, geometry.cardX, geometry.cardWidth, geometry.cardHeight);
     let x = geometry.mouthX, width = geometry.mouthWidth;

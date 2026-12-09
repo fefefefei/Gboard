@@ -4,6 +4,7 @@ import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.j
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
 import { syncTransient, viewDisposers } from './view-effects.js';
 import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
+import { mountScheduleCalendarPanel } from './schedule-calendar.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
 import { mountBellButton } from './bell-button.js';
@@ -295,96 +296,51 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
   return setOpen;
 }
 
-function renderCalendarPanelHtml(selectedYmd, viewYear, viewMonth, todayYmd) {
-  const firstDay = new Date(viewYear, viewMonth, 1);
-  const startOffset = (firstDay.getDay() + 6) % 7;
-  const gridStart = new Date(viewYear, viewMonth, 1 - startOffset);
-  const cells = Array.from({ length: 42 }, (_, idx) => {
-    const date = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + idx);
-    const ymd = formatYMD(date);
-    const outside = date.getMonth() !== viewMonth;
-    const isToday = ymd === todayYmd;
-    const isSelected = ymd === selectedYmd;
-    return `<button type="button" class="cal-day tabular ${outside ? 'outside' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'on' : ''}" data-cal-date="${ymd}" aria-label="${ymd}" aria-pressed="${isSelected}">${date.getDate()}</button>`;
-  }).join('');
-  return `
-    <div class="cal-panel">
-      <div class="cal-head">
-        <button type="button" class="cal-title tabular" data-cal-nav="today" aria-label="回到本月">${viewYear}年 ${viewMonth + 1}月</button>
-        <div class="cal-nav">
-          <button type="button" class="sym-btn sm" data-cal-nav="-1" aria-label="上个月">${ICONS.chevronL}</button>
-          <button type="button" class="sym-btn sm" data-cal-nav="1" aria-label="下个月">${ICONS.chevronR}</button>
-        </div>
-      </div>
-      <div class="cal-grid" role="grid" aria-label="${viewYear}年 ${viewMonth + 1}月">
-        ${['一', '二', '三', '四', '五', '六', '日'].map(w => `<span class="cal-dow" aria-hidden="true">${w}</span>`).join('')}
-        ${cells}
-      </div>
-    </div>
-  `;
-}
+const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
 
-function mountSchedulePages(pages, initialPanel, onChange) {
-  const isPaged = () => getComputedStyle(pages).getPropertyValue('--schedule-paged').trim() === '1';
-  const setPanel = direction => {
-    pages.dataset.panel = direction > 0 ? 'time' : 'date';
-    onChange(pages.dataset.panel);
-  };
-  pages.dataset.panel = initialPanel;
-  let wheelAt = -Infinity;
-  let wheelTravel = 0;
-  let wheelHandled = false;
-  pages.addEventListener('wheel', e => {
-    if (!isPaged()) return;
-    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    if (!horizontal && e.target.closest('.analog-face, [data-clock-part]')) return;
-    const delta = horizontal ? e.deltaX : e.deltaY;
-    if (!delta) return;
-    e.preventDefault();
-    if (e.timeStamp - wheelAt > 180) {
-      wheelTravel = 0;
-      wheelHandled = false;
-    }
-    wheelAt = e.timeStamp;
-    if (wheelHandled) return;
-    wheelTravel += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? pages.clientHeight : 1);
-    if (Math.abs(wheelTravel) < 12) return;
-    setPanel(wheelTravel);
-    wheelHandled = true;
-  }, { passive: false });
-  let drag = null;
-  let suppressClick = false;
-  pages.addEventListener('pointerdown', e => {
-    suppressClick = false;
-    if (!e.isPrimary || e.button !== 0 || !isPaged() || e.target.closest('.analog-face, [data-clock-part]')) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  });
-  pages.addEventListener('pointermove', e => {
-    if (drag?.id !== e.pointerId || suppressClick) return;
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy)) return;
-    pages.setPointerCapture(e.pointerId);
-    suppressClick = true;
-    setPanel(-dx);
-  });
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
-    pages.addEventListener(type, e => {
-      if (drag?.id === e.pointerId) drag = null;
-    });
+function mountSchedulePages(pages, currentPanel, setPanel, dismissCalendar) {
+  const date = pages.querySelector('.schedule-date-page');
+  const time = pages.querySelector('.analog-clock');
+  const heading = pages.querySelector('.schedule-date-heading');
+  const spring = mk(Number(currentPanel() === 'time'), TOKENS.fade);
+  let previousProgress;
+  let previousTarget;
+  let previousShift;
+  function paint() {
+    const progress = clamp(spring.x, 0, 1);
+    const shift = engine.reduceMotion ? 0 : 10;
+    if (previousProgress === f2(progress) && previousTarget === spring.t && previousShift === shift) return;
+    previousProgress = f2(progress);
+    previousTarget = spring.t;
+    previousShift = shift;
+    date.style.opacity = f2(1 - progress);
+    time.style.opacity = f2(progress);
+    date.style.translate = `${f2(-progress * shift)}px`;
+    time.style.translate = `${f2((1 - progress) * shift)}px`;
+    date.style.visibility = progress >= 0.995 && spring.t === 1 ? 'hidden' : '';
+    time.style.visibility = progress <= 0.005 && spring.t === 0 ? 'hidden' : '';
+    heading.style.opacity = date.style.opacity;
+    heading.style.visibility = date.style.visibility;
+    heading.inert = date.inert = spring.t === 1;
+    time.inert = spring.t === 0;
   }
-  pages.addEventListener('click', e => {
-    if (suppressClick && e.detail) {
-      e.preventDefault();
-      e.stopPropagation();
+  const toggle = mountToggleSwitch(pages.querySelector('.schedule-page-switch'), SCHEDULE_PAGES, currentPanel, panel => {
+    dismissCalendar();
+    setPanel(panel);
+    spring.t = Number(panel === 'time');
+    paint();
+  }, { autoElastic: false, autoDispose: false });
+  engine.frameHooks.add(paint);
+  paint();
+  return {
+    sync: () => toggle.syncElastic(true),
+    dispose() {
+      dismissCalendar();
+      toggle.dispose();
+      engine.frameHooks.delete(paint);
+      engine.springs.delete(spring);
     }
-  }, true);
-  pages.addEventListener('keydown', e => {
-    if (!isPaged() || (e.key !== 'PageDown' && e.key !== 'PageUp')) return;
-    e.preventDefault();
-    setPanel(e.key === 'PageDown' ? 1 : -1);
-    pages.focus({ preventScroll: true });
-  });
+  };
 }
 
 function mountScheduleFields(root, draft, clearError, { setPresentation }) {
@@ -404,6 +360,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let phase = 0;
   let flightKey = null;
   let settleClock = null;
+  let pageControls = null;
+  let dismissCalendar = null;
   const captureCard = key => {
     try {
       settleClock?.();
@@ -417,7 +375,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   const recRow = get('[data-schedule-mode="recurring"]');
 
   let openCardKey = null;
-  let calMonth = null;
   const activePanels = { due: 'date', reminder: 'date' };
   const setTime = (field, value) => {
     change(field, value);
@@ -436,12 +393,10 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   const splitRecurring = mountGooSplit(recRow, bellRecurring, pullByCard.recurringReminder, d.notifyRecurring);
   const splitWeek = frequency ? mountGooSplit(recRow, frequency, pullByCard.weekdays, d.scheduleKind === 'weekly', { fromSegmentRight: true }) : null;
 
-  function parseYM(ymd) {
-    const ref = ymd ? new Date(`${ymd}T00:00:00`) : simNow();
-    return { year: ref.getFullYear(), month: ref.getMonth() };
-  }
-
   function renderCardContent(key) {
+    pageControls?.dispose();
+    pageControls = null;
+    dismissCalendar = null;
     settleClock = null;
     if (key === 'weekdays') {
       card.innerHTML = `
@@ -470,35 +425,28 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     if (key === 'recurringReminder') {
       card.innerHTML = clockHtml;
     } else {
-      const todayYmd = formatYMD(simNow());
       card.innerHTML = `
-        <div class="schedule-pages" role="group" aria-label="日期与时刻" tabindex="0">
-          <div class="schedule-date-page"></div>
-          ${clockHtml}
+        <div class="schedule-pages">
+          <div class="cal-head">
+            <div class="schedule-date-heading"></div>
+            ${renderToggleSwitchHtml(SCHEDULE_PAGES, { cls: 'schedule-page-switch', label: '显示时刻视图' })}
+          </div>
+          <div class="schedule-viewport">
+            <div class="schedule-date-page"></div>
+            ${clockHtml}
+          </div>
         </div>`;
       const pages = card.querySelector('.schedule-pages');
-      mountSchedulePages(pages, activePanels[key], panel => { activePanels[key] = panel; });
+      const heading = pages.querySelector('.schedule-date-heading');
       const datePage = pages.querySelector('.schedule-date-page');
-      const renderDate = () => {
-        datePage.innerHTML = renderCalendarPanelHtml(d[dateField], calMonth.year, calMonth.month, todayYmd);
-        datePage.querySelectorAll('[data-cal-nav]').forEach(btn => btn.addEventListener('click', () => {
-          const nav = btn.dataset.calNav;
-          if (nav === 'today') calMonth = parseYM(todayYmd);
-          else {
-            const shifted = new Date(calMonth.year, calMonth.month + Number(nav), 1);
-            calMonth = { year: shifted.getFullYear(), month: shifted.getMonth() };
-          }
-          renderDate();
-        }));
-        datePage.querySelectorAll('[data-cal-date]').forEach(btn => btn.addEventListener('click', () => {
-          change(dateField, btn.dataset.calDate);
-          calMonth = parseYM(d[dateField]);
-          sync();
-          clearError();
-          renderDate();
-        }));
-      };
-      renderDate();
+      dismissCalendar = mountScheduleCalendarPanel(heading, datePage, d[dateField], formatYMD(simNow()), value => {
+        change(dateField, value);
+        sync();
+        clearError();
+      });
+      pageControls = mountSchedulePages(pages, () => activePanels[key], panel => {
+        activePanels[key] = panel;
+      }, dismissCalendar);
     }
     const clock = allowAllDay ? dueClock : createAnalogClock(d[timeField], value => setTime(timeField, value),
       { allowAllDay: false, minuteStep: 1 });
@@ -516,7 +464,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     if (!reversing) {
       phase = cardSpring.x = 0;
       cardSpring.v = 0;
-      calMonth = key === 'due' ? parseYM(d.dueDate) : key === 'reminder' ? parseYM(d.reminderDate) : null;
       const endAligned = key === 'reminder' || key === 'recurringReminder';
       cardLayer.classList.toggle('align-end', endAligned);
       card.style.transformOrigin = endAligned ? 'bottom right' : 'bottom left';
@@ -525,6 +472,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       card.style.visibility = 'visible';
       card.style.transform = '';
       card.style.opacity = '';
+      pageControls?.sync();
       flightReady = !engine.reduceMotion && captureCard(key);
       flightKey = key;
     }
@@ -547,6 +495,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   function closeCard(immediate = false, returnTarget = null) {
     if (!openCardKey && card.hidden) return;
     if (flightReady && phase === 1 && openCardKey) flightReady = captureCard(openCardKey);
+    dismissCalendar?.();
     if (flightReady && returnTarget) genie.retarget(returnTarget, genieProgress());
     openCardKey = null;
     syncTransient(closeCard, false);
@@ -669,6 +618,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   document.addEventListener('click', onOutsideClick);
   card.addEventListener('click', e => e.stopPropagation());
   viewDisposers.push(() => {
+    pageControls?.dispose();
     genie?.dispose();
     engine.frameHooks.delete(drawCard);
     engine.frameHooks.delete(drawMode);
