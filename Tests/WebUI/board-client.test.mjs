@@ -171,3 +171,64 @@ test('a snapshot delivered after its deadline still triggers one refresh and can
   assert.deepEqual(commands, ['bootstrap', 'syncCalendar']);
   assert.equal(alarms.length, 2);
 });
+
+test('weekly Rules forecast the next occurrence in Overview without duplicating Plans', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  const state = await client.execute('saveRule', { id: 'weekly', title: 'Read', schedule: { kind: 'weekly', weekdays: [5] } });
+  assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['event-weekly:2026-12-04']);
+  assert.deepEqual(state.buckets.plansEvents, []);
+});
+
+test('editing a weekly Rule realigns an unedited forecast and preserves its parent', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('saveRule', { id: 'weekly', title: 'Read', schedule: { kind: 'weekly', weekdays: [5] } });
+  const state = await client.execute('saveRule', { id: 'weekly', title: 'Write', schedule: { kind: 'weekly', weekdays: [6], time: '09:00' } });
+  assert.deepEqual(state.buckets.overviewPending.map(event => [event.id, event.title, event.scheduledAt]), [['event-weekly:2026-12-05', 'Write', '2026-12-05T09:00:00']]);
+});
+
+test('future countdown uses calendar dates for both Event kinds', async () => {
+  const { formatCountdown } = await import('../../WebUI/modules/board-calendar.js');
+  const now = new Date('2026-12-03T10:00:00');
+  assert.equal(formatCountdown({ kind: 'scheduled', status: 'open', scheduledAt: '2026-12-10' }, now), '7 天后');
+  assert.equal(formatCountdown({ kind: 'adhoc', status: 'open', dueAt: '2026-12-11' }, now), '12月11日');
+  assert.equal(formatCountdown({ kind: 'scheduled', status: 'open', scheduledAt: '2027-01-05' }, now), '2027年1月5日');
+});
+
+test('completed Events append chronologically with ID as a stable tie breaker', async () => {
+  let now = new Date('2026-12-03T10:00:00');
+  const client = createBoardClient({ store: empty(), clock: () => now });
+  for (const id of ['z', 'b', 'a']) await client.execute('saveEvent', { id, title: id });
+  await client.execute('completeEvent', { id: 'z' });
+  now = new Date('2026-12-03T11:00:00');
+  await client.execute('completeEvent', { id: 'b' });
+  const state = await client.execute('completeEvent', { id: 'a' });
+  assert.deepEqual(state.buckets.overviewCompleted.map(event => event.id), ['z', 'a', 'b']);
+});
+
+test('weekly forecasts respect today, skipped dates, day advancement and deactivation', async () => {
+  let now = new Date('2026-12-03T10:00:00');
+  const client = createBoardClient({ store: empty(), clock: () => now });
+  let state = await client.execute('saveRule', { id: 'weekly', title: 'Read', schedule: { kind: 'weekly', weekdays: [4, 5, 6] } });
+  assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['event-weekly:2026-12-03']);
+  await client.execute('completeEvent', { id: 'event-weekly:2026-12-03' });
+  state = await client.execute('syncCalendar');
+  assert.deepEqual(state.buckets.overviewPending, []);
+  now = new Date('2026-12-04T10:00:00');
+  state = await client.execute('syncCalendar');
+  assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['event-weekly:2026-12-04']);
+  await client.execute('archiveRecord', { id: 'event-weekly:2026-12-04' });
+  now = new Date('2026-12-05T10:00:00');
+  state = await client.execute('syncCalendar');
+  assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['event-weekly:2026-12-05']);
+  state = await client.execute('archiveRecord', { kind: 'rule', id: 'weekly' });
+  assert.deepEqual(state.buckets.overviewPending, []);
+});
+
+test('archiving a forecast keeps its Rule active and finds the next available day on sync', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('saveRule', { id: 'weekly', title: 'Read', schedule: { kind: 'weekly', weekdays: [5, 6] } });
+  await client.execute('archiveRecord', { id: 'event-weekly:2026-12-04' });
+  const state = await client.execute('syncCalendar');
+  assert.equal(state.rules[0].status, 'active');
+  assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['event-weekly:2026-12-05']);
+});

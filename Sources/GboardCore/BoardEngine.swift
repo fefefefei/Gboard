@@ -148,7 +148,12 @@ public final class BoardEngine {
                 try persist(db, table: "rules", record: rule)
                 for var event in try records(db, table: "events") where event["ruleId"] as? String == id && event["status"] as? String == "open" && event["instanceEdited"] as? Bool != true {
                     guard let scheduled = event["scheduledAt"] as? String else { continue }
-                    event = applying(rule: rule, to: event, day: String(scheduled.prefix(10)))
+                    let eventDay = String(scheduled.prefix(10))
+                    if eventDay > day(clock()), schedule["kind"] as? String == "weekly", let eventDate = date(eventDay), !(schedule["weekdays"] as? [Int] ?? []).contains(calendar.component(.weekday, from: eventDate) - 1) {
+                        try db.execute(sql: "DELETE FROM events WHERE id=?", arguments: [event["id"] as? String ?? ""])
+                        continue
+                    }
+                    event = applying(rule: rule, to: event, day: eventDay)
                     try persist(db, table: "events", record: event)
                 }
                 try syncCalendar(db, now: clock())
@@ -296,6 +301,23 @@ public final class BoardEngine {
                 cursor = next
             }
         }
+        let allEvents = try records(db, table: "events")
+        for rule in try records(db, table: "rules") where rule["status"] as? String == "active" {
+            guard let id = rule["id"] as? String, let schedule = rule["schedule"] as? [String: Any],
+                  schedule["kind"] as? String == "weekly", let todayDate = date(today) else { continue }
+            let instances = allEvents.filter { $0["ruleId"] as? String == id }
+            if instances.contains(where: { String(eventTime($0).prefix(10)) == today }) || instances.contains(where: { $0["status"] as? String == "open" && String(eventTime($0).prefix(10)) > today }) { continue }
+            let skipped = Set(rule["skippedDays"] as? [String] ?? [])
+            for offset in 1...7 {
+                guard let next = calendar.date(byAdding: .day, value: offset, to: todayDate) else { continue }
+                let nextDay = day(next), key = id + ":" + nextDay
+                guard (schedule["weekdays"] as? [Int] ?? []).contains(calendar.component(.weekday, from: next) - 1), !skipped.contains(nextDay), !usedDays.contains(key) else { continue }
+                let event: [String: Any] = ["id": "event-" + key, "kind": "scheduled", "ruleId": id, "status": "open", "instanceEdited": false, "createdAt": stamp]
+                try persist(db, table: "events", record: applying(rule: rule, to: event, day: nextDay))
+                usedDays.insert(key)
+                break
+            }
+        }
         try db.execute(sql: "INSERT INTO board_state (id,last_sync_day) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_sync_day=excluded.last_sync_day", arguments: [today])
         let purgeDays = archivePurgeDays()
         if purgeDays > 0, let cutoff = calendar.date(byAdding: .day, value: -purgeDays, to: now) {
@@ -417,13 +439,13 @@ public final class BoardEngine {
             let rightCreated = right["createdAt"] as? String ?? ""
             return leftCreated == rightCreated ? recordID(left) < recordID(right) : leftCreated > rightCreated
         }
-        let futureTier = onTime.filter { $0["kind"] as? String == "adhoc" && String(eventTime($0).prefix(10)) > today && $0["reopenedOn"] as? String != today }.sorted(by: eventTimeAscending)
-        let completed = events.filter { $0["status"] as? String == "completed" && ($0["completedAt"] as? String).map { String($0.prefix(10)) } == today }.sorted { ($0["completedAt"] as? String ?? "", recordID($0)) > ($1["completedAt"] as? String ?? "", recordID($1)) }
+        let futureTier = onTime.filter { String(eventTime($0).prefix(10)) > today && $0["reopenedOn"] as? String != today }.sorted(by: eventTimeAscending)
+        let completed = events.filter { $0["status"] as? String == "completed" && ($0["completedAt"] as? String).map { String($0.prefix(10)) } == today }.sorted { ($0["completedAt"] as? String ?? "", recordID($0)) < ($1["completedAt"] as? String ?? "", recordID($1)) }
         let archivedEvents = events.filter { $0["status"] as? String == "archived" }
         let archivedRules = rules.filter { $0["status"] as? String == "archived" }
         let archived = (archivedRules + archivedEvents.filter { $0["completedAt"] as? String == nil }).sorted { ($0["archivedAt"] as? String ?? "", recordID($0)) > ($1["archivedAt"] as? String ?? "", recordID($1)) }
         let history = archivedEvents.filter { $0["completedAt"] as? String != nil }.sorted { ($0["completedAt"] as? String ?? "", recordID($0)) > ($1["completedAt"] as? String ?? "", recordID($1)) }
-        return ["overviewPending": todayTier + anytimeTier + futureTier, "overviewCompleted": completed, "overdue": overdue, "plansRules": rules.filter { $0["status"] as? String == "active" }, "plansEvents": futureTier, "archiveRecords": archived, "archiveCompleted": history]
+        return ["overviewPending": todayTier + anytimeTier + futureTier, "overviewCompleted": completed, "overdue": overdue, "plansRules": rules.filter { $0["status"] as? String == "active" }, "plansEvents": futureTier.filter { $0["kind"] as? String == "adhoc" }, "archiveRecords": archived, "archiveCompleted": history]
     }
 
     private func eventTime(_ event: [String: Any]) -> String { event["scheduledAt"] as? String ?? event["dueAt"] as? String ?? "" }

@@ -50,6 +50,11 @@ function createPreviewBoardAdapter({ store, clock }) {
       for (const key of ['time', 'remindTime']) if (schedule[key] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule[key])) fail('Invalid Rule time');
       if (rule.reminderLevel === 'alert' && !schedule.remindTime && !schedule.time) fail('An alert Rule requires a reminder time');
       if (old) Object.assign(old, rule); else state.rules.push(rule);
+      state.events = state.events.filter(event => {
+        if (event.ruleId !== id || event.status !== 'open' || event.instanceEdited || event.scheduledAt.slice(0, 10) <= formatYMD(now)) return true;
+        const date = new Date(`${event.scheduledAt.slice(0, 10)}T00:00:00`);
+        return schedule.kind !== 'weekly' || schedule.weekdays.includes(date.getDay());
+      });
       state.events.filter(event => event.ruleId === id && event.status === 'open' && !event.instanceEdited).forEach(event => applyRule(event, rule));
       synchronize(now);
       return;

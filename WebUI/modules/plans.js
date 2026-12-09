@@ -4,7 +4,7 @@ import { registerFocusLists, renderRecordContent, renderRecordSection } from './
 
 function renderPlans(container) {
   const rules = boardState.store.buckets.plansRules;
-  const { future } = getBuckets();
+  const { plansEvents: future } = getBuckets();
   container.innerHTML = `
     <div class="subview-card" data-module="plans">
       ${renderRecordContent('计划', 'plans',
