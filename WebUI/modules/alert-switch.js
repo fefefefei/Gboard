@@ -5,6 +5,7 @@ import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
 import { syncTransient, viewDisposers } from './view-effects.js';
 import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
 import { mountScheduleCalendarPanel } from './schedule-calendar.js';
+import { createNumberDial } from './number-dial.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
 import { mountBellButton } from './bell-button.js';
@@ -298,44 +299,44 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
 
 const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
 
-function mountSchedulePages(pages, currentPanel, setPanel, dismissCalendar) {
+function mountSchedulePages(pages, currentPanel, setPanel, dial) {
   const date = pages.querySelector('.schedule-date-page');
   const time = pages.querySelector('.analog-clock');
   const heading = pages.querySelector('.schedule-date-heading');
-  const spring = mk(Number(currentPanel() === 'time'), TOKENS.fade);
+  const spring = mk(Number(currentPanel() === 'time'), TOKENS.soft);
   let previousProgress;
   let previousTarget;
   let previousShift;
   function paint() {
     const progress = clamp(spring.x, 0, 1);
-    const shift = engine.reduceMotion ? 0 : 10;
+    const shift = engine.reduceMotion ? 0 : 24;
     if (previousProgress === f2(progress) && previousTarget === spring.t && previousShift === shift) return;
     previousProgress = f2(progress);
     previousTarget = spring.t;
     previousShift = shift;
     date.style.opacity = f2(1 - progress);
     time.style.opacity = f2(progress);
-    date.style.translate = `${f2(-progress * shift)}px`;
-    time.style.translate = `${f2((1 - progress) * shift)}px`;
+    date.style.translate = `${f2(-progress * shift)}%`;
+    time.style.translate = `${f2((1 - progress) * shift)}%`;
     date.style.visibility = progress >= 0.995 && spring.t === 1 ? 'hidden' : '';
     time.style.visibility = progress <= 0.005 && spring.t === 0 ? 'hidden' : '';
     heading.style.opacity = date.style.opacity;
+    heading.style.translate = date.style.translate;
     heading.style.visibility = date.style.visibility;
     heading.inert = date.inert = spring.t === 1;
     time.inert = spring.t === 0;
   }
   const toggle = mountToggleSwitch(pages.querySelector('.schedule-page-switch'), SCHEDULE_PAGES, currentPanel, panel => {
-    dismissCalendar();
+    dial.close();
     setPanel(panel);
     spring.t = Number(panel === 'time');
     paint();
-  }, { autoElastic: false, autoDispose: false });
+  }, { autoDispose: false });
   engine.frameHooks.add(paint);
   paint();
   return {
     sync: () => toggle.syncElastic(true),
     dispose() {
-      dismissCalendar();
       toggle.dispose();
       engine.frameHooks.delete(paint);
       engine.springs.delete(spring);
@@ -361,7 +362,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let flightKey = null;
   let settleClock = null;
   let pageControls = null;
-  let dismissCalendar = null;
+  let dial = null;
   const captureCard = key => {
     try {
       settleClock?.();
@@ -395,9 +396,9 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
 
   function renderCardContent(key) {
     pageControls?.dispose();
-    pageControls = null;
-    dismissCalendar = null;
-    settleClock = null;
+    settleClock?.();
+    dial?.dispose();
+    pageControls = settleClock = dial = null;
     if (key === 'weekdays') {
       card.innerHTML = `
         <div class="schedule-card-weekdays" role="group" aria-label="每周触发日">
@@ -422,6 +423,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     const timeField = { due: 'dueTime', reminder: 'reminderTime', recurringReminder: 'recurringRemindTime' }[key];
     const allowAllDay = key === 'due';
     const clockHtml = renderAnalogClock(allowAllDay);
+    dial = createNumberDial(card);
     if (key === 'recurringReminder') {
       card.innerHTML = clockHtml;
     } else {
@@ -439,18 +441,18 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       const pages = card.querySelector('.schedule-pages');
       const heading = pages.querySelector('.schedule-date-heading');
       const datePage = pages.querySelector('.schedule-date-page');
-      dismissCalendar = mountScheduleCalendarPanel(heading, datePage, d[dateField], formatYMD(simNow()), value => {
+      mountScheduleCalendarPanel(heading, datePage, d[dateField], formatYMD(simNow()), value => {
         change(dateField, value);
         sync();
         clearError();
-      });
+      }, dial);
       pageControls = mountSchedulePages(pages, () => activePanels[key], panel => {
         activePanels[key] = panel;
-      }, dismissCalendar);
+      }, dial);
     }
     const clock = allowAllDay ? dueClock : createAnalogClock(d[timeField], value => setTime(timeField, value),
       { allowAllDay: false, minuteStep: 1 });
-    settleClock = mountAnalogClock(card.querySelector('.analog-clock'), clock);
+    settleClock = mountAnalogClock(card.querySelector('.analog-clock'), clock, dial);
   }
 
   function openCard(key) {
@@ -494,8 +496,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
 
   function closeCard(immediate = false, returnTarget = null) {
     if (!openCardKey && card.hidden) return;
+    dial?.close(true);
     if (flightReady && phase === 1 && openCardKey) flightReady = captureCard(openCardKey);
-    dismissCalendar?.();
     if (flightReady && returnTarget) genie.retarget(returnTarget, genieProgress());
     openCardKey = null;
     syncTransient(closeCard, false);
@@ -619,6 +621,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   card.addEventListener('click', e => e.stopPropagation());
   viewDisposers.push(() => {
     pageControls?.dispose();
+    settleClock?.();
+    dial?.dispose();
     genie?.dispose();
     engine.frameHooks.delete(drawCard);
     engine.frameHooks.delete(drawMode);

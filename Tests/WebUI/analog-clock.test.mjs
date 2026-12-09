@@ -47,3 +47,16 @@ test('reminder clock preserves a required time and adjusts one minute at a time'
   assert.equal(clock.snapshot().display, '12:01');
   assert.equal(draft.prepareSave().payload.event.remindAt, '2026-12-03T12:01:00');
 });
+
+test('number dial previews show the adjacent times with the clock step and wrap', () => {
+  const clock = createAnalogClock('23:55');
+  assert.equal(clock.valueAt('hour', 1), '00');
+  assert.equal(clock.valueAt('minute', 1), '00');
+  clock.toggle();
+  assert.equal(clock.valueAt('minute', -1), '50');
+  assert.equal(clock.snapshot().display, '--:--');
+
+  const reminder = createAnalogClock('00:00', undefined, { allowAllDay: false, minuteStep: 1 });
+  assert.equal(reminder.valueAt('minute', -1), '59');
+  assert.equal(reminder.valueAt('minute', 1), '01');
+});

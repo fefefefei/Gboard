@@ -1,11 +1,10 @@
 import { formatYMD, weekdayNames } from './calendar.js';
 import { clamp } from './motion.js';
-import { syncTransient } from './view-effects.js';
 
 const firstYear = 1000;
 const lastYear = 9999;
 
-function mountCalendarWheel(surface, step, { pixelsPerStep = 12, maxSteps = 1, interval = 0 } = {}) {
+function mountCalendarWheel(surface, step) {
   let travel = 0;
   let previousAt = -Infinity;
   let lastStepAt = -Infinity;
@@ -17,36 +16,30 @@ function mountCalendarWheel(surface, step, { pixelsPerStep = 12, maxSteps = 1, i
     if (event.timeStamp - previousAt > 150 || Math.sign(delta) !== Math.sign(travel)) travel = 0;
     previousAt = event.timeStamp;
     travel += delta;
-    const steps = clamp(Math.trunc(travel / pixelsPerStep), -maxSteps, maxSteps);
-    if (!steps || event.timeStamp - lastStepAt < interval) return;
+    if (Math.abs(travel) < 12 || event.timeStamp - lastStepAt < 110) return;
+    const direction = Math.sign(travel);
     travel = 0;
     lastStepAt = event.timeStamp;
-    step(steps);
+    step(direction);
   }, { passive: false });
 }
 
-function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSelect) {
+function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSelect, dial) {
   const initial = new Date(`${initialDate || todayYmd}T00:00:00`);
   let year = initial.getFullYear();
   let month = initial.getMonth();
   let selected = initialDate;
-  let picker = null;
   const pickerBounds = { year: [firstYear, lastYear], month: [1, 12] };
   const labels = { year: '年', month: '月' };
   const headings = Object.keys(labels);
   heading.innerHTML = `
     <div class="cal-title">
-      ${headings.map(part => `<button type="button" class="tabular" data-cal-part="${part}" aria-expanded="false" aria-controls="scheduleDateWheel"></button>`).join('')}
+      ${headings.map(part => `<button type="button" class="tabular" data-cal-part="${part}"></button>`).join('')}
     </div>`;
-  panel.innerHTML = `
-    <div class="cal-body">
-      <div class="cal-grid" role="group"></div>
-      <div class="cal-wheel tabular" id="scheduleDateWheel" role="spinbutton" tabindex="0" hidden></div>
-    </div>`;
+  panel.innerHTML = '<div class="cal-grid" role="group"></div>';
   const grid = panel.querySelector('.cal-grid');
-  const wheel = panel.querySelector('.cal-wheel');
   const buttons = Object.fromEntries(headings.map(part => [part, heading.querySelector(`[data-cal-part="${part}"]`)]));
-  const value = part => part === 'year' ? year : month + 1;
+  const monthAt = offset => ((month + offset) % 12 + 12) % 12 + 1;
 
   function render() {
     buttons.year.textContent = `${year}年`;
@@ -64,39 +57,19 @@ function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSel
         const isSelected = ymd === selected;
         return `<button type="button" class="cal-day tabular ${outside ? 'outside' : ''} ${ymd === todayYmd ? 'today' : ''} ${isSelected ? 'on' : ''}" data-cal-date="${ymd}" aria-label="${ymd}" aria-pressed="${isSelected}">${date.getDate()}</button>`;
       }).join('');
-    for (const part of headings) buttons[part].setAttribute('aria-expanded', String(picker === part));
-    wheel.hidden = !picker;
-    grid.inert = Boolean(picker);
-    if (!picker) return;
-    const center = value(picker);
-    const [min, max] = pickerBounds[picker];
-    wheel.setAttribute('aria-label', labels[picker]);
-    wheel.setAttribute('aria-valuemin', min);
-    wheel.setAttribute('aria-valuemax', max);
-    wheel.setAttribute('aria-valuenow', center);
-    wheel.innerHTML = Array.from({ length: 5 }, (_, i) => {
-      const option = center + i - 2;
-      if (option < min || option > max) return '<span></span>';
-      return `<button type="button" tabindex="-1" class="cal-wheel-item ${option === center ? 'on' : ''}" data-cal-value="${option}">${option}${labels[picker]}</button>`;
-    }).join('');
   }
 
-  function dismiss(focus = true) {
-    if (!picker) return;
-    const button = buttons[picker];
-    picker = null;
-    syncTransient(dismiss, false);
-    render();
-    if (focus) button.focus({ preventScroll: true });
-  }
   for (const part of headings) {
-    buttons[part].addEventListener('click', () => {
-      if (picker === part) dismiss();
-      else {
-        picker = part;
-        syncTransient(dismiss, true);
+    const [min, max] = pickerBounds[part];
+    dial.bind(buttons[part], {
+      option(offset) {
+        const next = part === 'year' ? year + offset : monthAt(offset);
+        return next < min || next > max ? '' : `${next}${labels[part]}`;
+      },
+      step(steps) {
+        if (part === 'year') year = clamp(year + steps, min, max);
+        else month = monthAt(steps) - 1;
         render();
-        wheel.focus({ preventScroll: true });
       }
     });
   }
@@ -108,32 +81,7 @@ function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSel
     render();
   }
 
-  function browsePart(next) {
-    if (!picker) return;
-    const [min, max] = pickerBounds[picker];
-    if (picker === 'year') year = clamp(next, min, max);
-    else month = clamp(next, min, max) - 1;
-    render();
-  }
-
-  for (const surface of [heading, panel]) mountCalendarWheel(surface, browseMonths, { interval: 110 });
-  mountCalendarWheel(wheel, steps => browsePart(value(picker) + steps), { pixelsPerStep: 24, maxSteps: 10 });
-  wheel.addEventListener('keydown', event => {
-    const direction = { ArrowUp: -1, ArrowDown: 1, PageUp: -5, PageDown: 5 }[event.key];
-    if (direction) {
-      event.preventDefault();
-      browsePart(value(picker) + direction);
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      dismiss();
-    }
-  });
-  wheel.addEventListener('click', event => {
-    const button = event.target.closest('[data-cal-value]');
-    if (!button) return;
-    browsePart(Number(button.dataset.calValue));
-    dismiss();
-  });
+  for (const surface of [heading, panel]) mountCalendarWheel(surface, browseMonths);
   grid.addEventListener('click', event => {
     const button = event.target.closest('[data-cal-date]');
     if (!button) return;
@@ -146,7 +94,6 @@ function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSel
     grid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
   });
   render();
-  return () => dismiss(false);
 }
 
 export { mountScheduleCalendarPanel };
