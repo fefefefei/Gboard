@@ -15,15 +15,3 @@
 ### Domain docs
 
 单上下文布局（仓库根目录的 `GLOSSARY.md` + `docs/adr/`）。详见 `docs/agents/domain.md`。
-
-### Testing
-
-运行、增改测试或执行 UI/UX 与业务交付验证前，阅读根目录 `TESTING_STANDARDS.md`。
-
-### Agent docs
-
-仓内面向 Agent 的规范文档只写可执行规则与正例，不写分工元说明、长篇背景论述与外部参考链接。
-
-### Coding standards
-
-编写或审查 Gboard UI、动效与领域代码前，阅读根目录 `CODING_STANDARDS.md`。
