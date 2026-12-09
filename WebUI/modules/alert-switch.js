@@ -2,7 +2,8 @@ import { mountGenie } from './schedule-genie.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { syncTransient, viewDisposers } from './view-effects.js';
+import { mountElasticSegmented, syncTransient, viewDisposers } from './view-effects.js';
+import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
 import { mountBellButton } from './bell-button.js';
@@ -96,10 +97,24 @@ function mountScheduleCalendar(button, initial) {
   return on => { target = Number(on); };
 }
 
+let gooMaskId = 0;
 function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = false } = {}) {
   const svg = surface.querySelector('.goo-fluid');
   const bridge = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  svg.appendChild(bridge);
+  const mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
+  const maskBackground = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  const anchorCutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  const pullCutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  mask.id = `goo-mask-${++gooMaskId}`;
+  maskBackground.setAttribute('x', '-100%');
+  maskBackground.setAttribute('y', '-100%');
+  maskBackground.setAttribute('width', '300%');
+  maskBackground.setAttribute('height', '300%');
+  maskBackground.setAttribute('fill', 'white');
+  for (const cutout of [anchorCutout, pullCutout]) cutout.setAttribute('fill', 'black');
+  mask.append(maskBackground, anchorCutout, pullCutout);
+  svg.append(mask, bridge);
+  bridge.setAttribute('mask', `url(#${mask.id})`);
   const slot = pullBtn.parentElement;
   const icon = pullBtn.firstElementChild;
   const spring = mk(Number(initial), initial ? TOKENS.gooOut : TOKENS.gooIn);
@@ -110,11 +125,11 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
 
   function clearSyncStyles() {
     if (!fromSegmentRight) {
-      anchor.style.removeProperty('background');
+      anchor.style.removeProperty('--button-fill');
       anchor.style.removeProperty('color');
       anchor.style.removeProperty('transition');
     }
-    pullBtn.style.removeProperty('background');
+    pullBtn.style.removeProperty('--button-fill');
     pullBtn.style.removeProperty('color');
     pullBtn.style.removeProperty('transition');
     bridge.style.removeProperty('fill');
@@ -141,6 +156,11 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     }
     const c1 = { x: ax - frame.left, y: ay - frame.top };
     const c2 = { x: cx - frame.left, y: cy - frame.top };
+    for (const [cutout, point] of [[anchorCutout, c1], [pullCutout, c2]]) {
+      cutout.setAttribute('cx', point.x);
+      cutout.setAttribute('cy', point.y);
+      cutout.setAttribute('r', r);
+    }
     const u = d < totalR ? Math.acos(clamp(d / totalR, -1, 1)) : 0;
     const angle = Math.atan2(dy, dx);
     const spread = Math.PI / 2;
@@ -212,13 +232,13 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     if (icon) icon.style.opacity = f2(clamp((t - 0.35) / 0.45, 0, 1));
     if (!fromSegmentRight) {
       const mix = clamp(t / 0.9, 0, 1) * 100;
-      const fill = `color-mix(in srgb, var(--inverse) ${f2(mix)}%, var(--btn-solid))`;
+      const fill = `color-mix(in srgb, var(--inverse) ${f2(mix)}%, var(--glass-fill))`;
       const ink = `color-mix(in srgb, var(--on-inverse) ${f2(mix)}%, ${offColor})`;
       anchor.style.transition = animTransition;
       pullBtn.style.transition = animTransition;
-      anchor.style.background = fill;
+      anchor.style.setProperty('--button-fill', fill);
       anchor.style.color = ink;
-      pullBtn.style.background = fill;
+      pullBtn.style.setProperty('--button-fill', fill);
       pullBtn.style.color = ink;
       bridge.style.fill = fill;
     }
@@ -340,6 +360,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let openCardKey = null;
   let calMonth = null;
   let oncePanel = 'date';
+  const dueClock = createAnalogClock(d.dueTime, value => { change('dueTime', value); sync(); clearError(); });
   let modeSettled = false;
   let visualFreq = d.scheduleKind;
 
@@ -419,6 +440,52 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       card.innerHTML = renderTimePanelHtml(cfg.value(), false);
       bindTimePanel(cfg);
       if (scrollIntoView) requestAnimationFrame(scrollTimeSelection);
+      return;
+    }
+    if (key === 'due') {
+      if (!calMonth) calMonth = parseYM(d.dueDate);
+      card.innerHTML = `
+        <div class="schedule-card-tabs seg-pills" role="group" aria-label="排期选择">
+          <button type="button" class="seg-pill ${oncePanel === 'date' ? 'on' : ''}" data-schedule-panel="date" aria-pressed="${oncePanel === 'date'}">日期</button>
+          <button type="button" class="seg-pill ${oncePanel === 'time' ? 'on' : ''}" data-schedule-panel="time" aria-pressed="${oncePanel === 'time'}">时刻</button>
+        </div>
+        <div class="schedule-due-pages" data-panel="${oncePanel}">
+          <div class="schedule-date-page"></div>
+          ${renderAnalogClock()}
+        </div>`;
+      const tabs = card.querySelector('.schedule-card-tabs');
+      const pages = card.querySelector('.schedule-due-pages');
+      const elastic = mountElasticSegmented(tabs);
+      tabs.querySelectorAll('[data-schedule-panel]').forEach(btn => btn.addEventListener('click', () => {
+        oncePanel = btn.dataset.schedulePanel;
+        pages.dataset.panel = oncePanel;
+        tabs.querySelectorAll('[data-schedule-panel]').forEach(option => {
+          const on = option === btn;
+          option.classList.toggle('on', on);
+          option.setAttribute('aria-pressed', String(on));
+        });
+        elastic?.sync(false);
+      }));
+      const datePage = card.querySelector('.schedule-date-page');
+      const renderDate = () => {
+        datePage.innerHTML = renderCalendarPanelHtml(d.dueDate, calMonth.year, calMonth.month, todayYmd);
+        datePage.querySelectorAll('[data-cal-nav]').forEach(btn => btn.addEventListener('click', () => {
+          const nav = btn.dataset.calNav;
+          if (nav === 'today') calMonth = parseYM(todayYmd);
+          else {
+            const shifted = new Date(calMonth.year, calMonth.month + Number(nav), 1);
+            calMonth = { year: shifted.getFullYear(), month: shifted.getMonth() };
+          }
+          renderDate();
+        }));
+        datePage.querySelectorAll('[data-cal-date]').forEach(btn => btn.addEventListener('click', () => {
+          change('dueDate', btn.dataset.calDate);
+          calMonth = parseYM(d.dueDate);
+          sync(); clearError(); renderDate();
+        }));
+      };
+      renderDate();
+      mountAnalogClock(card.querySelector('.analog-clock'), dueClock);
       return;
     }
     const isDue = key === 'due';
