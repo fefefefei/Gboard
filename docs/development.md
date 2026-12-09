@@ -6,8 +6,6 @@
 
 远程 `origin/main` 是已集成代码的权威来源。每项开发开始前先读取工作区状态，再执行 `git fetch origin main`；本地 `main` 只用 `git pull --ff-only origin main` 更新。存在未提交改动或分叉时先保留现场并说明原因，不用重置、强推或自动 stash 清理工作区。
 
-除维护者明确指定的小改外，开发先关联或建立 GitHub issue。认领以 issue 的 assignee 为准；`ready-for-agent` 表示规格已明确，不表示已经认领。认领后，从最新 `origin/main` 开 `codex/issue<编号>-<主题>` 短命分支，一项任务对应一个分支和 PR。需要隔离工作区时使用 worktree；Codex worktree 放在 `/Users/binqiuyu/.codex/worktrees/<主题>/Gboard`，并关联到当前会话。
-
 只有维护者在当前任务中明确指定的小改，才直接修改 `main`、提交并推送。Agent 不自行根据改动行数、文件类型或风险大小授予直推例外。直推也要先完成 `static` 与 `unit` 检查，并在推送后跟进 GitHub CI。
 
 ## 本地开发与提交
