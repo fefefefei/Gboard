@@ -1,17 +1,14 @@
 ---
 name: verify
-description: "Run isolated runtime verification for Gboard after implementation/code-review, on a bug fix, or before opening a PR: dispatch a fresh verifier subagent (preferring a cheaper model), drive real entry points, enforce cleanup, emit VERIFIED/FAILED/UNVERIFIABLE verdicts, and write a standalone HTML report under build/verify/<run-id>/report.html."
+description: "Verify Gboard at runtime when asked to run or reproduce behavior, or before delivering core logic, bridge, system service, UI/UX, or animation changes under docs/development.md."
 ---
 
 # Verify Gboard
 
-按 [VERIFICATION_STANDARDS.md](../../../VERIFICATION_STANDARDS.md) 执行 Layer 3 运行时验证。阅读代码只给出假设，真实运行才给出裁决。
+按 [VERIFICATION_STANDARDS.md](../../../VERIFICATION_STANDARDS.md) 确定覆盖范围、证据和裁决。
 
-## 执行步骤
-
-1. **Subagent & Read-Only Judge**：在独立上下文子 Agent 中执行验证（优先使用较便宜/低阶模型，如 `flash`）。**严禁修改任何仓库源码或测试文件**，只负责运行、取证、清场、生成报告与输出裁决。
-2. **Pin Run ID & Combination**：生成 `run-id`（`YYYYMMDD-HHMMSS-<short-sha>`）并锁定当前 `commit`（工作区有未提交改动时带 `-dirty`）。读取 `git diff origin/main...HEAD`，判定本次改动面组合（纯文档 / 纯内部重构 / 核心逻辑、桥接或系统服务 / UI、UX 或动效）及所需验证的真实用户入口；只运行改动面所需组合，不盲跑无关矩阵。若为缺陷修复，执行配对验证（修复前 `FAILED`，修复后 `VERIFIED`）。
-3. **Drive Real Entry Points & Collect Deterministic Observables**：通过真实入口执行 `scripts/test.sh`（`static` / `unit` / `ci`）及改动面所需的 `python3 scripts/preview.py --port <port>` 或 `bash scripts/run-dev.sh`（等待 `[GBOARD_READY]` 信号后再操作）。断言只认确定性可观测产物：命令退出码、通过/失败用例数、控制台与未捕获运行时报错零记录、文件或数据库状态变化、窄/宽窗口尺寸与动效三态（展开、收起、中途反向）截图。严禁凭读代码或口头推断宣称通过；当前环境缺失前置能力而无法覆盖的项标记为 `UNVERIFIABLE` 并说明原因。
-4. **Isolation Audit & Mandatory Cleanup**：核对未触碰正式版 `/Applications/Gboard.app` 与正式数据目录 `~/Library/Application Support/Gboard/`（测试用 `.test`，开发实跑用 `.dev` 与 `Gboard-Dev/`）。无论通过或失败，强制终止本轮启动的所有 `preview.py` 与开发版 `Gboard` 进程，清理报告目录外的临时文件，仅将截图、日志与 HTML 报告留档在 `build/verify/<run-id>/`。
-5. **Verdicts & Standalone HTML Report**：逐条记录 `VERIFIED` / `FAILED` / `UNVERIFIABLE`；若为修复后复验，必须追踪并对比此前 `FAILED` 断言在本轮是否已转为 `VERIFIED`。按 `VERIFICATION_STANDARDS.md` §3 规范生成单页自包含的 `build/verify/<run-id>/report.html`（含顶部 Verdict 徽章、commit/组合信息、多轮状态追踪、命令退出码与测试摘要、内嵌截图、隔离与清场账单、以及独立汇总的 `UNVERIFIABLE` 清单）。
-6. **Return Verdict to Caller**：向调用方返回最终 Verdict、绑定 `commit` 与改动面组合、三态计数、失败断言明细（如有）、`build/verify/<run-id>/report.html` 路径，以及可直接贴入 `/pr` `## Evidence` 的 3–5 行精简文本摘要。若返回 `FAILED`，由主会话交回修复者定向修改并按 `VERIFICATION_STANDARDS.md` §1 的返工与熔断规则重验。
+1. **定范围。** 主 Agent 确认基准、被测提交和真实用户入口。交付门禁验证拟交付的干净提交。按用户要求验证未提交改动时，记录 HEAD、暂存与未暂存差异、相关未跟踪文件及其内容摘要；验证期间使用同一份快照。分轮取证时给每轮分配独立目录 `build/verify/<run-id>/`。
+2. **派发。** 主 Agent 将快照、验证范围和证据目录交给独立上下文子 Agent。验证者保持源码和测试只读。缺陷修复使用同一场景验证修复前和修复后两个版本。
+3. **执行并取证。** 通过 `scripts/test.sh` 运行受影响检查。WebUI 可用无缓存的 `python3 scripts/preview.py --port <port>`；涉及原生窗口、桥接或系统服务时使用 `bash scripts/run-dev.sh` 或实机。XCTest 使用 `.test` 身份。实跑使用 `.dev` 身份和 `Gboard-Dev/` 数据目录，等到本轮的 `[GBOARD_READY]` 再操作。按 Standard 记录每项场景、裁决和证据，原始日志与截图留在本轮目录。
+4. **清场并回传。** 在通过、失败或中断时，终止本轮启动的进程，清理本轮创建的临时文件，保留证据和清场记录。子 Agent 向主 Agent 只用纯文本列出失败项和无法验证项。每项写明场景、复现步骤、预期、实际或缺失能力，以及证据位置。没有问题时回复「未发现问题」。完整验证记录留在本轮证据目录。
+5. **人工交付。** 主 Agent 在向用户报告验证结果时，读取各轮记录并生成单页自包含 HTML `build/verify/<run-id>/report.html`，按 Standard 补齐证据和仍需人工终审的项目，并把报告链接交给用户。返工与重验按 [开发流程](../../../docs/development.md#verification) 执行。
