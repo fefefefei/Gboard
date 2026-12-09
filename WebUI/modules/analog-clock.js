@@ -64,18 +64,19 @@ function mountAnalogClock(panel, clock) {
         return;
       }
       const height = el.clientHeight;
+      const rollOptions = { duration: 180, easing: 'ease-out', fill: 'forwards' };
       old.forEach(digit => {
         const offset = new DOMMatrixReadOnly(getComputedStyle(digit).transform).m42;
         digit.getAnimations().forEach(animation => animation.cancel());
         const animation = digit.animate([
           { transform: `translateY(${offset}px)` },
           { transform: `translateY(${offset - direction * height}px)` }
-        ], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+        ], rollOptions);
         animation.onfinish = () => digit.remove();
       });
       el.appendChild(next);
       next.animate([{ transform: `translateY(${direction * 100}%)` }, { transform: 'translateY(0)' }],
-        { duration: 180, easing: 'ease-out', fill: 'forwards' });
+        rollOptions);
     });
   }
   function wheel(el, step) {
