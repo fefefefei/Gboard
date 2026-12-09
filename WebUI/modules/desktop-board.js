@@ -9,7 +9,6 @@ import { renderEditorView } from './event-editor.js';
 import { renderSettingsView } from './app-settings.js';
 import { disposeViewEffects } from './view-effects.js';
 import { focusDeck } from './focus-card.js';
-import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
@@ -46,7 +45,6 @@ function renderCurrentView() {
   const scroll = new Map([...viewState.activePane.querySelectorAll('[data-scroll]')].map(el => [el.dataset.scroll, el.scrollTop]));
   viewRenderers[ui.view](viewState.activePane);
   viewState.activePane.querySelectorAll('[data-scroll]').forEach(el => { el.scrollTop = scroll.get(el.dataset.scroll) || 0; });
-  perspectiveDock.updateBadges();
   updateTopBarUI();
   renderInspectorOnly();
 }

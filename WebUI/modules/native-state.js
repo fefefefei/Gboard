@@ -48,12 +48,10 @@ function applyNativeState(payload) {
   setTheme(boardState.store.prefs.theme);
   if (ui.view === 'editor') {
     if (tagsChanged) ui.syncTagPicker?.();
-    perspectiveDock.updateBadges();
     updateTopBarUI();
     renderInspectorOnly();
   } else if (ui.view === 'settings') {
     syncNativeSettings();
-    perspectiveDock.updateBadges();
     updateTopBarUI();
   } else if (ui.view === 'overdue' && !getBuckets().overdue.length) switchWindowView(perspectiveDock.selectedKey());
   else renderCurrentView();

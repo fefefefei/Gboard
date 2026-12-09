@@ -1,7 +1,7 @@
 import { ICONS } from './icons.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
 import { renderInspectorOnly } from './inspector.js';
-import { boardState, ui } from './state.js';
+import { ui } from './state.js';
 
 let perspectiveDock;
 function mountPerspectiveDock({ switchWindowView }) {
@@ -108,10 +108,9 @@ function mountPerspectiveDock({ switchWindowView }) {
     }
   }
 
-  function updateBadges() {
-    const arcCount = boardState.store.rules.filter(r => r.status === 'archived').length + boardState.store.events.filter(e => e.status === 'archived').length;
-    btns[VIEWS.findIndex(view => view.key === 'archive')].classList.toggle('has-dot', arcCount > 0);
-  }
+  dock.addEventListener('click', e => {
+    if (!expanded && !e.target.closest('button')) btns[active].click();
+  });
 
   btns.forEach((b, i) => {
     b.addEventListener('pointerenter', () => { hoverIdx = i; });
@@ -177,7 +176,6 @@ function mountPerspectiveDock({ switchWindowView }) {
     });
   }
 
-  updateBadges();
   perspectiveDock = {
     isExpanded: () => expanded,
     selectedKey: () => VIEWS[active].key,
@@ -186,7 +184,6 @@ function mountPerspectiveDock({ switchWindowView }) {
       const idx = VIEWS.findIndex(v => v.key === key);
       if (idx >= 0) selectIndex(idx, keepOpen);
     },
-    updateBadges,
     frameRender,
     telemetry: () => ({ w: W.x, stripX: stripX.x, expanded })
   };

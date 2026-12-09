@@ -5,7 +5,8 @@
   height: 40px;
   padding: 0;
   border-radius: 50%;
-  background: var(--glass-fill);
+  --button-fill: var(--glass-fill);
+  background: transparent;
   color: var(--text);
   display: inline-flex;
   align-items: center;
@@ -13,33 +14,45 @@
   cursor: pointer;
   position: relative;
   flex-shrink: 0;
-  transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease, opacity 0.16s ease;
+  transition: color 0.16s ease, opacity 0.16s ease;
 }
-.sym-btn:not(:disabled):hover { background: var(--fill-2); transform: scale(1.06); }
-.sym-btn:not(:disabled):active { transform: scale(0.88); }
+.sym-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--button-fill);
+  pointer-events: none;
+}
+.sym-btn::after, .sym-btn::before, .sym-btn svg {
+  scale: var(--button-scale, 1);
+  transition: scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.16s ease;
+}
+.sym-btn:not(:disabled):hover { --button-fill: var(--fill-2); --button-scale: 1.06; }
+.sym-btn:not(:disabled):active { --button-scale: 0.88; }
 .sym-btn.sm { width: 32px; height: 32px; }
 .sym-btn.md { width: var(--symbol-medium); height: var(--symbol-medium); }
 .sym-btn.lg { width: 38px; height: 38px; }
 .sym-btn.primary,
 .sym-btn.active-tool,
 .sym-btn.on,
-.sym-btn.goo-pull-btn { background: var(--inverse); color: var(--on-inverse); }
-.sym-btn.goo-pull-btn { transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sym-btn.goo-pull-btn { --button-fill: var(--inverse); color: var(--on-inverse); }
 .sym-btn.primary:not(:disabled):hover,
 .sym-btn.active-tool:not(:disabled):hover,
 .sym-btn.on:not(:disabled):hover,
-.sym-btn.goo-pull-btn:not(:disabled):hover { background: var(--inverse); color: var(--on-inverse); transform: scale(1.06); }
-.sym-btn.celebrate { background: var(--green); color: var(--on-accent); }
-.sym-btn.celebrate:not(:disabled):hover { background: var(--green); color: var(--on-accent); }
-.sym-btn.danger { background: var(--overdue-wash); color: var(--text); }
-.sym-btn.danger:not(:disabled):hover { background: var(--overdue-wash-hover); }
-.sym-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+.sym-btn.goo-pull-btn:not(:disabled):hover { --button-fill: var(--inverse); color: var(--on-inverse); }
+.sym-btn.celebrate { --button-fill: var(--green); color: var(--on-accent); }
+.sym-btn.celebrate:not(:disabled):hover { --button-fill: var(--green); color: var(--on-accent); }
+.sym-btn.danger { --button-fill: var(--overdue-wash); color: var(--text); }
+.sym-btn.danger:not(:disabled):hover { --button-fill: var(--overdue-wash-hover); }
+.sym-btn:disabled { opacity: 0.35; cursor: default; }
 .sym-btn svg {
+  position: relative; z-index: 1;
   width: 17px; height: 17px;
   stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
   fill: none; pointer-events: none;
-  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .sym-btn.active-tool svg { transform: rotate(45deg); }
 .sym-btn.rotate-open svg { transform: rotate(45deg); }
