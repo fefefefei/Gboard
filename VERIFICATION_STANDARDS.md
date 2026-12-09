@@ -1,7 +1,5 @@
 # Gboard Verification Standards
 
-本文件是四层质量架构、运行时验证、统一检查命令与取证报告的唯一基准，与 [CODING_STANDARDS.md](CODING_STANDARDS.md) 平级并互相引用；分支、PR 与发布流程见 [docs/development.md](docs/development.md)。
-
 ## 1. 四层质量架构（与开发历程解耦）
 
 1. **Layer 1 · Automated Check（自动静态检查）**：通过 `bash scripts/test.sh static` 在编码过程中、`pre-commit` 与 PR `Full CI` 拦截机械缺陷，包含 `verify-source.py`、`Biome`、`SwiftLint`、Python/Shell 语法、边界检查与 `git diff --check`。开发过程中反复出现的机械性 Bug 应沉淀为本层规则。
