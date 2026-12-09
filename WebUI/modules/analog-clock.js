@@ -1,6 +1,6 @@
-function createAnalogClock(value = '', onChange = () => {}) {
+function createAnalogClock(value = '', onChange = () => {}, { allowAllDay = true, minuteStep = 5 } = {}) {
   const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-  let enabled = valid;
+  let enabled = valid || !allowAllDay;
   let [hour, minute] = (valid ? value : '09:00').split(':').map(Number);
   let minuteAngle = minute * 6;
   let hourAngle = (hour % 12) * 30 + minute / 2;
@@ -10,7 +10,7 @@ function createAnalogClock(value = '', onChange = () => {}) {
   const wrap = (n, max) => (n % max + max) % max;
   return {
     snapshot,
-    toggle() { enabled = !enabled; publish(); },
+    toggle() { if (allowAllDay) { enabled = !enabled; publish(); } },
     wake() { if (!enabled) { enabled = true; publish(); } },
     stepMinutes(steps) {
       enabled = true;
@@ -20,8 +20,8 @@ function createAnalogClock(value = '', onChange = () => {}) {
       publish();
     },
     stepMinuteSegment(steps) {
-      enabled = true; const previous = minute; minute = wrap(minute + steps * 5, 60);
-      minuteAngle += steps * 30; hourAngle += (minute - previous) / 2; publish();
+      enabled = true; const previous = minute; minute = wrap(minute + steps * minuteStep, 60);
+      minuteAngle += steps * minuteStep * 6; hourAngle += (minute - previous) / 2; publish();
     },
     stepHours(steps) {
       enabled = true; hour = wrap(hour + steps, 24); hourAngle += steps * 30; publish();
@@ -31,10 +31,18 @@ function createAnalogClock(value = '', onChange = () => {}) {
 
 export { createAnalogClock };
 
-function renderAnalogClock() {
-  const ticks = Array.from({ length: 12 }, (_, i) => `<span class="analog-tick" style="--tick:${i}"></span>`).join('');
+function renderAnalogClock(allowAllDay) {
+  const ticks = Array.from({ length: 12 }, (_, i) =>
+    `<line class="analog-tick" x1="50" y1="8" x2="50" y2="12" transform="rotate(${i * 30} 50 50)"/>`).join('');
   return `<div class="analog-clock">
-    <button type="button" class="analog-face" aria-label="切换时刻" aria-pressed="false">${ticks}<span class="analog-hand hour"></span><span class="analog-hand minute"></span><span class="analog-center"></span></button>
+    <button type="button" class="analog-face" aria-label="${allowAllDay ? '切换全天与时刻' : '调整时刻'}"${allowAllDay ? ' aria-pressed="false"' : ''}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="analog-dial" cx="50" cy="50" r="50"/>${ticks}
+        <line class="analog-hand hour" x1="50" y1="50" x2="50" y2="27"/>
+        <line class="analog-hand minute" x1="50" y1="50" x2="50" y2="16"/>
+        <circle class="analog-center" cx="50" cy="50" r="2.3"/>
+      </svg>
+    </button>
     <div class="analog-readout tabular"><button type="button" data-clock-part="hour" aria-label="小时"></button><span>:</span><button type="button" data-clock-part="minute" aria-label="分钟"></button></div>
   </div>`;
 }
@@ -44,47 +52,70 @@ function mountAnalogClock(panel, clock) {
   const hour = panel.querySelector('[data-clock-part="hour"]');
   const minute = panel.querySelector('[data-clock-part="minute"]');
   const hands = [panel.querySelector('.analog-hand.hour'), panel.querySelector('.analog-hand.minute')];
-  function draw(animate = true, direction = 0) {
+  function settleDigits(el) {
+    for (const digit of el.children) digit.getAnimations().forEach(animation => animation.cancel());
+    if (el.lastElementChild) el.replaceChildren(el.lastElementChild);
+    delete el.dataset.direction;
+  }
+  function draw(direction = 0) {
     const state = clock.snapshot();
     panel.classList.toggle('dormant', !state.enabled);
-    face.setAttribute('aria-pressed', String(state.enabled));
+    if (face.hasAttribute('aria-pressed')) face.setAttribute('aria-pressed', String(state.enabled));
     hands[0].style.transform = `rotate(${state.hourAngle}deg)`;
     hands[1].style.transform = `rotate(${state.minuteAngle}deg)`;
     [hour, minute].forEach((el, i) => {
       const value = state.display.slice(i ? 3 : 0, i ? 5 : 2);
-      if (el.dataset.value === value) return;
-      const reduced = document.body.classList.contains('reduce-motion');
-      const old = [...el.children];
-      el.dataset.value = value;
+      const old = el.lastElementChild;
+      if (old?.textContent === value) return;
+      if (el.dataset.direction === String(direction)) {
+        old.textContent = value;
+        return;
+      }
+      settleDigits(el);
       const next = document.createElement('span');
       next.textContent = value;
       next.className = 'analog-digit';
-      if (!animate || reduced || !direction || !old.length) {
+      if (!direction || !old || document.body.classList.contains('reduce-motion')) {
         el.replaceChildren(next);
         return;
       }
-      const height = el.clientHeight;
-      const rollOptions = { duration: 180, easing: 'ease-out', fill: 'forwards' };
-      old.forEach(digit => {
-        const offset = new DOMMatrixReadOnly(getComputedStyle(digit).transform).m42;
-        digit.getAnimations().forEach(animation => animation.cancel());
-        const animation = digit.animate([
-          { transform: `translateY(${offset}px)` },
-          { transform: `translateY(${offset - direction * height}px)` }
-        ], rollOptions);
-        animation.onfinish = () => digit.remove();
-      });
       el.appendChild(next);
-      next.animate([{ transform: `translateY(${direction * 100}%)` }, { transform: 'translateY(0)' }],
-        rollOptions);
+      el.dataset.direction = direction;
+      const options = { duration: 180, easing: 'ease-out', fill: 'both' };
+      old.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-direction * 120}%)` }], options);
+      const animation = next.animate([{ transform: `translateY(${direction * 120}%)` }, { transform: 'translateY(0)' }], options);
+      animation.onfinish = () => settleDigits(el);
     });
   }
-  function wheel(el, step) {
-    el.addEventListener('wheel', e => { e.preventDefault(); const direction = e.deltaY < 0 ? 1 : -1; step(direction); draw(true, direction); }, { passive: false });
+  function adjust(el, step) {
+    let lastStep = -Infinity;
+    let wheelAt = -Infinity;
+    let travel = 0;
+    el.addEventListener('wheel', e => {
+      if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
+      if (e.timeStamp - wheelAt > 150 || Math.sign(travel) !== Math.sign(delta)) travel = 0;
+      wheelAt = e.timeStamp;
+      travel += delta;
+      if (Math.abs(travel) < 8 || e.timeStamp - lastStep < 75) return; // One notch can dispatch several events.
+      lastStep = e.timeStamp;
+      const direction = -Math.sign(travel);
+      travel = 0;
+      step(direction);
+      draw(direction);
+    }, { passive: false });
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const direction = e.key === 'ArrowUp' ? 1 : -1;
+      step(direction);
+      draw(direction);
+    });
   }
-  wheel(face, n => clock.stepMinutes(n));
-  wheel(hour, n => clock.stepHours(n));
-  wheel(minute, n => clock.stepMinuteSegment(n));
+  adjust(face, clock.stepMinutes);
+  adjust(hour, clock.stepHours);
+  adjust(minute, clock.stepMinuteSegment);
   face.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     face.setPointerCapture(e.pointerId);
@@ -101,7 +132,7 @@ function mountAnalogClock(panel, clock) {
       if (delta < -Math.PI) delta += 2 * Math.PI;
       last = angle(event); accumulated += delta;
       const steps = Math.trunc(accumulated / (Math.PI / 6));
-      if (steps) { accumulated -= steps * Math.PI / 6; clock.stepMinutes(steps); draw(true, Math.sign(steps)); }
+      if (steps) { accumulated -= steps * Math.PI / 6; clock.stepMinutes(steps); draw(Math.sign(steps)); }
     };
     const end = event => {
       face.removeEventListener('pointermove', move); face.removeEventListener('pointerup', end); face.removeEventListener('pointercancel', cancel);
@@ -119,7 +150,7 @@ function mountAnalogClock(panel, clock) {
       const move = event => {
         if (!moved && Math.abs(event.clientY - start) >= 4) { moved = true; clock.wake(); draw(); }
         const steps = Math.trunc((last - event.clientY) / 12);
-        if (steps) { last -= steps * 12; (i ? clock.stepMinuteSegment : clock.stepHours)(steps); draw(true, Math.sign(steps)); }
+        if (steps) { last -= steps * 12; (i ? clock.stepMinuteSegment : clock.stepHours)(steps); draw(Math.sign(steps)); }
       };
       const end = event => {
         el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
@@ -129,7 +160,8 @@ function mountAnalogClock(panel, clock) {
     });
     el.addEventListener('click', e => { if (e.detail === 0) { clock.wake(); draw(); } });
   });
-  draw(false);
+  draw();
+  return () => [hour, minute].forEach(settleDigits);
 }
 
 export { renderAnalogClock, mountAnalogClock };

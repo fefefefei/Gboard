@@ -34,3 +34,16 @@ test('clock hands continue across midnight while digital segments wrap independe
   assert.equal(clock.snapshot().display, '00:55');
   assert.equal(clock.snapshot().hourAngle % 360, 27.5);
 });
+
+test('reminder clock preserves a required time and adjusts one minute at a time', () => {
+  const draft = createEventDraft({ now: () => new Date('2026-12-03T10:00:00'), id: () => 'one' });
+  draft.change({ field: 'title', value: 'Read' });
+  draft.change({ field: 'scheduled', value: true });
+  draft.change({ field: 'notifyOnce', value: true });
+  const clock = createAnalogClock(draft.snapshot().reminderTime, value => draft.change({ field: 'reminderTime', value }),
+    { allowAllDay: false, minuteStep: 1 });
+  clock.stepMinuteSegment(1);
+  clock.toggle();
+  assert.equal(clock.snapshot().display, '12:01');
+  assert.equal(draft.prepareSave().payload.event.remindAt, '2026-12-03T12:01:00');
+});

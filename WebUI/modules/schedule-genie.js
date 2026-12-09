@@ -1,4 +1,36 @@
+import { clamp } from './motion.js';
 import { describeGlassEdge } from './glass-edge.js';
+
+function paintSvg(ctx, svg, rect) {
+  for (const shape of svg.querySelectorAll('path, line, circle')) {
+    const matrix = shape.getScreenCTM();
+    const style = getComputedStyle(shape);
+    if (!matrix || style.visibility === 'hidden' || style.display === 'none') continue;
+    const attr = name => Number(shape.getAttribute(name));
+    const path = new Path2D(shape.getAttribute('d') || '');
+    if (shape.localName === 'line') {
+      path.moveTo(attr('x1'), attr('y1'));
+      path.lineTo(attr('x2'), attr('y2'));
+    } else if (shape.localName === 'circle') {
+      path.arc(attr('cx'), attr('cy'), attr('r'), 0, 2 * Math.PI);
+    }
+    ctx.save();
+    ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e - rect.left, matrix.f - rect.top);
+    ctx.globalAlpha *= Number(style.opacity);
+    if (style.fill !== 'none') {
+      ctx.fillStyle = style.fill;
+      ctx.fill(path);
+    }
+    if (style.stroke !== 'none') {
+      ctx.strokeStyle = style.stroke;
+      ctx.lineWidth = parseFloat(style.strokeWidth);
+      ctx.lineCap = style.strokeLinecap;
+      ctx.lineJoin = style.strokeLinejoin;
+      ctx.stroke(path);
+    }
+    ctx.restore();
+  }
+}
 
 function mountGenie(foot, card) {
   const canvas = document.createElement('canvas');
@@ -69,7 +101,8 @@ function mountGenie(foot, card) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   let geometry = null;
-  function capture(button) {
+  let destination = null;
+  function capture(button, returnTargets) {
     const frame = foot.getBoundingClientRect();
     const rect = card.getBoundingClientRect();
     const trigger = button.getBoundingClientRect();
@@ -88,27 +121,7 @@ function mountGenie(foot, card) {
       ctx.save();
       ctx.globalAlpha *= Number(style.opacity);
       if (el instanceof SVGElement) {
-        if (el.tagName.toLowerCase() === 'svg') {
-          const view = el.viewBox.baseVal;
-          if (view.width && view.height) {
-            ctx.translate(x, y);
-            ctx.scale(box.width / view.width, box.height / view.height);
-            ctx.translate(-view.x, -view.y);
-            ctx.strokeStyle = style.color;
-            ctx.lineWidth = parseFloat(style.strokeWidth) || 1.5;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            el.querySelectorAll('path, line').forEach(shape => {
-              if (shape.tagName.toLowerCase() === 'path') ctx.stroke(new Path2D(shape.getAttribute('d') || ''));
-              else {
-                ctx.beginPath();
-                ctx.moveTo(Number(shape.getAttribute('x1')), Number(shape.getAttribute('y1')));
-                ctx.lineTo(Number(shape.getAttribute('x2')), Number(shape.getAttribute('y2')));
-                ctx.stroke();
-              }
-            });
-          }
-        }
+        paintSvg(ctx, el, rect);
         ctx.restore();
         return;
       }
@@ -126,16 +139,7 @@ function mountGenie(foot, card) {
         const centered = style.textAlign === 'center' || style.justifyItems === 'center' || el instanceof HTMLButtonElement;
         ctx.textAlign = centered ? 'center' : 'left';
         ctx.textBaseline = 'middle';
-        if (el.classList.contains('time-opt') && style.transform !== 'none') {
-          ctx.save();
-          ctx.translate(x + box.width / 2, y + box.height / 2);
-          ctx.scale(1, Math.max(0.1, box.height / el.offsetHeight));
-          ctx.textAlign = 'center';
-          ctx.fillText(directText, 0, 0, box.width);
-          ctx.restore();
-        } else {
-          ctx.fillText(directText, centered ? x + box.width / 2 : x + parseFloat(style.paddingLeft), y + box.height / 2, box.width);
-        }
+        ctx.fillText(directText, centered ? x + box.width / 2 : x + parseFloat(style.paddingLeft), y + box.height / 2, box.width);
       }
       [...el.children].forEach(paint);
       const edge = describeGlassEdge(el, box);
@@ -163,8 +167,10 @@ function mountGenie(foot, card) {
     paint(card);
     const top = rect.top - frame.top;
     const bottom = trigger.top + trigger.height / 2 - frame.top;
-    const left = Math.min(rect.left, trigger.left) - frame.left;
-    const right = Math.max(rect.right, trigger.right) - frame.left;
+    const mouths = [trigger, ...returnTargets.filter(Boolean).map(target => target.getBoundingClientRect())];
+    const left = Math.min(rect.left, ...mouths.map(mouth => mouth.left)) - frame.left;
+    const right = Math.max(rect.right, ...mouths.map(mouth => mouth.right)) - frame.left;
+    destination = null;
     geometry = { left, top, width: right - left, height: bottom - top,
       cardX: rect.left - frame.left - left, cardWidth: rect.width, cardHeight: rect.height,
       mouthX: trigger.left + trigger.width / 2 - frame.left - left, mouthWidth: trigger.width };
@@ -180,6 +186,11 @@ function mountGenie(foot, card) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     return true;
   }
+  function retarget(button, progress) {
+    const rect = button.getBoundingClientRect();
+    const left = foot.getBoundingClientRect().left;
+    destination = { x: rect.left + rect.width / 2 - left - geometry.left, width: rect.width, progress };
+  }
   function draw(progress) {
     if (!geometry) return;
     canvas.hidden = false;
@@ -187,11 +198,19 @@ function mountGenie(foot, card) {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(sizeUniform, geometry.width, geometry.height);
     gl.uniform3f(boundsUniform, geometry.cardX, geometry.cardWidth, geometry.cardHeight);
-    gl.uniform2f(mouthUniform, geometry.mouthX, geometry.mouthWidth);
+    let x = geometry.mouthX, width = geometry.mouthWidth;
+    if (destination) {
+      const handoff = Math.min(0.25, (1 - destination.progress) / 2);
+      const t = destination.progress === 0 ? 1 : clamp((progress - destination.progress) / Math.max(0.001, handoff), 0, 1);
+      const bend = t * t * (3 - 2 * t);
+      x += (destination.x - x) * bend;
+      width += (destination.width - width) * bend;
+    }
+    gl.uniform2f(mouthUniform, x, width);
     gl.uniform1f(progressUniform, progress);
     gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 2);
   }
-  return { capture, draw, hide: () => { canvas.hidden = true; }, dispose: () => { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); canvas.remove(); } };
+  return { capture, retarget, draw, hide: () => { canvas.hidden = true; }, dispose: () => { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); canvas.remove(); } };
 }
 
 
