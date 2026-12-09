@@ -54,6 +54,7 @@
 #scheduleCalendar:not(.on) { color: var(--text-2); }
 #scheduleCalendar svg { width: 22px; height: 22px; stroke-width: 1.65; }
 .sym-btn.goo-compositing { --button-scale: 1; }
+.schedule-anchor.goo-compositing::before { visibility: hidden; }
 .sym-btn.goo-compositing::after { transition: none; }
 .goo-pull-btn {
   z-index: 2;
