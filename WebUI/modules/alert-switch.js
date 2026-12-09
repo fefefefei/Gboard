@@ -111,28 +111,43 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
   maskBackground.setAttribute('width', '300%');
   maskBackground.setAttribute('height', '300%');
   maskBackground.setAttribute('fill', 'white');
-  for (const cutout of [anchorCutout, pullCutout]) cutout.setAttribute('fill', 'black');
-  mask.append(maskBackground, anchorCutout, pullCutout);
-  svg.append(mask, bridge);
-  bridge.setAttribute('mask', `url(#${mask.id})`);
+  let composite;
+  if (fromSegmentRight) {
+    for (const cutout of [anchorCutout, pullCutout]) cutout.setAttribute('fill', 'black');
+    mask.append(maskBackground, anchorCutout, pullCutout);
+    svg.append(mask, bridge);
+    bridge.setAttribute('mask', `url(#${mask.id})`);
+  } else {
+    // Paint the union once: translucent disks drawn separately darken where they overlap.
+    for (const disk of [anchorCutout, pullCutout]) disk.setAttribute('fill', 'white');
+    bridge.style.fill = 'white';
+    mask.append(anchorCutout, pullCutout, bridge);
+    composite = maskBackground;
+    composite.setAttribute('mask', `url(#${mask.id})`);
+    svg.append(mask, composite);
+  }
   const slot = pullBtn.parentElement;
   const icon = pullBtn.firstElementChild;
   const spring = mk(Number(initial), initial ? TOKENS.gooOut : TOKENS.gooIn);
   const offColor = anchor.classList.contains('bell-btn') ? 'var(--muted)' : 'var(--text-2)';
-  const animTransition = 'transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)';
   let settled = false;
   let detached = Boolean(initial);
 
   function clearSyncStyles() {
     if (!fromSegmentRight) {
+      anchor.classList.remove('goo-compositing');
       anchor.style.removeProperty('--button-fill');
       anchor.style.removeProperty('color');
       anchor.style.removeProperty('transition');
     }
+    pullBtn.classList.remove('goo-compositing');
     pullBtn.style.removeProperty('--button-fill');
     pullBtn.style.removeProperty('color');
     pullBtn.style.removeProperty('transition');
-    bridge.style.removeProperty('fill');
+    if (composite) {
+      composite.style.display = 'none';
+      composite.style.removeProperty('fill');
+    }
   }
 
   function drawMetaball(ax, ay, cx, cy, frame, r) {
@@ -141,6 +156,13 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     const dx = cx - ax;
     const dy = cy - ay;
     const d = Math.hypot(dx, dy);
+    const c1 = { x: ax - frame.left, y: ay - frame.top };
+    const c2 = { x: cx - frame.left, y: cy - frame.top };
+    for (const [cutout, point] of [[anchorCutout, c1], [pullCutout, c2]]) {
+      cutout.setAttribute('cx', point.x);
+      cutout.setAttribute('cy', point.y);
+      cutout.setAttribute('r', r);
+    }
     if (spring.t === 1 && detached) {
       bridge.removeAttribute('d');
       return;
@@ -153,13 +175,6 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     if (d <= 0.5) {
       bridge.removeAttribute('d');
       return;
-    }
-    const c1 = { x: ax - frame.left, y: ay - frame.top };
-    const c2 = { x: cx - frame.left, y: cy - frame.top };
-    for (const [cutout, point] of [[anchorCutout, c1], [pullCutout, c2]]) {
-      cutout.setAttribute('cx', point.x);
-      cutout.setAttribute('cy', point.y);
-      cutout.setAttribute('r', r);
     }
     const u = d < totalR ? Math.acos(clamp(d / totalR, -1, 1)) : 0;
     const angle = Math.atan2(dy, dx);
@@ -234,13 +249,14 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
       const mix = clamp(t / 0.9, 0, 1) * 100;
       const fill = `color-mix(in srgb, var(--inverse) ${f2(mix)}%, var(--glass-fill))`;
       const ink = `color-mix(in srgb, var(--on-inverse) ${f2(mix)}%, ${offColor})`;
-      anchor.style.transition = animTransition;
-      pullBtn.style.transition = animTransition;
-      anchor.style.setProperty('--button-fill', fill);
+      anchor.classList.add('goo-compositing');
+      pullBtn.classList.add('goo-compositing');
+      anchor.style.setProperty('--button-fill', 'transparent');
       anchor.style.color = ink;
-      pullBtn.style.setProperty('--button-fill', fill);
+      pullBtn.style.setProperty('--button-fill', 'transparent');
       pullBtn.style.color = ink;
-      bridge.style.fill = fill;
+      composite.style.display = '';
+      composite.style.fill = fill;
     }
     drawMetaball(ax, ay, cx, cy, frame, r);
   }
