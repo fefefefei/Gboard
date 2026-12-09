@@ -2,7 +2,8 @@ import { mountGenie } from './schedule-genie.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
-import { syncTransient, viewDisposers } from './view-effects.js';
+import { mountElasticSegmented, syncTransient, viewDisposers } from './view-effects.js';
+import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
 import { mountBellButton } from './bell-button.js';
@@ -340,6 +341,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let openCardKey = null;
   let calMonth = null;
   let oncePanel = 'date';
+  const dueClock = createAnalogClock(d.dueTime, value => { change('dueTime', value); sync(); clearError(); });
   let modeSettled = false;
   let visualFreq = d.scheduleKind;
 
@@ -419,6 +421,52 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       card.innerHTML = renderTimePanelHtml(cfg.value(), false);
       bindTimePanel(cfg);
       if (scrollIntoView) requestAnimationFrame(scrollTimeSelection);
+      return;
+    }
+    if (key === 'due') {
+      if (!calMonth) calMonth = parseYM(d.dueDate);
+      card.innerHTML = `
+        <div class="schedule-card-tabs seg-pills" role="group" aria-label="排期选择">
+          <button type="button" class="seg-pill ${oncePanel === 'date' ? 'on' : ''}" data-schedule-panel="date" aria-pressed="${oncePanel === 'date'}">日期</button>
+          <button type="button" class="seg-pill ${oncePanel === 'time' ? 'on' : ''}" data-schedule-panel="time" aria-pressed="${oncePanel === 'time'}">时刻</button>
+        </div>
+        <div class="schedule-due-pages" data-panel="${oncePanel}">
+          <div class="schedule-date-page"></div>
+          ${renderAnalogClock()}
+        </div>`;
+      const tabs = card.querySelector('.schedule-card-tabs');
+      const pages = card.querySelector('.schedule-due-pages');
+      const elastic = mountElasticSegmented(tabs);
+      tabs.querySelectorAll('[data-schedule-panel]').forEach(btn => btn.addEventListener('click', () => {
+        oncePanel = btn.dataset.schedulePanel;
+        pages.dataset.panel = oncePanel;
+        tabs.querySelectorAll('[data-schedule-panel]').forEach(option => {
+          const on = option === btn;
+          option.classList.toggle('on', on);
+          option.setAttribute('aria-pressed', String(on));
+        });
+        elastic?.sync(false);
+      }));
+      const datePage = card.querySelector('.schedule-date-page');
+      const renderDate = () => {
+        datePage.innerHTML = renderCalendarPanelHtml(d.dueDate, calMonth.year, calMonth.month, todayYmd);
+        datePage.querySelectorAll('[data-cal-nav]').forEach(btn => btn.addEventListener('click', () => {
+          const nav = btn.dataset.calNav;
+          if (nav === 'today') calMonth = parseYM(todayYmd);
+          else {
+            const shifted = new Date(calMonth.year, calMonth.month + Number(nav), 1);
+            calMonth = { year: shifted.getFullYear(), month: shifted.getMonth() };
+          }
+          renderDate();
+        }));
+        datePage.querySelectorAll('[data-cal-date]').forEach(btn => btn.addEventListener('click', () => {
+          change('dueDate', btn.dataset.calDate);
+          calMonth = parseYM(d.dueDate);
+          sync(); clearError(); renderDate();
+        }));
+      };
+      renderDate();
+      mountAnalogClock(card.querySelector('.analog-clock'), dueClock);
       return;
     }
     const isDue = key === 'due';

@@ -273,3 +273,33 @@
   z-index: 1;
 }
 .schedule-genie[hidden] { display: none; }
+
+.schedule-due-pages { display: grid; min-height: 0; }
+.schedule-due-pages[data-panel="date"] .analog-clock,
+.schedule-due-pages[data-panel="time"] .schedule-date-page { display: none; }
+.analog-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.analog-face { position: relative; width: min(140px, 100%, calc(var(--picker-height) - 78px)); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--fill-1); color: var(--text); cursor: pointer; touch-action: none; }
+.analog-tick { position: absolute; left: 50%; top: 8%; width: 2px; height: 5%; border-radius: 2px; background: currentColor; transform-origin: 50% 840%; transform: translateX(-50%) rotate(calc(var(--tick) * 30deg)); opacity: 0.5; pointer-events: none; }
+.analog-hand { position: absolute; left: calc(50% - 1px); bottom: 50%; width: 2px; border-radius: 3px; background: currentColor; transform-origin: 50% 100%; transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.analog-hand.hour { height: 23%; width: 3px; }
+.analog-hand.minute { height: 34%; }
+.analog-center { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: currentColor; transform: translate(-50%, -50%); pointer-events: none; }
+.analog-clock.dormant .analog-face { color: var(--muted); opacity: 0.45; }
+.analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
+.analog-readout button { border: 0; padding: 2px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
+.analog-clock.dormant .analog-readout { color: var(--muted); }
+@container (min-width: 420px) {
+  .schedule-card:has(.schedule-due-pages) { height: auto; }
+  .schedule-card:has(.schedule-due-pages) .schedule-card-tabs { display: none; }
+  .schedule-due-pages { grid-template-columns: minmax(0, 1fr) minmax(140px, 1fr); gap: 12px; }
+  .schedule-due-pages[data-panel] .analog-clock { display: flex; }
+  .schedule-due-pages[data-panel] .schedule-date-page { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .analog-hand { transition: none; } }
+.schedule-card-tabs.elastic-mounted .seg-pill.on { background: transparent; color: var(--seg-icon); }
+.schedule-card-tabs .seg-pills-track,
+.schedule-card-tabs .seg-pills-base,
+.schedule-card-tabs .elastic-seg-top { width: 100%; }
+.schedule-card-tabs .seg-pill-ghost { flex: 1; padding-inline: 0; text-align: center; }
+
+.analog-face:active .analog-hand { transition: none; }

@@ -1,6 +1,7 @@
 GboardBridge.js
 index.html
 modules/alert-switch.js
+modules/analog-clock.js
 modules/app-settings.js
 modules/app.js
 modules/archive-box.js
