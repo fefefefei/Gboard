@@ -286,7 +286,7 @@
 .analog-center { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: currentColor; transform: translate(-50%, -50%); pointer-events: none; }
 .analog-clock.dormant .analog-face { color: var(--muted); opacity: 0.45; }
 .analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
-.analog-readout button { border: 0; padding: 2px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
+.analog-readout button { position: relative; overflow: hidden; display: grid; border: 0; padding: 2px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
 .analog-clock.dormant .analog-readout { color: var(--muted); }
 @container (min-width: 420px) {
   .schedule-card:has(.schedule-due-pages) { height: auto; }
@@ -295,7 +295,6 @@
   .schedule-due-pages[data-panel] .analog-clock { display: flex; }
   .schedule-due-pages[data-panel] .schedule-date-page { display: block; }
 }
-@media (prefers-reduced-motion: reduce) { .analog-hand { transition: none; } }
 .schedule-card-tabs.elastic-mounted .seg-pill.on { background: transparent; color: var(--seg-icon); }
 .schedule-card-tabs .seg-pills-track,
 .schedule-card-tabs .seg-pills-base,
@@ -303,3 +302,6 @@
 .schedule-card-tabs .seg-pill-ghost { flex: 1; padding-inline: 0; text-align: center; }
 
 .analog-face:active .analog-hand { transition: none; }
+
+.analog-digit { grid-area: 1 / 1; }
+body.reduce-motion .analog-hand { transition: none; }

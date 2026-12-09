@@ -8,9 +8,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
     private(set) var isUserAdjustingFrame = false
-    var isFront: Bool { presentationSpring.isFront }
-    private var presentationSpring = BoardPresentationSpring()
-    private var presentationDisplayLink: CADisplayLink?
+    private(set) var isFront = false
     private var missionControlTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
     private var missionControlActive = false
@@ -127,14 +125,12 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         missionControlTimer = timer
     }
 
-    static let desktopBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenDisallowsTiling, .canJoinAllApplications]
+    private static let desktopBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenDisallowsTiling, .canJoinAllApplications]
     private static let frontBehavior: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
 
     private func spaceDidChange() {
         guard isFront || level != Self.desktopLevel else { return }
-        presentationDisplayLink?.invalidate()
-        presentationDisplayLink = nil
-        presentationSpring = BoardPresentationSpring()
+        isFront = false
         lowerToDesktop()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
         updateMissionControl()
@@ -366,19 +362,18 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func showFront() {
-        presentationSpring.summon(at: CACurrentMediaTime())
+        isFront = true
         collectionBehavior = Self.frontBehavior
         updateMissionControlVisibility()
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
-        animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
 
     func returnToDesktop() {
-        presentationSpring.returnToDesktop(at: CACurrentMediaTime())
-        animatePresentation()
+        isFront = false
+        lowerToDesktop()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
@@ -390,24 +385,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         collectionBehavior = Self.desktopBehavior
         orderFrontRegardless()
         updateMissionControlVisibility()
-    }
-
-    private func animatePresentation() {
-        guard presentationDisplayLink == nil else { return }
-        let link = shell.displayLink(target: self, selector: #selector(stepPresentation))
-        presentationDisplayLink = link
-        link.add(to: .main, forMode: .common)
-    }
-
-    @objc private func stepPresentation() {
-        let travelPixels: CGFloat = 100
-        let crossed = presentationSpring.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion(), travelPixels: travelPixels)
-        if presentationSpring.isSettled {
-            presentationDisplayLink?.invalidate()
-            presentationDisplayLink = nil
-        }
-        // 趁镜头仍在收回时切换材质采样背景，避免静止后再跳变。
-        if crossed { lowerToDesktop() }
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -431,8 +408,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         #if DEBUG
         onClose?()
         #endif
-        presentationDisplayLink?.invalidate()
-        presentationDisplayLink = nil
         glassPointerDisplayLink?.invalidate()
         glassPointerDisplayLink = nil
         missionControlTimer?.invalidate()

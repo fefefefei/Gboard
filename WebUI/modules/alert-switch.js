@@ -360,6 +360,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let openCardKey = null;
   let calMonth = null;
   let oncePanel = 'date';
+  let cardElastic = null;
+  viewDisposers.push(() => cardElastic?.dispose());
   const dueClock = createAnalogClock(d.dueTime, value => { change('dueTime', value); sync(); clearError(); });
   let modeSettled = false;
   let visualFreq = d.scheduleKind;
@@ -378,12 +380,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   }
 
   function cardTimeConfig(key) {
-    if (key === 'due') return {
-      value: () => d.dueTime,
-      set: v => { change('dueTime', v); },
-      allowClear: true,
-      defaultHour: '09'
-    };
     if (key === 'reminder') return {
       value: () => d.reminderTime,
       set: v => { change('reminderTime', v); },
@@ -413,6 +409,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   function renderCardContent(key, scrollIntoView = false) {
     cancelWheelSelections();
     wheelCancels.clear();
+    cardElastic?.dispose();
+    cardElastic = null;
     if (!key) return;
     const todayYmd = formatYMD(simNow());
     if (key === 'weekdays') {
@@ -455,7 +453,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
         </div>`;
       const tabs = card.querySelector('.schedule-card-tabs');
       const pages = card.querySelector('.schedule-due-pages');
-      const elastic = mountElasticSegmented(tabs);
+      const elastic = mountElasticSegmented(tabs, { autoDispose: false });
+      cardElastic = elastic;
       tabs.querySelectorAll('[data-schedule-panel]').forEach(btn => btn.addEventListener('click', () => {
         oncePanel = btn.dataset.schedulePanel;
         pages.dataset.panel = oncePanel;
@@ -488,8 +487,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       mountAnalogClock(card.querySelector('.analog-clock'), dueClock);
       return;
     }
-    const isDue = key === 'due';
-    const selectedDate = isDue ? d.dueDate : d.reminderDate;
+    const selectedDate = d.reminderDate;
     if (!calMonth) calMonth = parseYM(selectedDate);
     const cfg = cardTimeConfig(key);
     card.innerHTML = `
@@ -514,8 +512,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     }));
     card.querySelectorAll('[data-cal-date]').forEach(btn => btn.addEventListener('click', () => {
       const picked = btn.dataset.calDate;
-      if (isDue) change('dueDate', picked);
-      else change('reminderDate', picked);
+      change('reminderDate', picked);
       calMonth = parseYM(picked);
       sync();
       clearError();

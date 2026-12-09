@@ -48,7 +48,7 @@ function cancelTopTransient() {
 const elasticControls = new WeakMap();
 function syncElastic(group, immediate = false) { elasticControls.get(group)?.sync(immediate); }
 
-function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail } = {}) {
+function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail, autoDispose = true } = {}) {
   if (!groupEl || groupEl.dataset.elasticMounted) return;
   const buttons = [...groupEl.querySelectorAll('.seg-pill')];
   if (buttons.length < 2) return;
@@ -141,7 +141,17 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
     if (Math.abs(L.t - left) > 0.5 || Math.abs(R.t - right) > 0.5) return false;
     return L.x >= left - 4 && L.x <= left + 4 && R.x >= right - 2 && R.x <= right + 4;
   };
-  const controls = { sync, isAt };
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    engine.springs.delete(L);
+    engine.springs.delete(R);
+    engine.frameHooks.delete(hook);
+    if (ro) ro.disconnect();
+    elasticControls.delete(groupEl);
+  };
+  const controls = { sync, isAt, dispose };
   elasticControls.set(groupEl, controls);
   if (autoClick) groupEl.addEventListener('click', () => requestAnimationFrame(() => sync(false)));
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -149,13 +159,7 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
   }) : null;
   if (ro) ro.observe(track);
 
-  viewDisposers.push(() => {
-    engine.springs.delete(L);
-    engine.springs.delete(R);
-    engine.frameHooks.delete(hook);
-    if (ro) ro.disconnect();
-    elasticControls.delete(groupEl);
-  });
+  if (autoDispose) viewDisposers.push(dispose);
   return controls;
 }
 

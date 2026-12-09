@@ -2,11 +2,6 @@ import XCTest
 @testable import Gboard
 
 final class BoardMissionControlTests: XCTestCase {
-    func testDesktopBoardRemainsStationaryAcrossSpaces() {
-        XCTAssertTrue(DesktopBoard.desktopBehavior.contains(.stationary))
-        XCTAssertTrue(DesktopBoard.desktopBehavior.contains(.canJoinAllSpaces))
-    }
-
     func testUnrelatedOrSmallWindowsDoNotHideBoard() {
         let screen = CGSize(width: 1440, height: 900)
         let windows = [

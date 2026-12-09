@@ -28,7 +28,9 @@ test('clock hands continue across midnight while digital segments wrap independe
   assert.equal(clock.snapshot().display, '00:55');
   clock.stepMinuteSegment(1);
   assert.equal(clock.snapshot().display, '00:00');
+  assert.equal(clock.snapshot().hourAngle % 360, 0);
   clock.toggle();
   clock.stepMinuteSegment(-1);
   assert.equal(clock.snapshot().display, '00:55');
+  assert.equal(clock.snapshot().hourAngle % 360, 27.5);
 });

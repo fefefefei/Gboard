@@ -20,8 +20,8 @@ function createAnalogClock(value = '', onChange = () => {}) {
       publish();
     },
     stepMinuteSegment(steps) {
-      enabled = true; minute = wrap(minute + steps * 5, 60);
-      minuteAngle += steps * 30; hourAngle += steps * 2.5; publish();
+      enabled = true; const previous = minute; minute = wrap(minute + steps * 5, 60);
+      minuteAngle += steps * 30; hourAngle += (minute - previous) / 2; publish();
     },
     stepHours(steps) {
       enabled = true; hour = wrap(hour + steps, 24); hourAngle += steps * 30; publish();
@@ -44,7 +44,7 @@ function mountAnalogClock(panel, clock) {
   const hour = panel.querySelector('[data-clock-part="hour"]');
   const minute = panel.querySelector('[data-clock-part="minute"]');
   const hands = [panel.querySelector('.analog-hand.hour'), panel.querySelector('.analog-hand.minute')];
-  function draw(animate = true) {
+  function draw(animate = true, direction = 0) {
     const state = clock.snapshot();
     panel.classList.toggle('dormant', !state.enabled);
     face.setAttribute('aria-pressed', String(state.enabled));
@@ -52,15 +52,34 @@ function mountAnalogClock(panel, clock) {
     hands[1].style.transform = `rotate(${state.minuteAngle}deg)`;
     [hour, minute].forEach((el, i) => {
       const value = state.display.slice(i ? 3 : 0, i ? 5 : 2);
-      if (el.textContent === value) return;
-      el.textContent = value;
-      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        el.animate([{ transform: 'translateY(-35%)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      if (el.dataset.value === value) return;
+      const reduced = document.body.classList.contains('reduce-motion');
+      const old = [...el.children];
+      el.dataset.value = value;
+      const next = document.createElement('span');
+      next.textContent = value;
+      next.className = 'analog-digit';
+      if (!animate || reduced || !direction || !old.length) {
+        el.replaceChildren(next);
+        return;
       }
+      const height = el.clientHeight;
+      old.forEach(digit => {
+        const offset = new DOMMatrixReadOnly(getComputedStyle(digit).transform).m42;
+        digit.getAnimations().forEach(animation => animation.cancel());
+        const animation = digit.animate([
+          { transform: `translateY(${offset}px)` },
+          { transform: `translateY(${offset - direction * height}px)` }
+        ], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+        animation.onfinish = () => digit.remove();
+      });
+      el.appendChild(next);
+      next.animate([{ transform: `translateY(${direction * 100}%)` }, { transform: 'translateY(0)' }],
+        { duration: 180, easing: 'ease-out', fill: 'forwards' });
     });
   }
   function wheel(el, step) {
-    el.addEventListener('wheel', e => { e.preventDefault(); step(e.deltaY < 0 ? 1 : -1); draw(); }, { passive: false });
+    el.addEventListener('wheel', e => { e.preventDefault(); const direction = e.deltaY < 0 ? 1 : -1; step(direction); draw(true, direction); }, { passive: false });
   }
   wheel(face, n => clock.stepMinutes(n));
   wheel(hour, n => clock.stepHours(n));
@@ -81,7 +100,7 @@ function mountAnalogClock(panel, clock) {
       if (delta < -Math.PI) delta += 2 * Math.PI;
       last = angle(event); accumulated += delta;
       const steps = Math.trunc(accumulated / (Math.PI / 6));
-      if (steps) { accumulated -= steps * Math.PI / 6; clock.stepMinutes(steps); draw(); }
+      if (steps) { accumulated -= steps * Math.PI / 6; clock.stepMinutes(steps); draw(true, Math.sign(steps)); }
     };
     const end = event => {
       face.removeEventListener('pointermove', move); face.removeEventListener('pointerup', end); face.removeEventListener('pointercancel', cancel);
@@ -99,7 +118,7 @@ function mountAnalogClock(panel, clock) {
       const move = event => {
         if (!moved && Math.abs(event.clientY - start) >= 4) { moved = true; clock.wake(); draw(); }
         const steps = Math.trunc((last - event.clientY) / 12);
-        if (steps) { last -= steps * 12; (i ? clock.stepMinuteSegment : clock.stepHours)(steps); draw(); }
+        if (steps) { last -= steps * 12; (i ? clock.stepMinuteSegment : clock.stepHours)(steps); draw(true, Math.sign(steps)); }
       };
       const end = event => {
         el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
