@@ -98,7 +98,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         shell = makeFallbackShell(in: host.bounds)
         #endif
         shell.autoresizingMask = [.width, .height]
-        // NSGlassEffectView 默认不建 layer；容器缩放依赖它，外层不裁边以保留玻璃高光
+        // NSGlassEffectView 默认不建 layer；外层不裁边以保留玻璃高光
         shell.wantsLayer = true
         host.onEffectiveAppearanceChange = { [weak self] in
             self?.refreshGlassMaterial(animated: true)
@@ -118,7 +118,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         bridge.webView = webView
         bridge.beginWindowDrag = { [weak self] in self?.beginDrag() }
         center()
-        applyPresentation()
         lowerToDesktop()
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.spaceDidChange()
@@ -128,7 +127,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         missionControlTimer = timer
     }
 
-    private static let desktopBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenDisallowsTiling, .canJoinAllApplications]
+    static let desktopBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenDisallowsTiling, .canJoinAllApplications]
     private static let frontBehavior: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
 
     private func spaceDidChange() {
@@ -136,24 +135,27 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
         presentationSpring = BoardPresentationSpring()
-        applyPresentation()
         lowerToDesktop()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
         updateMissionControl()
     }
 
     private func updateMissionControl() {
-        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
-        let screens = NSScreen.screens.map(\.frame.size)
-        let active = windows.contains { window in
-            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-                  let layer = window[kCGWindowLayer as String] as? Int,
-                  pid == dockPID, layer == 18,
-                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return false }
-            return screens.contains { abs($0.width - rect.width) < 2 && abs($0.height - rect.height) < 2 }
+        let owners = ["com.apple.dock", "com.apple.WindowManager"].reduce(into: [pid_t: String]()) { result, identifier in
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: identifier) {
+                result[app.processIdentifier] = identifier
+            }
         }
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
+        let overlays: [BoardMissionControl.Window] = windows.compactMap { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let owner = owners[pid],
+                  let layer = window[kCGWindowLayer as String] as? Int,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+            return BoardMissionControl.Window(owner: owner, layer: layer, bounds: rect)
+        }
+        let active = BoardMissionControl.isActive(windows: overlays, screens: NSScreen.screens.map(\.frame.size))
         guard active != missionControlActive else { return }
         missionControlActive = active
         updateMissionControlVisibility()
@@ -163,7 +165,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.18
             if reduceMotion() { context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1.0) }
-            animator().alphaValue = missionControlActive && !isFront ? 0 : 1
+            animator().alphaValue = BoardMissionControl.isVisible(active: missionControlActive, isFront: isFront) ? 1 : 0
         }
     }
 
@@ -398,42 +400,28 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     @objc private func stepPresentation() {
-        let travelPixels = max(shell.bounds.width, shell.bounds.height) * (1 - BoardPresentationSpring.desktopScale) / 2 * backingScaleFactor
+        let travelPixels: CGFloat = 100
         let crossed = presentationSpring.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion(), travelPixels: travelPixels)
         if presentationSpring.isSettled {
             presentationDisplayLink?.invalidate()
             presentationDisplayLink = nil
         }
-        applyPresentation()
         // 趁镜头仍在收回时切换材质采样背景，避免静止后再跳变。
         if crossed { lowerToDesktop() }
     }
-
-    private func applyPresentation() {
-        let scale = presentationSpring.scale
-        let center = CGPoint(x: shell.bounds.midX, y: shell.bounds.midY)
-        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale))
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shell.layer?.setAffineTransform(transform)
-        CATransaction.commit()
-    }
-
-    func windowDidResize(_ notification: Notification) { applyPresentation() }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         glassPointerDisplayLink?.isPaused = !occlusionState.contains(.visible)
     }
 
     @objc private func updateGlassPointer() {
-        guard !(missionControlActive && !isFront), !reduceMotion(), let layer = shell.layer else {
+        guard !missionControlActive, !reduceMotion(), let layer = shell.layer else {
             lastGlassPointer = nil
             return
         }
         let bounds = layer.convert(layer.bounds, to: layer.superlayer)
         let mouse = mouseLocationOutsideOfEventStream
-        let scale = presentationSpring.scale
-        let point = CGPoint(x: (mouse.x - bounds.minX) / scale, y: (bounds.maxY - mouse.y) / scale)
+        let point = CGPoint(x: mouse.x - bounds.minX, y: bounds.maxY - mouse.y)
         guard point != lastGlassPointer else { return }
         lastGlassPointer = point
         bridge.send(event: "glassPointerDidMove", payload: ["x": point.x, "y": point.y])
