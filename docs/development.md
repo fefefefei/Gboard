@@ -1,24 +1,36 @@
 # 开发流程
 
-本文件是开发与发布流程的唯一规则来源。四层质量架构、运行验证与取证标准见 [VERIFICATION_STANDARDS.md](../VERIFICATION_STANDARDS.md)，编码标准见 [CODING_STANDARDS.md](../CODING_STANDARDS.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
+本文件是开发与发布流程的唯一规则来源。运行时验证的验收标准见 [VERIFICATION_STANDARDS.md](../VERIFICATION_STANDARDS.md)，编码标准见 [CODING_STANDARDS.md](../CODING_STANDARDS.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
 
 ## 主线与任务
 
 远程 `origin/main` 是已集成代码的权威来源。每项开发开始前先读取工作区状态，再执行 `git fetch origin main`；本地 `main` 只用 `git pull --ff-only origin main` 更新。存在未提交改动或分叉时先保留现场并说明原因，不用重置、强推或自动 stash 清理工作区。
 
-只有维护者在当前任务中明确指定的小改，才直接修改 `main`、提交并推送。Agent 不自行根据改动行数、文件类型或风险大小授予直推例外。直推也要先完成 `static` 与 `unit` 检查，并在推送后跟进 GitHub CI。
+只有维护者在当前任务中明确指定的小改，才直接修改 `main`、提交并推送。Agent 不自行根据改动行数、文件类型或风险大小授予直推例外。直推也要先完成 `static` 与 `unit` 检查及适用的 Verification，并在推送后跟进 GitHub CI。
 
 ## 本地开发与提交
 
 首次使用本克隆时执行 `bash scripts/setup-dev.sh`，安装版本化 pre-commit。配置由该克隆及其 linked worktree 共用；脚本发现已有其他钩子路径时停止，不覆盖配置。
 
-pre-commit 仅执行 `static` 静态检查。提 PR 或直推前按 [VERIFICATION_STANDARDS.md](../VERIFICATION_STANDARDS.md) 完成对应层级的自动化测试与 `/verify` 运行时验证（产出独立 HTML 报告）。命令与验证标准只在 [VERIFICATION_STANDARDS.md](../VERIFICATION_STANDARDS.md) 维护。
+pre-commit 执行 `bash scripts/test.sh static`。本地检查与测试使用 `scripts/test.sh`。
 
 只提交本任务的文件。提交前检查暂存差异，保留其他任务的未提交文件。静态检查读取当前工作区，并检查工作区与暂存区的空白错误；它不证明部分暂存的快照已经独立通过测试。测试后改动代码时，重新运行受影响检查。
 
+## Verification
+
+按改动面完成交付检查：
+
+- 纯文档改动执行 `bash scripts/test.sh static`。
+- 纯内部重构执行 `bash scripts/test.sh ci <base-ref>` 或对应的 `unit` 检查。
+- 核心逻辑、桥接、系统服务、UI、UX 或动效变更完成受影响检查与代码评审后，由主 Agent 调用 [verify](../.agents/skills/verify/SKILL.md)。在向维护者交付、创建非 Draft PR 或获准直推前完成本轮运行时验证。维护者明确要求实跑或复现时也调用该技能。
+
+四层依次提供 Automated Check、Automated Review、Verification 和 Human Review 的证据。代码评审按 [CODING_STANDARDS.md](../CODING_STANDARDS.md) 和 Issue 或 Spec 执行。Human Review 由维护者完成主观体验与列明的人工终审项，并作出合并决策。
+
+`FAILED` 退回修复者。修复后重跑受影响检查，涉及非琐碎业务逻辑或公开接口时重新评审，再派发新一轮验证。对同一问题最多自动返工两轮，仍失败时交给维护者。`UNVERIFIABLE` 的必验项阻塞交付与直推。仅依赖人工体验或设备能力的项目可随非 Draft PR 提交，列明原因和复核步骤，由维护者在合并前完成；直推前由维护者先核验。
+
 ## PR 与 GitHub 验证
 
-Automated Check、Automated Review 与 Verification（`/verify`）通过并生成本地 HTML 验证报告后，推送任务分支并创建目标为 `main` 的非 Draft PR；尚未完成、需要提前讨论的工作才使用 Draft。PR 关联 issue 并严格遵守 `/pr` 模板，说明问题、最终行为、新增或修改测试所保护的真实缺陷或外部契约；`## Evidence` 附精简验证结论与本地报告路径（详单与截图保留在 `build/verify/<run-id>/report.html` 供维护者执行 Human Review）。
+完成适用的交付检查后，推送任务分支并创建目标为 `main` 的非 Draft PR。尚未完成、需要提前讨论的工作可以使用 Draft。PR 按 `pr` 技能的模板撰写，关联 issue，并说明问题、最终行为及新增或修改测试所保护的真实缺陷或外部契约。`## Evidence` 写检查结果、适用的验证裁决和待人工终审项。
 
 PR 创建或更新后，GitHub `Full CI` 运行 `bash scripts/test.sh ci "origin/${GITHUB_BASE_REF}"`，按改动面执行必跑 `static` 与受影响层级测试（手动 `workflow_dispatch` 运行全量 `unit`）。使用 `pull_request` 默认的测试合并提交，不改为只检查分支 HEAD。同一 PR 的新运行取消过时运行。
 
