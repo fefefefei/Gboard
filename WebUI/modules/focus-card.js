@@ -25,6 +25,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   const hasPendingExits = () => pendingExits.size > 0;
   let departures = [];
   const detailFades = new Map();
+  const detailScroll = new WeakMap();
   // 窗口 resize 事件可能早于 web 布局，容器尺寸观察才保证跨档重排
   const gridObserver = new ResizeObserver(() => remeasureTargets());
 
@@ -403,6 +404,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     layer.className = 'column-fall-layer';
     layer.setAttribute('aria-hidden', 'true');
     layer.inert = true;
+    detailScroll.set(layer, children.map(child => child.scrollTop));
     children.forEach(child => {
       const rect = child.getBoundingClientRect();
       const clone = child.cloneNode(true);
@@ -412,7 +414,6 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       clone.style.transform = 'none';
       clone.style.opacity = '1';
       layer.appendChild(clone);
-      clone.scrollTop = child.scrollTop;
     });
     return layer;
   }
@@ -455,7 +456,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const detailLayer = captureColumnFade(detail, children, outgoing?.position.x ?? 0);
     const returningLayer = previousDetailLayers.find(layer => detailFades.get(layer)?.key === col);
     const returning = returningLayer ? takeDetailMotion(returningLayer) : null;
-    const returningScroll = returningLayer ? [...returningLayer.children].map(child => child.scrollTop) : [];
+    const returningScroll = detailScroll.get(returningLayer) || [];
     returningLayer?.remove();
     const { scroll, height, listTop, badgeSize } = getRailMetrics(rail);
     const railRows = rows.filter(row => row.colType === 'overview-rail');
@@ -492,6 +493,9 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     enteringDetail.forEach((el, index) => { if (returningScroll[index] != null) el.scrollTop = returningScroll[index]; });
     previousDetailLayers.filter(layer => layer !== returningLayer).forEach(layer => nextDetail.appendChild(layer));
     nextDetail.appendChild(detailLayer);
+    [...previousDetailLayers.filter(layer => layer !== returningLayer), detailLayer].forEach(layer => {
+      [...layer.children].forEach((child, index) => { child.scrollTop = detailScroll.get(layer)[index]; });
+    });
     startDetailMotion(detailLayer, false, outgoing, ui.activeCol === 'pending' ? 'completed' : 'pending');
     enteringDetail.forEach(el => startDetailMotion(el, true, returning, col));
     departures.forEach(item => nextRail.appendChild(item.layer));
