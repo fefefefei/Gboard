@@ -349,16 +349,16 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       }
       return true;
     });
-    for (const [el, { spring, entering, opacity }] of detailFades) {
-      if (!el.isConnected || settled(spring)) {
+    for (const [el, { spring, position, entering }] of detailFades) {
+      if (!el.isConnected || (settled(spring) && settled(position))) {
         if (!entering) el.remove();
         else { el.style.opacity = ''; el.style.transform = ''; }
         detailFades.delete(el);
         engine.springs.delete(spring);
+        engine.springs.delete(position);
       } else {
-        const progress = clamp(spring.x, 0, 1);
-        el.style.opacity = String(opacity * progress);
-        el.style.transform = `translateY(${f2(entering ? (spring.x - 1) * 10 : (1 - spring.x) * 10)}px)`;
+        el.style.opacity = String(clamp(spring.x, 0, 1));
+        el.style.transform = `translateY(${f2(position.x)}px)`;
       }
     }
     if (rail) rail.style.transform = `scale(${railPress.x.toFixed(4)})`;
@@ -397,7 +397,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     });
   }
 
-  function captureColumnFade(pane, children) {
+  function captureColumnFade(pane, children, offset) {
     const frame = pane.getBoundingClientRect();
     const layer = document.createElement('div');
     layer.className = 'column-fall-layer';
@@ -408,26 +408,40 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       const clone = child.cloneNode(true);
       clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
       clone.removeAttribute('id');
-      clone.style.cssText += `;position:absolute;left:${rect.left - frame.left}px;top:${rect.top - frame.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
+      clone.style.cssText += `;position:absolute;left:${rect.left - frame.left}px;top:${rect.top - frame.top - offset}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;`;
       clone.style.transform = 'none';
+      clone.style.opacity = '1';
       layer.appendChild(clone);
       clone.scrollTop = child.scrollTop;
     });
     return layer;
   }
 
-  function animateColumnFade(pane, layer, entering) {
-    pane.appendChild(layer);
-    const fadeOut = mk(1, TOKENS.fade);
-    fadeOut.t = 0;
-    detailFades.set(layer, { spring: fadeOut, entering: false, opacity: 1 });
-    entering.forEach(el => {
-      el.style.opacity = '0';
-      el.style.transform = 'translateY(-10px)';
-      const fadeIn = mk(0, TOKENS.fade);
-      fadeIn.t = 1;
-      detailFades.set(el, { spring: fadeIn, entering: true, opacity: 1 });
-    });
+  function takeDetailMotion(el) {
+    const motion = detailFades.get(el);
+    if (!motion) return null;
+    detailFades.delete(el);
+    engine.springs.delete(motion.spring);
+    engine.springs.delete(motion.position);
+    return motion;
+  }
+
+  function startDetailMotion(el, entering, prior, key) {
+    const spring = mk(prior?.spring.x ?? (entering ? 0 : 1), TOKENS.fade);
+    const position = mk(prior?.position.x ?? (entering ? -10 : 0), TOKENS.fade);
+    spring.v = prior?.spring.v ?? 0;
+    position.v = prior?.position.v ?? 0;
+    spring.t = entering ? 1 : 0;
+    position.t = entering ? 0 : 10;
+    if (engine.reduceMotion) {
+      [spring, position].forEach(value => {
+        const limit = -Math.sqrt(value.k) * (value.x - value.t);
+        value.v = value.x === value.t ? 0 : value.x < value.t ? Math.min(value.v, limit) : Math.max(value.v, limit);
+      });
+    }
+    el.style.opacity = String(clamp(spring.x, 0, 1));
+    el.style.transform = `translateY(${f2(position.x)}px)`;
+    detailFades.set(el, { spring, position, entering, key });
   }
 
   function switchColumns(col) {
@@ -435,7 +449,14 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const rail = viewState.activePane.querySelector('.col-pane.compressed');
     const detailContent = pane => [...pane.children].filter(child => !child.classList.contains('column-fall-layer'));
     const previousDetailLayers = [...detail.children].filter(child => child.classList.contains('column-fall-layer'));
-    const detailLayer = captureColumnFade(detail, detailContent(detail));
+    const children = detailContent(detail);
+    const outgoing = takeDetailMotion(children[0]);
+    children.slice(1).forEach(takeDetailMotion);
+    const detailLayer = captureColumnFade(detail, children, outgoing?.position.x ?? 0);
+    const returningLayer = previousDetailLayers.find(layer => detailFades.get(layer)?.key === col);
+    const returning = returningLayer ? takeDetailMotion(returningLayer) : null;
+    const returningScroll = returningLayer ? [...returningLayer.children].map(child => child.scrollTop) : [];
+    returningLayer?.remove();
     const { scroll, height, listTop, badgeSize } = getRailMetrics(rail);
     const railRows = rows.filter(row => row.colType === 'overview-rail');
     railRows.forEach((row, idx) => {
@@ -468,8 +489,11 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const nextDetail = viewState.activePane.querySelector('.overview-detail');
     const nextRail = viewState.activePane.querySelector('.col-pane.compressed');
     const enteringDetail = detailContent(nextDetail);
-    previousDetailLayers.forEach(layer => nextDetail.appendChild(layer));
-    animateColumnFade(nextDetail, detailLayer, enteringDetail);
+    enteringDetail.forEach((el, index) => { if (returningScroll[index] != null) el.scrollTop = returningScroll[index]; });
+    previousDetailLayers.filter(layer => layer !== returningLayer).forEach(layer => nextDetail.appendChild(layer));
+    nextDetail.appendChild(detailLayer);
+    startDetailMotion(detailLayer, false, outgoing, ui.activeCol === 'pending' ? 'completed' : 'pending');
+    enteringDetail.forEach(el => startDetailMotion(el, true, returning, col));
     departures.forEach(item => nextRail.appendChild(item.layer));
   }
 
