@@ -1,4 +1,5 @@
-.subview-card[data-module="app-settings"] { background: transparent; }
+/* 分组面板外缘须与其余视角主容器齐平：容器与滚动栈的外层 padding 归零，任何内缩都会叠加出边距 */
+.subview-card[data-module="app-settings"] { background: transparent; padding: 0; }
 .settings-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -8,7 +9,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   align-content: start;
-  padding: 2px 5px 6px;
+  padding: 0;
 }
 .settings-panel {
   position: relative;

@@ -18,7 +18,7 @@
 }
 .view-dock:not(.expanded):hover { --dock-scale: 1.06; }
 .view-dock:not(.expanded):active { --dock-scale: 0.92; }
-.view-dock-bg, .view-icons.top, .view-indicator {
+.view-dock-bg, .view-dock-mask {
   scale: var(--dock-scale, 1);
   transition: scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
