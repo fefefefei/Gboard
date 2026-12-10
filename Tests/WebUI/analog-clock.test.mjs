@@ -18,7 +18,7 @@ test('clock toggles all-day and restores time in EventDraft payload', () => {
   assert.equal(draft.prepareSave().payload.event.dueAt, '2026-12-03T09:05:00');
 });
 
-test('clock hands continue across midnight while digital segments wrap independently', () => {
+test('clock hands and minute segment carry into the next hour', () => {
   const clock = createAnalogClock('23:55');
   clock.stepMinutes(1);
   assert.deepEqual(clock.snapshot(), { display: '00:00', minuteAngle: 360, hourAngle: 360, enabled: true });
@@ -27,8 +27,8 @@ test('clock hands continue across midnight while digital segments wrap independe
   clock.stepHours(1);
   assert.equal(clock.snapshot().display, '00:55');
   clock.stepMinuteSegment(1);
-  assert.equal(clock.snapshot().display, '00:00');
-  assert.equal(clock.snapshot().hourAngle % 360, 0);
+  assert.equal(clock.snapshot().display, '01:00');
+  assert.equal(clock.snapshot().hourAngle % 360, 30);
   clock.toggle();
   clock.stepMinuteSegment(-1);
   assert.equal(clock.snapshot().display, '00:55');
@@ -40,12 +40,15 @@ test('reminder clock preserves a required time and adjusts one minute at a time'
   draft.change({ field: 'title', value: 'Read' });
   draft.change({ field: 'scheduled', value: true });
   draft.change({ field: 'notifyOnce', value: true });
+  draft.change({ field: 'reminderTime', value: '12:59' });
   const clock = createAnalogClock(draft.snapshot().reminderTime, value => draft.change({ field: 'reminderTime', value }),
     { allowAllDay: false, minuteStep: 1 });
   clock.stepMinuteSegment(1);
   clock.toggle();
-  assert.equal(clock.snapshot().display, '12:01');
-  assert.equal(draft.prepareSave().payload.event.remindAt, '2026-12-03T12:01:00');
+  assert.equal(clock.snapshot().display, '13:00');
+  assert.equal(draft.prepareSave().payload.event.remindAt, '2026-12-03T13:00:00');
+  clock.stepMinuteSegment(-1);
+  assert.equal(draft.prepareSave().payload.event.remindAt, '2026-12-03T12:59:00');
 });
 
 test('number dial previews show the adjacent times with the clock step and wrap', () => {

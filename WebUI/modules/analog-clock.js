@@ -11,22 +11,22 @@ function createAnalogClock(value = '', onChange = () => {}, { allowAllDay = true
   const hourAt = offset => wrap(hour + offset, 24);
   const minuteAt = offset => wrap(minute + offset * minuteStep, 60);
   const publish = () => onChange(enabled ? `${pad(hour)}:${pad(minute)}` : '');
+  function advanceMinutes(delta) {
+    enabled = true;
+    const total = wrap(hour * 60 + minute + delta, 1440);
+    hour = Math.floor(total / 60);
+    minute = total % 60;
+    minuteAngle += delta * 6;
+    hourAngle += delta / 2;
+    publish();
+  }
   return {
     snapshot,
     valueAt: (part, offset = 0) => pad(part === 'hour' ? hourAt(offset) : minuteAt(offset)),
     toggle() { if (allowAllDay) { enabled = !enabled; publish(); } },
     wake() { if (!enabled) { enabled = true; publish(); } },
-    stepMinutes(steps) {
-      enabled = true;
-      const total = wrap(hour * 60 + minute + steps * 5, 1440);
-      hour = Math.floor(total / 60); minute = total % 60;
-      minuteAngle += steps * 30; hourAngle += steps * 2.5;
-      publish();
-    },
-    stepMinuteSegment(steps) {
-      enabled = true; const previous = minute; minute = minuteAt(steps);
-      minuteAngle += steps * minuteStep * 6; hourAngle += (minute - previous) / 2; publish();
-    },
+    stepMinutes: steps => advanceMinutes(steps * 5),
+    stepMinuteSegment: steps => advanceMinutes(steps * minuteStep),
     stepHours(steps) {
       enabled = true; hour = hourAt(steps); hourAngle += steps * 30; publish();
     }

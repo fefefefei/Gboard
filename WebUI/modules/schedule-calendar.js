@@ -3,6 +3,7 @@ import { clamp, engine } from './motion.js';
 
 const firstYear = 1000;
 const lastYear = 9999;
+const lastMonth = (lastYear - firstYear + 1) * 12 - 1;
 const monthSlideDuration = 110;
 
 function mountCalendarWheel(surface, step) {
@@ -30,7 +31,6 @@ function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSel
   let year = initial.getFullYear();
   let month = initial.getMonth();
   let selected = initialDate;
-  const pickerBounds = { year: [firstYear, lastYear], month: [1, 12] };
   const labels = { year: '年', month: '月' };
   const headings = Object.keys(labels);
   heading.innerHTML = `
@@ -47,7 +47,12 @@ function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSel
   let outgoing;
   let slide;
   const buttons = Object.fromEntries(headings.map(part => [part, heading.querySelector(`[data-cal-part="${part}"]`)]));
-  const monthAt = offset => ((month + offset) % 12 + 12) % 12 + 1;
+  const currentMonth = () => (year - firstYear) * 12 + month;
+
+  function setMonth(index) {
+    year = firstYear + Math.floor(index / 12);
+    month = index % 12;
+  }
 
   function render() {
     outgoing?.remove();
@@ -70,28 +75,33 @@ function mountScheduleCalendarPanel(heading, panel, initialDate, todayYmd, onSel
     }).join('');
   }
 
-  for (const part of headings) {
-    const [min, max] = pickerBounds[part];
-    dial.bind(buttons[part], {
-      option(offset) {
-        const next = part === 'year' ? year + offset : monthAt(offset);
-        return next < min || next > max ? '' : `${next}${labels[part]}`;
-      },
-      step(steps) {
-        if (part === 'year') year = clamp(year + steps, min, max);
-        else month = monthAt(steps) - 1;
-        render();
-      }
-    });
-  }
+  dial.bind(buttons.year, {
+    option(offset) {
+      const next = year + offset;
+      return next < firstYear || next > lastYear ? '' : `${next}年`;
+    },
+    step(steps) {
+      year = clamp(year + steps, firstYear, lastYear);
+      render();
+    }
+  });
+  dial.bind(buttons.month, {
+    option(offset) {
+      const next = currentMonth() + offset;
+      return next < 0 || next > lastMonth ? '' : `${next % 12 + 1}月`;
+    },
+    step(steps) {
+      setMonth(clamp(currentMonth() + steps, 0, lastMonth));
+      render();
+    }
+  });
 
   function browseMonths(steps) {
-    const current = (year - firstYear) * 12 + month;
-    const next = clamp(current + steps, 0, (lastYear - firstYear + 1) * 12 - 1);
+    const current = currentMonth();
+    const next = clamp(current + steps, 0, lastMonth);
     if (next === current) return;
     const previous = engine.reduceMotion ? null : grid.cloneNode(true);
-    year = firstYear + Math.floor(next / 12);
-    month = next % 12;
+    setMonth(next);
     render();
     if (!previous) return;
 
