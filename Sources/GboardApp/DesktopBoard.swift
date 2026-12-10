@@ -8,7 +8,9 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
     private(set) var isUserAdjustingFrame = false
-    private(set) var isFront = false
+    var isFront: Bool { presentationSpring.isFront }
+    private var presentationSpring = BoardPresentationSpring()
+    private var presentationDisplayLink: CADisplayLink?
     private var missionControlTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
     private var missionControlActive = false
@@ -129,8 +131,11 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private static let frontBehavior: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
 
     private func spaceDidChange() {
-        guard isFront || level != Self.desktopLevel else { return }
-        isFront = false
+        guard isFront || level != Self.desktopLevel || presentationDisplayLink != nil else { return }
+        presentationDisplayLink?.invalidate()
+        presentationDisplayLink = nil
+        presentationSpring = BoardPresentationSpring()
+        applyPresentation()
         lowerToDesktop()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
         updateMissionControl()
@@ -362,18 +367,19 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func showFront() {
-        isFront = true
+        presentationSpring.summon(at: CACurrentMediaTime())
         collectionBehavior = Self.frontBehavior
         updateMissionControlVisibility()
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
+        animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
 
     func returnToDesktop() {
-        isFront = false
-        lowerToDesktop()
+        presentationSpring.returnToDesktop(at: CACurrentMediaTime())
+        animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
@@ -387,6 +393,36 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         updateMissionControlVisibility()
     }
 
+    private func animatePresentation() {
+        guard presentationDisplayLink == nil else { return }
+        let link = shell.displayLink(target: self, selector: #selector(stepPresentation))
+        presentationDisplayLink = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func stepPresentation() {
+        let travelPixels = max(shell.bounds.width, shell.bounds.height) * BoardPresentationSpring.maximumScaleReduction * backingScaleFactor / 2
+        let crossed = presentationSpring.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion(), travelPixels: travelPixels)
+        applyPresentation()
+        if crossed { lowerToDesktop() }
+        if presentationSpring.isSettled {
+            presentationDisplayLink?.invalidate()
+            presentationDisplayLink = nil
+        }
+    }
+
+    private func applyPresentation() {
+        let scale = presentationSpring.scale
+        let center = CGPoint(x: shell.bounds.midX, y: shell.bounds.midY)
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shell.layer?.setAffineTransform(transform)
+        CATransaction.commit()
+    }
+
+    func windowDidResize(_ notification: Notification) { applyPresentation() }
+
     func windowDidChangeOcclusionState(_ notification: Notification) {
         glassPointerDisplayLink?.isPaused = !occlusionState.contains(.visible)
     }
@@ -398,7 +434,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         }
         let bounds = layer.convert(layer.bounds, to: layer.superlayer)
         let mouse = mouseLocationOutsideOfEventStream
-        let point = CGPoint(x: mouse.x - bounds.minX, y: bounds.maxY - mouse.y)
+        let scale = presentationSpring.scale
+        let point = CGPoint(x: (mouse.x - bounds.minX) / scale, y: (bounds.maxY - mouse.y) / scale)
         guard point != lastGlassPointer else { return }
         lastGlassPointer = point
         bridge.send(event: "glassPointerDidMove", payload: ["x": point.x, "y": point.y])
@@ -408,6 +445,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         #if DEBUG
         onClose?()
         #endif
+        presentationDisplayLink?.invalidate()
+        presentationDisplayLink = nil
         glassPointerDisplayLink?.invalidate()
         glassPointerDisplayLink = nil
         missionControlTimer?.invalidate()
