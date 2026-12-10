@@ -8,8 +8,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
     private(set) var isUserAdjustingFrame = false
-    var isFront: Bool { presentationSpring.isFront }
-    private var presentationSpring = BoardPresentationSpring()
+    var isFront: Bool { presentationTransition.isFront }
+    private var presentationTransition = BoardPresentationTransition()
     private var presentationDisplayLink: CADisplayLink?
     private var missionControlTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
@@ -134,7 +134,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         guard isFront || level != Self.desktopLevel || presentationDisplayLink != nil else { return }
         presentationDisplayLink?.invalidate()
         presentationDisplayLink = nil
-        presentationSpring = BoardPresentationSpring()
+        presentationTransition = BoardPresentationTransition()
         applyPresentation()
         lowerToDesktop()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
@@ -367,7 +367,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func showFront() {
-        presentationSpring.summon(at: CACurrentMediaTime())
+        presentationTransition.setFront(true, at: CACurrentMediaTime())
         collectionBehavior = Self.frontBehavior
         updateMissionControlVisibility()
         level = .floating
@@ -378,7 +378,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func returnToDesktop() {
-        presentationSpring.returnToDesktop(at: CACurrentMediaTime())
+        presentationTransition.setFront(false, at: CACurrentMediaTime())
         animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
@@ -394,6 +394,10 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     private func animatePresentation() {
+        if reduceMotion() || presentationTransition.isSettled {
+            stepPresentation()
+            return
+        }
         guard presentationDisplayLink == nil else { return }
         let link = shell.displayLink(target: self, selector: #selector(stepPresentation))
         presentationDisplayLink = link
@@ -401,18 +405,17 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     @objc private func stepPresentation() {
-        let travelPixels = max(shell.bounds.width, shell.bounds.height) * BoardPresentationSpring.maximumScaleReduction * backingScaleFactor / 2
-        let crossed = presentationSpring.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion(), travelPixels: travelPixels)
+        presentationTransition.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion())
         applyPresentation()
-        if crossed { lowerToDesktop() }
-        if presentationSpring.isSettled {
+        if presentationTransition.shouldLower && level != Self.desktopLevel { lowerToDesktop() }
+        if presentationTransition.isSettled {
             presentationDisplayLink?.invalidate()
             presentationDisplayLink = nil
         }
     }
 
     private func applyPresentation() {
-        let scale = presentationSpring.scale
+        let scale = presentationTransition.scale
         let center = CGPoint(x: shell.bounds.midX, y: shell.bounds.midY)
         let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: center.x * (1 - scale), ty: center.y * (1 - scale))
         CATransaction.begin()
@@ -434,7 +437,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         }
         let bounds = layer.convert(layer.bounds, to: layer.superlayer)
         let mouse = mouseLocationOutsideOfEventStream
-        let scale = presentationSpring.scale
+        let scale = presentationTransition.scale
         let point = CGPoint(x: (mouse.x - bounds.minX) / scale, y: (bounds.maxY - mouse.y) / scale)
         guard point != lastGlassPointer else { return }
         lastGlassPointer = point
