@@ -302,7 +302,6 @@ const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
 function mountSchedulePages(pages, currentPanel, setPanel, dial) {
   const date = pages.querySelector('.schedule-date-page');
   const time = pages.querySelector('.analog-clock');
-  const heading = pages.querySelector('.schedule-date-heading');
   const spring = mk(Number(currentPanel() === 'time'), TOKENS.soft);
   let previousProgress;
   let previousTarget;
@@ -320,10 +319,7 @@ function mountSchedulePages(pages, currentPanel, setPanel, dial) {
     time.style.translate = `${f2((1 - progress) * shift)}%`;
     date.style.visibility = progress >= 0.995 && spring.t === 1 ? 'hidden' : '';
     time.style.visibility = progress <= 0.005 && spring.t === 0 ? 'hidden' : '';
-    heading.style.opacity = date.style.opacity;
-    heading.style.translate = date.style.translate;
-    heading.style.visibility = date.style.visibility;
-    heading.inert = date.inert = spring.t === 1;
+    date.inert = spring.t === 1;
     time.inert = spring.t === 0;
   }
   const toggle = mountToggleSwitch(pages.querySelector('.schedule-page-switch'), SCHEDULE_PAGES, currentPanel, panel => {
@@ -429,19 +425,19 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     } else {
       card.innerHTML = `
         <div class="schedule-pages">
-          <div class="cal-head">
-            <div class="schedule-date-heading"></div>
-            ${renderToggleSwitchHtml(SCHEDULE_PAGES, { cls: 'schedule-page-switch', label: '显示时刻视图' })}
-          </div>
+          ${renderToggleSwitchHtml(SCHEDULE_PAGES, { cls: 'schedule-page-switch', label: '显示时刻视图' })}
           <div class="schedule-viewport">
-            <div class="schedule-date-page"></div>
+            <div class="schedule-date-page">
+              <div class="schedule-date-heading"></div>
+              <div class="schedule-date-grid"></div>
+            </div>
             ${clockHtml}
           </div>
         </div>`;
       const pages = card.querySelector('.schedule-pages');
       const heading = pages.querySelector('.schedule-date-heading');
-      const datePage = pages.querySelector('.schedule-date-page');
-      mountScheduleCalendarPanel(heading, datePage, d[dateField], formatYMD(simNow()), value => {
+      const dateGrid = pages.querySelector('.schedule-date-grid');
+      mountScheduleCalendarPanel(heading, dateGrid, d[dateField], formatYMD(simNow()), value => {
         change(dateField, value);
         sync();
         clearError();

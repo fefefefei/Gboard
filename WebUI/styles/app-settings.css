@@ -48,6 +48,7 @@
   flex-shrink: 0;
 }
 .seg-pills.editor-intent {
+  --intent-segment-size: var(--symbol-medium);
   appearance: none;
   border: 0;
   padding: 3px;
@@ -62,9 +63,9 @@
 .editor-intent .seg-pill-ghost {
   display: grid;
   place-items: center;
-  flex: 0 0 var(--symbol-medium);
-  width: var(--symbol-medium);
-  height: var(--symbol-medium);
+  flex: 0 0 var(--intent-segment-size);
+  width: var(--intent-segment-size);
+  height: var(--intent-segment-size);
   padding: 0;
 }
 .editor-intent svg {

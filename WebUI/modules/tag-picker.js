@@ -226,7 +226,7 @@ function beginTagGesture(source, tag, commit) {
   overlay.style.setProperty('--tag-membrane-size', `${TAG_PICKER.radius * 2}px`);
   overlay.style.setProperty('--tag-orb-size', `${TAG_PICKER.size}px`);
   overlay.style.setProperty('--tag-icon-size', `${TAG_PICKER.iconSize}px`);
-  overlay.innerHTML = `<div class="tag-membrane" data-tag-membrane></div><div class="tag-gesture-orb orb-surface" data-tag-orb></div>
+  overlay.innerHTML = `<div class="picker-membrane tag-membrane" data-tag-membrane></div><div class="tag-gesture-orb orb-surface" data-tag-orb></div>
     <div class="tag-sphere-icons">${TAG_ICON_KEYS.map(key => `<span data-tag-icon="${key}">${getTagIconSvg(key)}</span>`).join('')}</div>`;
   document.body.appendChild(overlay);
   source.classList.add('tag-gesture-origin');

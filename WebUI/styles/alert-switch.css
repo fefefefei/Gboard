@@ -93,12 +93,11 @@
 [data-module="event-editor"] > :is(.subview-head, .editor-stack) {
   opacity: var(--editor-content-opacity, 1);
 }
-.cal-head {
+.schedule-date-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   min-height: 30px;
+  margin-bottom: 4px;
 }
 .cal-title { display: flex; gap: 2px; }
 .cal-title button {
@@ -115,11 +114,12 @@
 }
 .cal-title [data-cal-part="month"] { min-width: calc(3ch + 12px); }
 .cal-title button:is(:hover, [aria-expanded="true"]) { background: var(--fill-1); }
-.schedule-page-switch.editor-intent .seg-pill,
-.schedule-page-switch.editor-intent .seg-pill-ghost {
-  flex-basis: 20px;
-  width: 20px;
-  height: 20px;
+.seg-pills.editor-intent.schedule-page-switch {
+  --intent-segment-size: 18px;
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 0;
+  z-index: 1;
 }
 .cal-grid {
   display: grid;
@@ -205,20 +205,17 @@
 }
 .schedule-genie[hidden] { display: none; }
 
-.schedule-pages { display: grid; gap: 4px; }
-.schedule-viewport {
-  --clock-pulse-room: 5px;
-  display: grid;
-  overflow: hidden;
-  margin-block-start: calc(-1 * var(--clock-pulse-room));
-  padding-block-start: var(--clock-pulse-room);
-}
+.schedule-pages { position: relative; }
+.schedule-viewport { display: grid; overflow: hidden; }
 .schedule-viewport > * { grid-area: 1 / 1; }
 .schedule-viewport .analog-face {
-  max-width: calc(14px + 12px + 6 * var(--day-size) - 23px);
+  width: min(168px, max(24px, calc(100% - 78px)), calc(60px + 6 * var(--day-size) - var(--analog-readout-height) - var(--analog-gap)));
 }
-.analog-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
+.analog-clock { --analog-readout-height: 24px; --analog-gap: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--analog-gap); min-width: 0; }
 .analog-face { position: relative; width: min(152px, 100%, max(24px, calc(var(--card-space) - 48px))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; touch-action: none; }
+.analog-face[aria-pressed] { transition: scale 0.2s ease-out; }
+.analog-face[aria-pressed="false"] { scale: 0.95; }
+.analog-face[aria-pressed="true"] { scale: 1; }
 .analog-face svg { display: block; width: 100%; height: 100%; pointer-events: none; }
 .analog-dial { fill: var(--fill-1); }
 .analog-tick { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; opacity: 0.5; }
@@ -226,20 +223,19 @@
 .analog-hand.hour { stroke-width: 2.3; }
 .analog-center { fill: currentColor; }
 .analog-clock.dormant .analog-face { color: var(--muted); opacity: 0.45; }
-.analog-readout { --analog-readout-height: 24px; display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
+.analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
 .analog-readout button { position: relative; overflow: hidden; display: grid; place-items: center; min-width: calc(2ch + 4px); height: var(--analog-readout-height); border: 0; padding: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
 .analog-clock.dormant .analog-readout { color: var(--muted); }
 .analog-face:active .analog-hand { transition: none; }
 .analog-digit { grid-area: 1 / 1; }
 .analog-readout button[aria-expanded="true"] { background: var(--fill-1); }
-.analog-reel { position: absolute; inset: 0 0 auto; display: grid; }
-.analog-reel span { display: grid; place-items: center; height: var(--analog-readout-height); }
-.analog-readout button:has(.analog-reel) .analog-digit { visibility: hidden; }
+.analog-readout-slide { position: absolute; inset: 0 0 auto; display: grid; }
+.analog-readout-slide span { display: grid; place-items: center; height: var(--analog-readout-height); }
+.analog-readout button:has(.analog-readout-slide) .analog-digit { visibility: hidden; }
 
 .number-dial {
   position: fixed;
   z-index: 150;
-  height: 110px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   color: var(--text);
@@ -247,15 +243,12 @@
   font-weight: 600;
 }
 .number-dial[hidden] { display: none; }
-.number-dial::before {
-  position: absolute;
+.number-dial-membrane {
   inset: 0;
-  content: '';
-  border-radius: 50%;
-  background: var(--picker-membrane-fill), radial-gradient(ellipse, var(--glass-fill) 40%, transparent 72%);
-  backdrop-filter: blur(7px);
-  mask-image: linear-gradient(transparent, black 21%, black 38%, transparent 44% 56%, black 62%, black 79%, transparent);
-  transform: scaleY(var(--dial-fold));
+  mask-image: linear-gradient(to bottom,
+    black calc(50% - var(--dial-field-edge)),
+    transparent calc(50% - var(--dial-field-edge)) calc(50% + var(--dial-field-edge)),
+    black calc(50% + var(--dial-field-edge)));
 }
 .number-dial-option {
   position: absolute;
@@ -264,4 +257,4 @@
   white-space: nowrap;
 }
 
-body.reduce-motion .analog-hand { transition: none; }
+body.reduce-motion :is(.analog-hand, .analog-face) { transition: none; }

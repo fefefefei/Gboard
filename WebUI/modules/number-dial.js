@@ -3,12 +3,16 @@ import { syncTransient } from './view-effects.js';
 
 const offsets = [-2, -1, 1, 2];
 const stepDistance = 16;
+const membraneReach = 34;
 
 function createNumberDial(scope) {
   const film = document.createElement('span');
   film.className = 'number-dial tabular';
   film.hidden = true;
   film.setAttribute('aria-hidden', 'true');
+  const membrane = document.createElement('span');
+  membrane.className = 'picker-membrane number-dial-membrane';
+  film.append(membrane);
   const digits = offsets.map(() => {
     const digit = document.createElement('span');
     digit.className = 'number-dial-option';
@@ -38,18 +42,22 @@ function createNumberDial(scope) {
     const rect = anchor.button.getBoundingClientRect();
     film.style.left = f2(rect.left + rect.width / 2) + 'px';
     film.style.top = f2(rect.top + rect.height / 2) + 'px';
-    film.style.width = f2(Math.max(rect.width + 12, 46)) + 'px';
+    const fold = engine.reduceMotion ? 1 : openness;
+    const fieldEdge = rect.height / 2;
+    film.style.width = f2(rect.width) + 'px';
+    film.style.height = f2(rect.height + 2 * membraneReach * fold) + 'px';
     film.style.opacity = f2(openness);
-    film.style.setProperty('--dial-fold', f2(engine.reduceMotion ? 1 : openness));
+    film.style.setProperty('--dial-field-edge', f2(fieldEdge) + 'px');
     digits.forEach((digit, index) => {
       const row = offsets[index];
       const latitude = (row + scroll.x) * 0.43;
       const depth = Math.max(0, Math.cos(latitude));
-      const y = Math.sin(latitude) * 48 * (engine.reduceMotion ? 1 : openness);
+      const travel = Math.abs(Math.sin(latitude)) * membraneReach * fold;
+      const y = Math.sign(latitude) * (fieldEdge + travel);
       digit.textContent = anchor.option(row);
       digit.style.translate = `-50% calc(-50% + ${f2(y)}px)`;
       digit.style.scale = `1 ${f2(Math.max(0.35, depth))}`;
-      digit.style.opacity = f2(depth ** 2 * clamp(Math.abs(row + scroll.x) * 1.4, 0, 1));
+      digit.style.opacity = f2(depth ** 2 * clamp((travel - 4) / 6, 0, 1));
     });
   }
 

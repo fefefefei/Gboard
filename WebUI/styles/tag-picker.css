@@ -159,12 +159,14 @@
   height: var(--tag-orb-size);
   border-radius: 50%;
 }
-.tag-membrane {
+.picker-membrane {
   position: absolute;
-  width: var(--tag-membrane-size);
-  height: var(--tag-membrane-size);
   border-radius: 50%;
   background: var(--picker-membrane-fill);
+}
+.tag-membrane {
+  width: var(--tag-membrane-size);
+  height: var(--tag-membrane-size);
 }
 .tag-sphere-icons { position: absolute; inset: 0; }
 .tag-sphere-icons span { position: absolute; width: var(--tag-icon-size); height: var(--tag-icon-size); }

@@ -57,17 +57,16 @@ function mountAnalogClock(panel, clock, dial) {
   const minute = panel.querySelector('[data-clock-part="minute"]');
   const hands = [panel.querySelector('.analog-hand.hour'), panel.querySelector('.analog-hand.minute')];
   const readout = [hour, minute];
-  let reels = [];
-  let pulse;
+  let slides = [];
   const reduceMotion = () => document.body.classList.contains('reduce-motion');
 
-  function stopReels() {
-    reels.forEach(({ strip, animation }) => {
+  function stopSlides() {
+    slides.forEach(({ strip, animation }) => {
       animation.onfinish = null;
       animation.cancel();
       strip.remove();
     });
-    reels = [];
+    slides = [];
   }
 
   function settleDigits(el) {
@@ -115,8 +114,8 @@ function mountAnalogClock(panel, clock, dial) {
     });
   }
   function settle() {
-    stopReels();
-    pulse?.cancel();
+    stopSlides();
+    face.getAnimations().find(animation => animation.transitionProperty === 'scale')?.finish();
     draw();
     readout.forEach(settleDigits);
   }
@@ -130,43 +129,37 @@ function mountAnalogClock(panel, clock, dial) {
       return;
     }
     const direction = enabled ? 1 : -1;
-    const scale = pulse?.playState === 'running' ? getComputedStyle(face).scale : '1';
-    pulse?.cancel();
-    pulse = face.animate([
-      { scale }, { scale: enabled ? '1.055' : '0.95', offset: 0.34 }, { scale: '1' }
-    ], { duration: 310, easing: 'ease-in-out' });
-    if (reels.length) {
+    if (slides.length) {
       syncClock();
-      reels.forEach(({ animation }) => {
+      slides.forEach(({ animation }) => {
         animation.updatePlaybackRate(direction);
         animation.play();
       });
       return;
     }
     draw();
-    reels = readout.map(el => {
+    slides = readout.map(el => {
       const part = el.dataset.clockPart;
       const strip = document.createElement('span');
-      strip.className = 'analog-reel';
+      strip.className = 'analog-readout-slide';
       strip.setAttribute('aria-hidden', 'true');
-      const values = ['--', ...Array.from({ length: 20 }, (_, i) => clock.valueAt(part, i - 19))];
-      strip.replaceChildren(...values.map(value => {
+      for (const value of ['--', clock.valueAt(part)]) {
         const row = document.createElement('span');
         row.textContent = value;
-        return row;
-      }));
+        strip.append(row);
+      }
       el.append(strip);
-      const duration = 440;
+      const duration = 180;
       const animation = strip.animate([
-        { transform: 'translateY(0)' }, { transform: `translateY(-${100 * (values.length - 1) / values.length}%)` }
-      ], { duration, fill: 'both', easing: 'cubic-bezier(0.45, 0, 0.25, 1)' });
+        { transform: 'translateY(0)' }, { transform: 'translateY(-50%)' }
+      ], { duration, fill: 'both', easing: 'ease-in-out' });
       animation.currentTime = enabled ? 0 : duration;
       animation.playbackRate = direction;
       animation.play();
       return { strip, animation };
     });
-    reels.at(-1).animation.onfinish = () => {
-      stopReels();
+    slides.at(-1).animation.onfinish = () => {
+      stopSlides();
       draw();
     };
   }
@@ -186,7 +179,7 @@ function mountAnalogClock(panel, clock, dial) {
       lastStep = e.timeStamp;
       const direction = -Math.sign(travel);
       travel = 0;
-      stopReels();
+      stopSlides();
       step(direction);
       draw(direction);
     }, { passive: false });
@@ -194,7 +187,7 @@ function mountAnalogClock(panel, clock, dial) {
       if (e.defaultPrevented || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
       e.preventDefault();
       const direction = e.key === 'ArrowUp' ? 1 : -1;
-      stopReels();
+      stopSlides();
       step(direction);
       draw(direction);
     });
@@ -209,7 +202,7 @@ function mountAnalogClock(panel, clock, dial) {
     let last = angle(e), accumulated = 0, moved = false;
     const move = event => {
       if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) < 4) return;
-      if (!moved) { stopReels(); clock.wake(); draw(); }
+      if (!moved) { stopSlides(); clock.wake(); draw(); }
       moved = true;
       let delta = angle(event) - last;
       if (delta > Math.PI) delta -= 2 * Math.PI;
@@ -230,7 +223,7 @@ function mountAnalogClock(panel, clock, dial) {
     const part = el.dataset.clockPart;
     const change = part === 'hour' ? clock.stepHours : clock.stepMinuteSegment;
     const step = steps => {
-      stopReels();
+      stopSlides();
       change(steps);
       draw(Math.sign(steps));
     };

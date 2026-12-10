@@ -120,9 +120,8 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
     if (m.w <= 0) return;
     let l = L.x, r = R.x;
     if (r < l) [l, r] = [r, l];
-    const iw = Math.max(r - l, 18);
-    const refW = Math.max(m.w, 24);
-    const ih = m.h * clamp(1 / Math.sqrt(iw / refW), 0.78, 1.04);
+    const iw = Math.max(r - l, m.w * 0.75);
+    const ih = m.h * clamp(1 / Math.sqrt(iw / m.w), 0.78, 1.04);
     const topY = (m.h - ih) / 2;
     ind.style.width = f2(iw) + 'px';
     ind.style.height = f2(ih) + 'px';
