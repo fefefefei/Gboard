@@ -77,6 +77,10 @@
 .schedule-card-layer:has(> .schedule-card > .schedule-pages) {
   inset-inline: var(--editor-field-inset) calc(var(--editor-field-inset) + var(--editor-tag-gap) + var(--editor-tag-width) - var(--editor-tag-outset));
 }
+/* 提醒日期卡与左侧日期卡镜像落位，两侧边距互换 */
+.schedule-card-layer.align-end:has(> .schedule-card > .schedule-pages) {
+  inset-inline: calc(var(--editor-field-inset) + var(--editor-tag-gap) + var(--editor-tag-width) - var(--editor-tag-outset)) var(--editor-field-inset);
+}
 .schedule-card {
   --card-space: min(296px, calc(100cqh + var(--subview-pad-y) - var(--foot-height) - var(--schedule-card-gap)));
   --day-size: clamp(16px, calc((var(--card-space) - 76px) / 6), 26px);
@@ -229,7 +233,7 @@
   .schedule-viewport > * { grid-area: auto; }
   .seg-pills.editor-intent.schedule-page-switch { display: none; }
 }
-.analog-clock { --analog-readout-height: 24px; --analog-gap: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--analog-gap); min-width: 0; }
+.analog-clock { --analog-readout-height: 24px; --analog-gap: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--analog-gap); min-width: 0; }
 .analog-face { position: relative; width: min(152px, 100%, max(24px, calc(var(--card-space) - 48px))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; touch-action: none; }
 .analog-face[aria-pressed] { transition: scale 0.2s ease-out; }
 .analog-face[aria-pressed="false"] { scale: 0.95; }
@@ -242,7 +246,7 @@
 .analog-center { fill: currentColor; }
 .analog-clock.dormant .analog-face { color: var(--muted); opacity: 0.45; }
 .analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
-.analog-readout button { position: relative; overflow: hidden; display: grid; place-items: center; min-width: calc(2ch + 4px); height: var(--analog-readout-height); border: 0; padding: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
+.analog-readout button { position: relative; overflow: hidden; display: grid; place-items: center; min-width: calc(2ch + 4px); height: var(--analog-readout-height); border: 0; padding: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: none; }
 .analog-clock.dormant .analog-readout { color: var(--muted); }
 .analog-digit { grid-area: 1 / 1; }
 .analog-readout button[aria-expanded="true"] { background: var(--fill-1); }
