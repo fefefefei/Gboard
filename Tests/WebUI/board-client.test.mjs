@@ -205,6 +205,41 @@ test('completed Events append chronologically with ID as a stable tie breaker', 
   assert.deepEqual(state.buckets.overviewCompleted.map(event => event.id), ['z', 'a', 'b']);
 });
 
+test('purgeArchive clears both sections, prevents regeneration and preserves active work', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('saveRule', { id: 'daily', title: 'Read', schedule: { kind: 'daily' } });
+  await client.execute('saveRule', { id: 'old', title: 'Old', schedule: { kind: 'daily' } });
+  await client.execute('saveEvent', { id: 'future', title: 'Future', dueAt: '2026-12-06' });
+  await client.execute('saveEvent', { id: 'stale', title: 'Stale', dueAt: '2026-12-02' });
+  await client.execute('completeEvent', { id: 'stale' });
+  await client.execute('completeEvent', { id: 'event-old:2026-12-03' });
+  await client.execute('saveEvent', { id: 'dropped', title: 'Dropped' });
+  await client.execute('archiveRecord', { id: 'dropped' });
+  await client.execute('archiveRecord', { id: 'event-daily:2026-12-03' });
+  await client.execute('archiveRecord', { kind: 'rule', id: 'old' });
+  const state = await client.execute('purgeArchive');
+  assert.deepEqual(state.buckets.archiveRecords, []);
+  assert.deepEqual(state.buckets.archiveCompleted, []);
+  assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['future']);
+  assert.deepEqual(state.buckets.overviewCompleted.map(event => event.id), ['event-old:2026-12-03']);
+  const afterSync = await client.execute('syncCalendar');
+  assert.deepEqual(afterSync.events.map(event => event.id).sort(), ['event-old:2026-12-03', 'future']);
+  assert.deepEqual(afterSync.rules.map(rule => [rule.id, rule.status, rule.skippedDays]), [['daily', 'active', ['2026-12-03']]]);
+  assert.equal(afterSync.events.find(event => event.id === 'event-old:2026-12-03').ruleId, null);
+});
+
+test('purgeArchive on an empty Archive Box is an idempotent success', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  await client.execute('saveRule', { id: 'daily', title: 'Read', schedule: { kind: 'daily' } });
+  const state = await client.execute('purgeArchive');
+  assert.deepEqual(state.buckets.archiveRecords, []);
+  assert.deepEqual(state.buckets.archiveCompleted, []);
+  assert.deepEqual(state.events.map(event => event.id), ['event-daily:2026-12-03']);
+  const again = await client.execute('purgeArchive');
+  assert.deepEqual(again.events.map(event => event.id), ['event-daily:2026-12-03']);
+  assert.equal(again.rules[0].status, 'active');
+});
+
 test('weekly forecasts respect today, skipped dates, day advancement and deactivation', async () => {
   let now = new Date('2026-12-03T10:00:00');
   const client = createBoardClient({ store: empty(), clock: () => now });

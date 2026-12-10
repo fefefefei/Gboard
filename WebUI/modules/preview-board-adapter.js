@@ -131,6 +131,18 @@ function createPreviewBoardAdapter({ store, clock }) {
       if (overdue) archiveEvent(event, now);
       return;
     }
+    if (command === 'purgeArchive') {
+      synchronize(now);
+      state.events.filter(event => event.status === 'archived').forEach(event => {
+        const rule = state.rules.find(rule => rule.id === event.ruleId);
+        if (rule && event.scheduledAt) rule.skippedDays = [...new Set([...(rule.skippedDays || []), event.scheduledAt.slice(0, 10)])];
+      });
+      state.events = state.events.filter(event => event.status !== 'archived');
+      const purgedRules = new Set(state.rules.filter(rule => rule.status === 'archived').map(rule => rule.id));
+      state.rules = state.rules.filter(rule => rule.status !== 'archived');
+      state.events.forEach(event => { if (purgedRules.has(event.ruleId)) event.ruleId = null; });
+      return;
+    }
     if (['archiveRecord', 'restoreRecord', 'purgeRecord'].includes(command)) {
       synchronize(now);
       const kind = payload.kind || payload.type || 'event';

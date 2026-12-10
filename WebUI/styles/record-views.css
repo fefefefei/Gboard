@@ -236,6 +236,9 @@
 .record-list .ex-head { gap: 7px; }
 .record-list .ex-card { border-radius: var(--r-card); }
 .record-list .markdown-note { font-size: 12px; color: var(--muted); }
+/* 清空按钮绝对定位于栏题行内，不抬高栏题高度 */
+[data-module="archive-box"] .subview-head { position: relative; }
+.subview-actions { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); display: flex; }
 .alert-mode-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .hold-done-btn.archive .hold-core { background: var(--fill-1); color: var(--text); }
 .hold-done-btn.archive .hold-ring-prog { stroke: var(--text); }
