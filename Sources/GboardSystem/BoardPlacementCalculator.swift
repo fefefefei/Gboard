@@ -43,7 +43,7 @@ public enum BoardSizePreset: CaseIterable {
 
     public var size: CGSize {
         switch self {
-        case .default: return CGSize(width: 4 * Self.step, height: 4 * Self.step)
+        case .default: return CGSize(width: 4 * Self.step, height: 5 * Self.step)
         case .extraLarge: return CGSize(width: 8 * Self.step, height: 4 * Self.step)
         case .board: return CGSize(width: 8 * Self.step, height: 6 * Self.step)
         }
@@ -55,7 +55,7 @@ public enum BoardPlacementCalculator {
     public static let gridStep: CGFloat = 90
     public static let snapTolerance: CGFloat = 12
     public static let defaultSize = BoardSizePreset.default.size
-    public static let minimumSize = defaultSize
+    public static let minimumSize = CGSize(width: 4 * gridStep, height: 4 * gridStep)
 
     public static func snapLength(_ length: CGFloat, minimum: CGFloat) -> CGFloat? {
         let target = max(minimum, (length / gridStep).rounded() * gridStep)
