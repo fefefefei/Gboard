@@ -133,8 +133,6 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     private static let desktopBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenDisallowsTiling, .canJoinAllApplications]
     private static let frontBehavior: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
-    // 桌面层窗口属于所有 Space；呼出时借 MoveToActiveSpace 把它拉回当前 Space，避免切换 Space 时仍以浮层跟随而闪到全屏应用上方
-    private static let pullBehavior: NSWindow.CollectionBehavior = [.moveToActiveSpace, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
 
     private func spaceDidChange() {
         guard isFront || level != Self.desktopLevel || presentationDisplayLink != nil else { return }
@@ -374,12 +372,11 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
 
     func showFront() {
         presentationTransition.setFront(true, at: CACurrentMediaTime())
-        collectionBehavior = Self.pullBehavior
+        collectionBehavior = Self.frontBehavior
         updateMissionControlVisibility()
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
-        collectionBehavior = Self.frontBehavior
         animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
