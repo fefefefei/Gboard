@@ -186,7 +186,6 @@ async function refreshCalendar() {
   if (!viewState.activePane || (!dayChanged && !changed && overdue === viewState.lastOverdue)) return;
   viewState.lastOverdue = overdue;
   if (ui.view === 'editor' || ui.view === 'settings' || (viewState.pendingConfirmations || focusDeck.hasPendingExits())) {
-    perspectiveDock.updateBadges();
     updateTopBarUI();
     renderInspectorOnly();
   } else if (ui.view === 'overdue' && !overdue) {

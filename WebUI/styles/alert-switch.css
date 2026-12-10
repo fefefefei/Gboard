@@ -53,6 +53,9 @@
 .schedule-anchor svg { transition: none; }
 #scheduleCalendar:not(.on) { color: var(--text-2); }
 #scheduleCalendar svg { width: 22px; height: 22px; stroke-width: 1.65; }
+.sym-btn.goo-surface-button { transition: none; }
+.sym-btn.goo-surface-button::before { scale: 1; }
+.sym-btn.goo-surface-button::after { content: none; }
 .goo-pull-btn {
   z-index: 2;
   will-change: translate, transform, opacity;
@@ -71,13 +74,12 @@
   z-index: 30;
 }
 .schedule-card-layer.align-end { justify-content: flex-end; }
-.schedule-card-layer:has(> .schedule-card > .schedule-card-tabs) {
+.schedule-card-layer:has(> .schedule-card > .schedule-pages) {
   inset-inline: var(--editor-field-inset) calc(var(--editor-field-inset) + var(--editor-tag-gap) + var(--editor-tag-width) - var(--editor-tag-outset));
 }
 .schedule-card {
   --card-space: min(296px, calc(100cqh + var(--subview-pad-y) - var(--foot-height) - var(--schedule-card-gap)));
-  --day-size: clamp(16px, calc((var(--card-space) - 101px) / 6), 26px);
-  --picker-height: calc(101px + 6 * var(--day-size));
+  --day-size: clamp(16px, calc((var(--card-space) - 76px) / 6), 26px);
   position: relative;
   background: var(--glass-fill);
   border-radius: var(--r-vessel);
@@ -87,26 +89,21 @@
   overflow-y: auto;
   pointer-events: auto;
 }
-.schedule-card:has(.schedule-card-tabs) {
+.schedule-card:has(.schedule-pages) {
   width: 100%;
-  height: var(--picker-height);
+  container: schedule-card / inline-size;
 }
 [data-module="event-editor"] > :is(.subview-head, .editor-stack) {
   opacity: var(--editor-content-opacity, 1);
 }
-.cal-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.cal-head, .time-head {
+.schedule-date-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 24px;
+  min-height: 30px;
+  margin-bottom: 4px;
 }
-.cal-title {
+.cal-title { display: flex; gap: 2px; }
+.cal-title button {
   appearance: none;
   border: 0;
   background: transparent;
@@ -114,19 +111,31 @@
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 2px 6px;
+  padding: 3px 4px;
   border-radius: 8px;
   cursor: pointer;
 }
-.cal-title:hover { background: var(--fill-1); }
-.cal-nav { display: inline-flex; align-items: center; gap: 4px; }
-.cal-nav .sym-btn.sm, .time-head .sym-btn.sm { width: 24px; height: 24px; }
+.cal-title [data-cal-part="month"] { min-width: calc(3ch + 12px); }
+.cal-title button:is(:hover, [aria-expanded="true"]) { background: var(--fill-1); }
+.seg-pills.editor-intent.schedule-page-switch {
+  --intent-segment-size: 18px;
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 0;
+  z-index: 1;
+}
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
   justify-items: center;
 }
+.cal-month-viewport {
+  position: relative;
+  margin-top: 2px;
+}
+.cal-month-viewport:has(.cal-month-outgoing) { overflow: hidden; }
+.cal-month-outgoing { position: absolute; inset: 0; }
 .cal-dow {
   height: 14px;
   display: grid;
@@ -175,64 +184,6 @@
   color: var(--on-inverse);
   transform: scale(1.06);
 }
-.time-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.time-readout {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  padding-left: 4px;
-}
-.time-readout.empty { color: var(--muted); }
-.time-cols {
-  --time-row: 26px;
-  --wheel-height: 130px;
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.schedule-card-tabs + .time-panel .time-cols {
-  --wheel-height: clamp(78px, calc(var(--card-space) - 78px), calc(var(--picker-height) - 78px));
-}
-.time-col {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: var(--wheel-height);
-  padding-block: calc((var(--wheel-height) - var(--time-row)) / 2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scroll-snap-type: y mandatory;
-  scrollbar-width: none;
-  perspective: 240px;
-}
-.time-col::-webkit-scrollbar { display: none; }
-.time-opt {
-  appearance: none;
-  border: 0;
-  width: min(100%, 68px);
-  height: var(--time-row);
-  flex: 0 0 var(--time-row);
-  padding: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 560;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  scroll-snap-align: center;
-  backface-visibility: hidden;
-}
-.time-opt:hover { background: var(--fill-1); color: var(--text); }
-.time-opt.on { background: var(--inverse); color: var(--on-inverse); font-weight: 620; }
 .schedule-card-weekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -256,20 +207,71 @@
 :focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 #edTitle:focus-visible, .field-textarea:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
 
-.schedule-card-tabs {
-  display: flex;
-  gap: 3px;
-  height: 26px;
-  padding: 2px;
-  margin-bottom: 5px;
-  background: var(--seg-bg);
-  border-radius: 999px;
-}
-.schedule-card-tabs .seg-pill { flex: 1; padding: 0; }
-.schedule-card-tabs .seg-pill.on { background: var(--inverse); color: var(--on-inverse); }
 .schedule-genie {
   position: absolute;
   pointer-events: none;
   z-index: 1;
 }
 .schedule-genie[hidden] { display: none; }
+
+.schedule-pages { position: relative; }
+.schedule-viewport { display: grid; overflow: hidden; }
+.schedule-viewport > * { grid-area: 1 / 1; }
+.schedule-viewport .analog-face {
+  width: min(152px, max(24px, calc(100% - var(--clock-inline-reserve, 78px))), calc(60px + 6 * var(--day-size) - var(--analog-readout-height) - var(--analog-gap)));
+}
+@container schedule-card (min-width: 360px) {
+  .schedule-viewport {
+    --clock-inline-reserve: 0px;
+    grid-template-columns: minmax(0, 3fr) minmax(140px, 2fr);
+    gap: 12px;
+  }
+  .schedule-viewport > * { grid-area: auto; }
+  .seg-pills.editor-intent.schedule-page-switch { display: none; }
+}
+.analog-clock { --analog-readout-height: 24px; --analog-gap: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--analog-gap); min-width: 0; }
+.analog-face { position: relative; width: min(152px, 100%, max(24px, calc(var(--card-space) - 48px))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; touch-action: none; }
+.analog-face[aria-pressed] { transition: scale 0.2s ease-out; }
+.analog-face[aria-pressed="false"] { scale: 0.95; }
+.analog-face[aria-pressed="true"] { scale: 1; }
+.analog-face svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.analog-dial { fill: var(--fill-1); }
+.analog-tick { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; opacity: 0.5; }
+.analog-hand { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; transform-origin: 50% 50%; transform-box: view-box; }
+.analog-hand.hour { stroke-width: 2.3; }
+.analog-center { fill: currentColor; }
+.analog-clock.dormant .analog-face { color: var(--muted); opacity: 0.45; }
+.analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
+.analog-readout button { position: relative; overflow: hidden; display: grid; place-items: center; min-width: calc(2ch + 4px); height: var(--analog-readout-height); border: 0; padding: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
+.analog-clock.dormant .analog-readout { color: var(--muted); }
+.analog-digit { grid-area: 1 / 1; }
+.analog-readout button[aria-expanded="true"] { background: var(--fill-1); }
+.analog-readout-slide { position: absolute; inset: 0 0 auto; display: grid; }
+.analog-readout-slide span { display: grid; place-items: center; height: var(--analog-readout-height); }
+.analog-readout button:has(.analog-readout-slide) .analog-digit { visibility: hidden; }
+
+.number-dial {
+  position: fixed;
+  z-index: 150;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.number-dial[hidden] { display: none; }
+.number-dial-membrane {
+  inset: 0;
+  mask-image: linear-gradient(to bottom,
+    black calc(50% - var(--dial-field-edge)),
+    transparent calc(50% - var(--dial-field-edge)) calc(50% + var(--dial-field-edge)),
+    black calc(50% + var(--dial-field-edge)));
+}
+.number-dial-option {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  white-space: nowrap;
+}
+
+body.reduce-motion .analog-face { transition: none; }

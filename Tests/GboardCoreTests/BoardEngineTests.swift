@@ -3,6 +3,59 @@ import XCTest
 @testable import Gboard
 
 final class BoardEngineTests: XCTestCase {
+    func testWeeklyRuleForecastAppearsInOverviewButNotPlans() throws {
+        let engine = try makeEngine()
+        let state = try engine.execute(command: "saveRule", payload: ["id": "weekly", "title": "Read", "schedule": ["kind": "weekly", "weekdays": [5]]])
+        let buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewPending"]), ["event-weekly:2026-12-04"])
+        XCTAssertEqual(ids(buckets["plansEvents"]), [])
+    }
+
+    func testWeeklyRuleEditingRealignsForecast() throws {
+        let engine = try makeEngine()
+        _ = try engine.execute(command: "saveRule", payload: ["id": "weekly", "title": "Read", "schedule": ["kind": "weekly", "weekdays": [5]]])
+        let state = try engine.execute(command: "saveRule", payload: ["id": "weekly", "title": "Write", "schedule": ["kind": "weekly", "weekdays": [6], "time": "09:00"]])
+        let buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        let events = try XCTUnwrap(buckets["overviewPending"] as? [[String: Any]])
+        XCTAssertEqual(ids(events), ["event-weekly:2026-12-05"])
+        XCTAssertEqual(events.first?["title"] as? String, "Write")
+        XCTAssertEqual(events.first?["scheduledAt"] as? String, "2026-12-05T09:00:00")
+    }
+
+    func testCompletedEventsSortByTimeAndIDAscending() throws {
+        var now = Self.fixedDate("2026-12-03T10:00:00")
+        let engine = try makeEngine(clock: { now })
+        for id in ["z", "b", "a"] { _ = try engine.execute(command: "saveEvent", payload: ["id": id, "title": id]) }
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "z"])
+        now = Self.fixedDate("2026-12-03T11:00:00")
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "b"])
+        let state = try engine.execute(command: "completeEvent", payload: ["id": "a"])
+        let buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewCompleted"]), ["z", "a", "b"])
+    }
+
+    func testWeeklyForecastLifecycleAcrossDays() throws {
+        var now = Self.fixedDate("2026-12-03T10:00:00")
+        let engine = try makeEngine(clock: { now })
+        var state = try engine.execute(command: "saveRule", payload: ["id": "weekly", "title": "Read", "schedule": ["kind": "weekly", "weekdays": [4, 5, 6]]])
+        var buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewPending"]), ["event-weekly:2026-12-03"])
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "event-weekly:2026-12-03"])
+        state = try engine.execute(command: "syncCalendar", payload: [:])
+        buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewPending"]), [])
+        now = Self.fixedDate("2026-12-04T10:00:00")
+        _ = try engine.execute(command: "syncCalendar", payload: [:])
+        _ = try engine.execute(command: "archiveRecord", payload: ["id": "event-weekly:2026-12-04"])
+        now = Self.fixedDate("2026-12-05T10:00:00")
+        state = try engine.execute(command: "syncCalendar", payload: [:])
+        buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewPending"]), ["event-weekly:2026-12-05"])
+        state = try engine.execute(command: "archiveRecord", payload: ["kind": "rule", "id": "weekly"])
+        buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["overviewPending"]), [])
+    }
+
     func testEventAndTagSurviveReopeningDatabase() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("gboard.sqlite")
         let defaults = UserDefaults(suiteName: UUID().uuidString)!

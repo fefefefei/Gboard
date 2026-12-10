@@ -48,7 +48,7 @@ function cancelTopTransient() {
 const elasticControls = new WeakMap();
 function syncElastic(group, immediate = false) { elasticControls.get(group)?.sync(immediate); }
 
-function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail } = {}) {
+function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail, autoDispose = true } = {}) {
   if (!groupEl || groupEl.dataset.elasticMounted) return;
   const buttons = [...groupEl.querySelectorAll('.seg-pill')];
   if (buttons.length < 2) return;
@@ -120,9 +120,8 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
     if (m.w <= 0) return;
     let l = L.x, r = R.x;
     if (r < l) [l, r] = [r, l];
-    const iw = Math.max(r - l, 18);
-    const refW = Math.max(m.w, 24);
-    const ih = m.h * clamp(1 / Math.sqrt(iw / refW), 0.78, 1.04);
+    const iw = Math.max(r - l, m.w * 0.75);
+    const ih = m.h * clamp(1 / Math.sqrt(iw / m.w), 0.78, 1.04);
     const topY = (m.h - ih) / 2;
     ind.style.width = f2(iw) + 'px';
     ind.style.height = f2(ih) + 'px';
@@ -141,7 +140,17 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
     if (Math.abs(L.t - left) > 0.5 || Math.abs(R.t - right) > 0.5) return false;
     return L.x >= left - 4 && L.x <= left + 4 && R.x >= right - 2 && R.x <= right + 4;
   };
-  const controls = { sync, isAt };
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    engine.springs.delete(L);
+    engine.springs.delete(R);
+    engine.frameHooks.delete(hook);
+    if (ro) ro.disconnect();
+    elasticControls.delete(groupEl);
+  };
+  const controls = { sync, isAt, dispose };
   elasticControls.set(groupEl, controls);
   if (autoClick) groupEl.addEventListener('click', () => requestAnimationFrame(() => sync(false)));
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -149,13 +158,7 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
   }) : null;
   if (ro) ro.observe(track);
 
-  viewDisposers.push(() => {
-    engine.springs.delete(L);
-    engine.springs.delete(R);
-    engine.frameHooks.delete(hook);
-    if (ro) ro.disconnect();
-    elasticControls.delete(groupEl);
-  });
+  if (autoDispose) viewDisposers.push(dispose);
   return controls;
 }
 

@@ -159,12 +159,14 @@
   height: var(--tag-orb-size);
   border-radius: 50%;
 }
-.tag-membrane {
+.picker-membrane {
   position: absolute;
+  border-radius: 50%;
+  background: var(--picker-membrane-fill);
+}
+.tag-membrane {
   width: var(--tag-membrane-size);
   height: var(--tag-membrane-size);
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--picker-glow) 19%, transparent) 0%, color-mix(in srgb, var(--picker-glow) 14%, transparent) 25%, color-mix(in srgb, var(--picker-glow) 6%, transparent) 45%, color-mix(in srgb, var(--picker-glow) 1.2%, transparent) 60%, transparent 70%);
 }
 .tag-sphere-icons { position: absolute; inset: 0; }
 .tag-sphere-icons span { position: absolute; width: var(--tag-icon-size); height: var(--tag-icon-size); }

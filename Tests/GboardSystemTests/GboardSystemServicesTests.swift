@@ -49,6 +49,7 @@ final class GboardSystemServicesTests: XCTestCase {
         harness.panel.setFrame(CGRect(x: 100, y: 100, width: 640, height: 470), display: false)
         _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
         XCTAssertEqual(animator.starts.count, 1)
+        XCTAssertEqual(animator.starts.first?.end.size, CGSize(width: 360, height: 450))
         _ = try harness.services.handle(command: "resetBoardFrame", payload: [:])
         XCTAssertEqual(animator.starts.count, 2, "a repeated reset must start a new animation")
         XCTAssertEqual(animator.starts.map(\.isCancelled), [true, false], "a repeated reset must cancel the previous animation")

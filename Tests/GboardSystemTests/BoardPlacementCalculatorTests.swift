@@ -2,11 +2,11 @@ import XCTest
 @testable import Gboard
 
 final class BoardPlacementCalculatorTests: XCTestCase {
-    func testFirstLaunchAndUndersizedMemoryUseDefaultSizePreset() {
+    func testFirstLaunchUsesDefaultAndUndersizedMemoryClampsToMinimum() {
         let screen = BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true)
-        XCTAssertEqual(BoardPlacementCalculator.defaultSize, CGSize(width: 360, height: 360))
+        XCTAssertEqual(BoardPlacementCalculator.defaultSize, CGSize(width: 360, height: 450))
         XCTAssertEqual(BoardPlacementCalculator.minimumSize, CGSize(width: 360, height: 360))
-        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(x: 540, y: 270, width: 360, height: 360))
+        XCTAssertEqual(BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(x: 540, y: 225, width: 360, height: 450))
         let memory = BoardPlacementMemory(screenID: "main", relativeOrigin: .zero, size: CGSize(width: 100, height: 100))
         XCTAssertEqual(BoardPlacementCalculator.place(memory: memory, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame.size, CGSize(width: 360, height: 360))
     }
@@ -23,9 +23,9 @@ final class BoardPlacementCalculatorTests: XCTestCase {
 
     func testSizePresetsFitAndRestoreIndependently() {
         let screen = BoardScreen(id: "main", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), isMain: true)
-        let sizes = [CGSize(width: 360, height: 360), CGSize(width: 720, height: 360), CGSize(width: 720, height: 540)]
+        let sizes = [CGSize(width: 360, height: 450), CGSize(width: 720, height: 360), CGSize(width: 720, height: 540)]
         XCTAssertEqual(BoardSizePreset.allCases.map(\.size), sizes)
-        for size in sizes {
+        for size in sizes + [CGSize(width: 360, height: 360)] {
             let memory = BoardPlacementMemory(screenID: "main", relativeOrigin: CGPoint(x: 20, y: 30), size: size)
             XCTAssertEqual(BoardPlacementCalculator.place(memory: memory, screens: [screen], anchor: .resident, mouseLocation: .zero)?.frame, CGRect(origin: CGPoint(x: 20, y: 30), size: size))
         }

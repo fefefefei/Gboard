@@ -5,12 +5,12 @@ import { TOKENS } from './motion.js';
 function renderToggleSwitchHtml(config, { cls = '', label = '', attrs = '' } = {}) {
   return `
     <button type="button" class="seg-pills editor-intent ${cls}" role="switch" aria-label="${escapeHtml(label)}" data-elastic-seg ${attrs}>
-      ${Object.entries(config).map(([key, { icon }]) => `<span class="seg-pill" data-switch-opt="${key}" aria-hidden="true">${icon}</span>`).join('')}
+      ${Object.entries(config).map(([key, { icon = '' }]) => `<span class="seg-pill" data-switch-opt="${key}" aria-hidden="true">${icon}</span>`).join('')}
     </button>
   `;
 }
 
-function mountToggleSwitch(switchEl, config, getValue, onToggle, { getVisual = getValue, autoElastic = true } = {}) {
+function mountToggleSwitch(switchEl, config, getValue, onToggle, { getVisual = getValue, autoElastic = true, autoDispose = true } = {}) {
   if (!switchEl) return null;
   const [firstKey, secondKey] = Object.keys(config);
   const options = [...switchEl.querySelectorAll('.seg-pill')];
@@ -22,14 +22,16 @@ function mountToggleSwitch(switchEl, config, getValue, onToggle, { getVisual = g
     options.forEach(option => option.classList.toggle('on', option.dataset.switchOpt === visual));
   }
   sync();
-  const elastic = mountElasticSegmented(switchEl, { autoClick: autoElastic, trail: TOKENS.selectOpen });
+  const elastic = mountElasticSegmented(switchEl, { autoClick: false, autoDispose, trail: TOKENS.selectOpen });
   switchEl.addEventListener('click', () => {
     const next = getValue() === firstKey ? secondKey : firstKey;
     onToggle(next);
     sync();
+    if (autoElastic) elastic?.sync();
   });
   return {
     sync,
+    dispose: () => elastic?.dispose(),
     isAt: index => elastic?.isAt(index) || false,
     syncElastic(immediate = true) {
       sync();

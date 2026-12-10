@@ -33,8 +33,6 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--vessel);
-  border-radius: var(--r-vessel);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -111,10 +109,6 @@
 .ex-card.recessed:hover { background: var(--surface); }
 .ex-card.overdue { background: linear-gradient(var(--overdue-wash), var(--overdue-wash)), var(--glass-fill); }
 .ex-card.overdue:hover, .ex-card.overdue.expanded { background: linear-gradient(var(--overdue-wash-hover), var(--overdue-wash-hover)), var(--glass-fill); }
-.ex-card.completed-card {
-  background: var(--fill-1);
-}
-.ex-card.completed-card:hover, .ex-card.completed-card.expanded { background: var(--fill-2); }
 .ex-card.completed-card .card-title {
   color: var(--muted);
 }

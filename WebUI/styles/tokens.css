@@ -35,6 +35,7 @@
   --green-text: #4cd964;
   --tag-delete: #FF4D42;
   --picker-glow: #ebeff4;
+  --picker-membrane-fill: radial-gradient(ellipse, color-mix(in srgb, var(--picker-glow) 19%, transparent) 0%, color-mix(in srgb, var(--picker-glow) 14%, transparent) 25%, color-mix(in srgb, var(--picker-glow) 6%, transparent) 45%, color-mix(in srgb, var(--picker-glow) 1.2%, transparent) 60%, transparent 70%);
   --confetti-tag: #3898FF;
   --confetti-gold: #E5A910;
   --perspective-size: 48px;
@@ -109,11 +110,16 @@ html.theme-fade *::after {
 .tabular { font-variant-numeric: tabular-nums; }
 
 
+:is(.col-pane, .settings-panel) {
+  background: var(--vessel);
+  border-radius: var(--r-vessel);
+}
+
 :is(
   .ex-card:not(.rail-card), .rail-card .tag-badge,
   .sym-btn:not(.primary):not(.on):not(.active-tool):not(.goo-pull-btn),
   .seg-pills, .setting-kv > .seg-pill, .weekday-pill:not(.on),
-  .settings-panel, .editor-title-glass, .editor-note, .schedule-card
+  .editor-title-glass, .editor-note, .schedule-card
 )::before {
   --glass-edge: 1;
   content: '';
