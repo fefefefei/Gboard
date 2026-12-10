@@ -84,8 +84,8 @@ function createNumberDial(scope) {
     paint();
   }
 
-  function bind(button, { option, step: change, onOpen }) {
-    const entry = { button, option, step: change };
+  function bind(button, { option, step: change, onOpen, pointerMove = true }) {
+    const entry = { button, option, step: change, pointerMove };
     button.setAttribute('aria-expanded', 'false');
     button.addEventListener('click', event => {
       if (active === entry) {
@@ -121,7 +121,7 @@ function createNumberDial(scope) {
     if (active && !active.button.contains(event.target)) close();
   }, options);
   document.addEventListener('pointermove', event => {
-    if (!active || event.pointerType !== 'mouse' || event.buttons) return;
+    if (!active?.pointerMove || event.pointerType !== 'mouse' || event.buttons) return;
     const rect = active.button.getBoundingClientRect();
     if (event.clientX < rect.left - 10 || event.clientX > rect.right + 10) {
       pointerY = undefined;

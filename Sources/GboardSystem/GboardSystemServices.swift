@@ -19,6 +19,15 @@ public protocol BoardUserFrameAdjusting: AnyObject {
 
 public protocol BoardPresenting: AnyObject {
     var isFront: Bool { get }
+    var placementFrame: CGRect { get }
+    func presentedFrame(for placement: CGRect) -> CGRect
+    func setPlacementFrame(_ frame: CGRect)
+}
+
+public extension BoardPresenting where Self: NSPanel {
+    var placementFrame: CGRect { frame }
+    func presentedFrame(for placement: CGRect) -> CGRect { placement }
+    func setPlacementFrame(_ frame: CGRect) { setFrame(frame, display: true) }
 }
 
 @MainActor
@@ -137,7 +146,7 @@ public final class GboardSystemServices: NSObject {
         case "startHotkeyCapture": hotkey.startCapture()
         case "cancelHotkeyCapture": hotkey.cancelCapture()
         case "resetBoardFrame":
-            if let screen = BoardPlacementCalculator.dominantScreen(for: panel.frame, in: screens),
+            if let screen = BoardPlacementCalculator.dominantScreen(for: placementFrame, in: screens),
                let placement = BoardPlacementCalculator.place(memory: nil, screens: [screen], anchor: .resident, mouseLocation: NSEvent.mouseLocation) {
                 preferences.placement = BoardPlacementCalculator.remember(frame: placement.frame, screen: screen)
                 applyPlacement(anchor: .resident, animated: true)
@@ -267,8 +276,18 @@ public final class GboardSystemServices: NSObject {
 
     @objc private func screensChanged() { applyPlacement(anchor: .resident) }
 
+    private var placementFrame: CGRect { (panel as? BoardPresenting)?.placementFrame ?? panel.frame }
+
+    private func setPlacementFrame(_ frame: CGRect) {
+        if let board = panel as? BoardPresenting {
+            board.setPlacementFrame(frame)
+        } else {
+            panel.setFrame(frame, display: true)
+        }
+    }
+
     private func reveal() {
-        if let anchor = BoardPlacementCalculator.revealAnchor(frame: panel.frame, screens: screens, anchor: preferences.displayAnchor, mouseLocation: NSEvent.mouseLocation) {
+        if let anchor = BoardPlacementCalculator.revealAnchor(frame: placementFrame, screens: screens, anchor: preferences.displayAnchor, mouseLocation: NSEvent.mouseLocation) {
             applyPlacement(anchor: anchor)
         }
     }
@@ -283,13 +302,15 @@ public final class GboardSystemServices: NSObject {
         if animated {
             frameAnimationGeneration += 1
             let generation = frameAnimationGeneration
-            boardFrameAnimator.animateFrame(of: panel, from: panel.frame, to: placement.frame) { [weak self] in
+            let target = (panel as? BoardPresenting)?.presentedFrame(for: placement.frame) ?? placement.frame
+            boardFrameAnimator.animateFrame(of: panel, from: panel.frame, to: target) { [weak self] in
                 // NSViewAnimation 停止后仍会补发完成回调，代数不符的迟到完成必须忽略
                 guard let self, generation == self.frameAnimationGeneration else { return }
+                self.setPlacementFrame(placement.frame)
                 self.rememberFrame()
             }
         } else {
-            panel.setFrame(placement.frame, display: true)
+            setPlacementFrame(placement.frame)
         }
         applyingFrame = false
     }
@@ -312,8 +333,8 @@ public final class GboardSystemServices: NSObject {
 
     private func rememberFrame() {
         guard !fallbackFrame && !temporaryMouseFrame else { return }
-        guard let target = BoardPlacementCalculator.dominantScreen(for: panel.frame, in: screens) else { return }
-        preferences.placement = BoardPlacementCalculator.remember(frame: panel.frame, screen: target)
+        guard let target = BoardPlacementCalculator.dominantScreen(for: placementFrame, in: screens) else { return }
+        preferences.placement = BoardPlacementCalculator.remember(frame: placementFrame, screen: target)
     }
 
     private var screens: [BoardScreen] {
