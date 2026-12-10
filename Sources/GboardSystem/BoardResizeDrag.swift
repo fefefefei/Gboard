@@ -67,6 +67,7 @@ public struct BoardResizeDrag {
     private let startFrame: CGRect
     private let startLocation: CGPoint
     private let minimum: CGSize
+    private let scale: CGFloat
     private var snappedWidth: CGFloat?
     private var snappedHeight: CGFloat?
 
@@ -75,11 +76,12 @@ public struct BoardResizeDrag {
         public let newSnaps: Int
     }
 
-    public init(edge: BoardResizeEdge, frame: CGRect, pointer: CGPoint, minimum: CGSize) {
+    public init(edge: BoardResizeEdge, frame: CGRect, pointer: CGPoint, minimum: CGSize, scale: CGFloat = 1) {
         self.edge = edge
         self.startFrame = frame
         self.startLocation = pointer
-        self.minimum = minimum
+        self.minimum = CGSize(width: minimum.width * scale, height: minimum.height * scale)
+        self.scale = scale
     }
 
     public mutating func update(pointer location: CGPoint, bypassSnap: Bool) -> Result {
@@ -98,7 +100,7 @@ public struct BoardResizeDrag {
             frame.size.height = max(minimum.height, startFrame.height + location.y - startLocation.y)
         }
         if edge.horizontal != 0 {
-            let target = bypassSnap ? nil : BoardPlacementCalculator.snapLength(frame.width, minimum: minimum.width)
+            let target = bypassSnap ? nil : snapLength(frame.width, minimum: minimum.width)
             if let target {
                 if target != snappedWidth { newSnaps += 1 }
                 frame.size.width = target
@@ -107,7 +109,7 @@ public struct BoardResizeDrag {
             snappedWidth = target
         }
         if edge.vertical != 0 {
-            let target = bypassSnap ? nil : BoardPlacementCalculator.snapLength(frame.height, minimum: minimum.height)
+            let target = bypassSnap ? nil : snapLength(frame.height, minimum: minimum.height)
             if let target {
                 if target != snappedHeight { newSnaps += 1 }
                 frame.size.height = target
@@ -116,5 +118,9 @@ public struct BoardResizeDrag {
             snappedHeight = target
         }
         return Result(frame: frame, newSnaps: newSnaps)
+    }
+
+    private func snapLength(_ length: CGFloat, minimum: CGFloat) -> CGFloat? {
+        BoardPlacementCalculator.snapLength(length / scale, minimum: minimum / scale).map { $0 * scale }
     }
 }

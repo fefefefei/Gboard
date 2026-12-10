@@ -2,26 +2,28 @@ import XCTest
 @testable import Gboard
 
 final class BoardPresentationTransitionTests: XCTestCase {
-    func testSummonAndReturnScaleOnlyWhileMoving() {
+    func testSummonGrowsToLargerRestingSizeAndReturnRestoresOriginalSize() {
         var transition = BoardPresentationTransition()
         XCTAssertEqual(transition.scale, 1)
         XCTAssertTrue(transition.shouldLower)
 
         transition.setFront(true, at: 0)
-        transition.step(at: 1.0 / 60, reducedMotion: false)
-        XCTAssertTrue(transition.isFront)
-        XCTAssertLessThan(transition.scale, 1)
+        var previousScale = transition.scale
+        for frame in 1...60 {
+            transition.step(at: Double(frame) / 60, reducedMotion: false)
+            XCTAssertGreaterThanOrEqual(transition.scale, previousScale)
+            previousScale = transition.scale
+        }
         XCTAssertFalse(transition.shouldLower)
-        transition.step(at: 1, reducedMotion: false)
         XCTAssertTrue(transition.isSettled)
-        XCTAssertEqual(transition.scale, 1)
+        XCTAssertEqual(transition.scale, 1.02)
 
         transition.setFront(false, at: 2)
-        transition.step(at: 2 + 1.0 / 60, reducedMotion: false)
-        XCTAssertFalse(transition.isFront)
-        XCTAssertLessThan(transition.scale, 1)
-        XCTAssertFalse(transition.shouldLower)
-        transition.step(at: 3, reducedMotion: false)
+        for frame in 1...60 {
+            transition.step(at: 2 + Double(frame) / 60, reducedMotion: false)
+            XCTAssertLessThanOrEqual(transition.scale, previousScale)
+            previousScale = transition.scale
+        }
         XCTAssertTrue(transition.isSettled)
         XCTAssertTrue(transition.shouldLower)
         XCTAssertEqual(transition.scale, 1)
@@ -47,16 +49,16 @@ final class BoardPresentationTransitionTests: XCTestCase {
         transition.step(at: 5, reducedMotion: false)
         XCTAssertFalse(transition.shouldLower)
         XCTAssertTrue(transition.isSettled)
-        XCTAssertEqual(transition.scale, 1)
+        XCTAssertEqual(transition.scale, 1.02)
     }
 
-    func testReducedMotionSwitchesLayersWithoutScaling() {
+    func testReducedMotionAppliesTargetSizeImmediately() {
         var transition = BoardPresentationTransition()
         transition.setFront(true, at: 0)
         transition.step(at: 0, reducedMotion: true)
         XCTAssertTrue(transition.isSettled)
         XCTAssertFalse(transition.shouldLower)
-        XCTAssertEqual(transition.scale, 1)
+        XCTAssertEqual(transition.scale, 1.02)
 
         transition.setFront(false, at: 1)
         transition.step(at: 1, reducedMotion: true)

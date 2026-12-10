@@ -3,7 +3,7 @@ import CoreGraphics
 
 public struct BoardPresentationTransition {
     private static let duration: TimeInterval = 0.12
-    private static let maximumScaleReduction: CGFloat = 0.02
+    private static let frontScaleIncrease: CGFloat = 0.02
     private var progress: CGFloat = 0
     private var lastFrameTime: TimeInterval = 0
     public private(set) var isFront = false
@@ -13,8 +13,8 @@ public struct BoardPresentationTransition {
     public var shouldLower: Bool { !isFront && progress <= 0.5 }
 
     public var scale: CGFloat {
-        let amount = 4 * progress * (1 - progress)
-        return 1 - Self.maximumScaleReduction * amount * amount
+        let fraction = progress * progress * (3 - 2 * progress)
+        return 1 + Self.frontScaleIncrease * fraction
     }
 
     public init() {}
