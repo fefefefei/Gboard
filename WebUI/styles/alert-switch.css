@@ -127,6 +127,12 @@
   gap: 2px;
   justify-items: center;
 }
+.cal-month-viewport {
+  position: relative;
+  margin-top: 2px;
+}
+.cal-month-viewport:has(.cal-month-outgoing) { overflow: clip; }
+.cal-month-outgoing { position: absolute; inset: 0; }
 .cal-dow {
   height: 14px;
   display: grid;
