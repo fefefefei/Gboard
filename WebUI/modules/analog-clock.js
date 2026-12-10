@@ -190,11 +190,11 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
     };
   }
 
-  function adjust(el, step) {
+  function adjust(el, step, { wheel = true } = {}) {
     let lastStep = -Infinity;
     let wheelAt = -Infinity;
     let travel = 0;
-    el.addEventListener('wheel', e => {
+    if (wheel) el.addEventListener('wheel', e => {
       if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       e.preventDefault();
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
@@ -269,9 +269,10 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
     dial.bind(el, {
       option: offset => clock.valueAt(part, offset),
       onOpen: () => activate(clock.wake),
+      pointerMove: false,
       step
     });
-    adjust(el, change);
+    adjust(el, change, { wheel: false });
   });
   draw();
   return {
