@@ -102,32 +102,32 @@ function mountScheduleCalendar(button, initial) {
 let gooMaskId = 0;
 function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = false } = {}) {
   const svg = surface.querySelector('.goo-fluid');
-  const bridge = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  const mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
-  const maskBackground = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  const anchorCutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  const pullCutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  mask.id = `goo-mask-${++gooMaskId}`;
-  maskBackground.setAttribute('x', '-100%');
-  maskBackground.setAttribute('y', '-100%');
-  maskBackground.setAttribute('width', '300%');
-  maskBackground.setAttribute('height', '300%');
-  maskBackground.setAttribute('fill', 'white');
-  let composite;
+  const ns = 'http://www.w3.org/2000/svg';
+  const shape = document.createElementNS(ns, 'path');
+  const cutouts = [];
   if (fromSegmentRight) {
-    for (const cutout of [anchorCutout, pullCutout]) cutout.setAttribute('fill', 'black');
-    mask.append(maskBackground, anchorCutout, pullCutout);
-    svg.append(mask, bridge);
-    bridge.setAttribute('mask', `url(#${mask.id})`);
+    const mask = document.createElementNS(ns, 'mask');
+    const background = document.createElementNS(ns, 'rect');
+    mask.id = `goo-mask-${++gooMaskId}`;
+    background.setAttribute('x', '-100%');
+    background.setAttribute('y', '-100%');
+    background.setAttribute('width', '300%');
+    background.setAttribute('height', '300%');
+    background.setAttribute('fill', 'white');
+    for (let i = 0; i < 2; i++) {
+      const cutout = document.createElementNS(ns, 'circle');
+      cutout.setAttribute('fill', 'black');
+      cutouts.push(cutout);
+    }
+    mask.append(background, ...cutouts);
+    svg.append(mask);
+    shape.setAttribute('mask', `url(#${mask.id})`);
   } else {
-    // Paint the union once: translucent disks drawn separately darken where they overlap.
-    for (const disk of [anchorCutout, pullCutout]) disk.setAttribute('fill', 'white');
-    bridge.style.fill = 'white';
-    mask.append(anchorCutout, pullCutout, bridge);
-    composite = maskBackground;
-    composite.setAttribute('mask', `url(#${mask.id})`);
-    svg.append(mask, composite);
+    shape.classList.add('goo-button-surface');
+    anchor.classList.add('goo-surface-button');
+    pullBtn.classList.add('goo-surface-button');
   }
+  svg.append(shape);
   const slot = pullBtn.parentElement;
   const icon = pullBtn.firstElementChild;
   const spring = mk(Number(initial), initial ? TOKENS.gooOut : TOKENS.gooIn);
@@ -135,49 +135,18 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
   let settled = false;
   let detached = Boolean(initial);
 
-  function clearSyncStyles() {
-    if (!fromSegmentRight) {
-      anchor.classList.remove('goo-compositing');
-      anchor.style.removeProperty('--button-fill');
-      anchor.style.removeProperty('color');
-      anchor.style.removeProperty('transition');
-    }
-    pullBtn.classList.remove('goo-compositing');
-    pullBtn.style.removeProperty('--button-fill');
-    pullBtn.style.removeProperty('color');
-    pullBtn.style.removeProperty('transition');
-    if (composite) {
-      composite.style.display = 'none';
-      composite.style.removeProperty('fill');
-    }
-  }
-
-  function drawMetaball(ax, ay, cx, cy, frame, r) {
+  function bridgePath(c1, c2, r) {
     const totalR = r * 2;
     const maxDist = totalR * 1.15;
-    const dx = cx - ax;
-    const dy = cy - ay;
+    const dx = c2.x - c1.x;
+    const dy = c2.y - c1.y;
     const d = Math.hypot(dx, dy);
-    const c1 = { x: ax - frame.left, y: ay - frame.top };
-    const c2 = { x: cx - frame.left, y: cy - frame.top };
-    for (const [cutout, point] of [[anchorCutout, c1], [pullCutout, c2]]) {
-      cutout.setAttribute('cx', point.x);
-      cutout.setAttribute('cy', point.y);
-      cutout.setAttribute('r', r);
-    }
-    if (spring.t === 1 && detached) {
-      bridge.removeAttribute('d');
-      return;
-    }
+    if (spring.t === 1 && detached) return '';
     if (d >= maxDist) {
       if (spring.t === 1) detached = true;
-      bridge.removeAttribute('d');
-      return;
+      return '';
     }
-    if (d <= 0.5) {
-      bridge.removeAttribute('d');
-      return;
-    }
+    if (d <= 0.5) return '';
     const u = d < totalR ? Math.acos(clamp(d / totalR, -1, 1)) : 0;
     const angle = Math.atan2(dy, dx);
     const spread = Math.PI / 2;
@@ -200,77 +169,75 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     const p4h = add(p4, vec(a4 - Math.PI / 2, h));
     const p2h = add(p2, vec(a2 + Math.PI / 2, h));
     const pt = p => `${f2(p.x)} ${f2(p.y)}`;
-    bridge.setAttribute('d', `M${pt(p1)} C${pt(p1h)}, ${pt(p3h)}, ${pt(p3)} L${pt(p4)} C${pt(p4h)}, ${pt(p2h)}, ${pt(p2)}Z`);
+    return `M${pt(p1)} C${pt(p1h)}, ${pt(p3h)}, ${pt(p3)} L${pt(p4)} C${pt(p4h)}, ${pt(p2h)}, ${pt(p2)}Z`;
+  }
+
+  function diskPath({ x, y }, r) {
+    return `M${f2(x - r)},${f2(y)} a${f2(r)},${f2(r)} 0 1,0 ${f2(2 * r)},0 a${f2(r)},${f2(r)} 0 1,0 ${f2(-2 * r)},0Z`;
   }
 
   function draw() {
-    if (!surface.isConnected || !anchor.getClientRects().length || !slot.getClientRects().length) {
-      bridge.removeAttribute('d');
-      settled = false;
-      return;
-    }
-    if (settled) return;
-    const t = Math.max(0, spring.x);
-    if (spring.t === 0 && t <= 0.01) {
-      pullBtn.style.visibility = 'hidden';
-      pullBtn.style.opacity = '0';
-      pullBtn.style.translate = '';
-      pullBtn.inert = true;
-      bridge.removeAttribute('d');
-      clearSyncStyles();
-      settled = true;
-      return;
-    }
-    if (spring.t === 1 && Math.abs(t - 1) < 0.004 && Math.abs(spring.v) < 0.02) {
-      pullBtn.style.visibility = 'visible';
-      pullBtn.style.opacity = '1';
-      pullBtn.style.translate = '';
-      pullBtn.inert = false;
-      if (icon) icon.style.opacity = '1';
-      bridge.removeAttribute('d');
-      clearSyncStyles();
-      settled = true;
-      return;
-    }
-    const frame = surface.getBoundingClientRect();
+    if (settled || !surface.isConnected) return;
+    const frame = svg.getBoundingClientRect();
+    const scale = frame.width / svg.clientWidth;
     const anchorRect = anchor.getBoundingClientRect();
     const slotRect = slot.getBoundingClientRect();
-    const r = slotRect.height / 2;
-    const ax = fromSegmentRight ? anchorRect.right - (anchorRect.height - slotRect.height) / 2 - r : anchorRect.left + anchorRect.width / 2;
-    const ay = anchorRect.top + anchorRect.height / 2;
-    const bx = slotRect.left + slotRect.width / 2;
-    const by = slotRect.top + slotRect.height / 2;
-    const cx = ax + (bx - ax) * t;
-    const cy = ay + (by - ay) * t;
-    pullBtn.style.visibility = 'visible';
-    pullBtn.style.opacity = '1';
-    pullBtn.style.translate = `${f2(cx - bx)}px ${f2(cy - by)}px`;
+    if (!(scale > 0) || !slotRect.height) return;
+
+    const closed = spring.t === 0 && spring.x <= 0.01;
+    const opened = spring.t === 1 && Math.abs(spring.x - 1) < 0.004 && Math.abs(spring.v) < 0.02;
+    const t = closed ? 0 : opened ? 1 : Math.max(0, spring.x);
+    settled = closed || opened;
+    const r = slotRect.height / (2 * scale);
+    const ax = fromSegmentRight ? anchorRect.right - (anchorRect.height - slotRect.height) / 2 - r * scale : anchorRect.left + anchorRect.width / 2;
+    const anchorCenter = { x: (ax - frame.left) / scale, y: (anchorRect.top + anchorRect.height / 2 - frame.top) / scale };
+    const slotCenter = {
+      x: (slotRect.left + slotRect.width / 2 - frame.left) / scale,
+      y: (slotRect.top + slotRect.height / 2 - frame.top) / scale
+    };
+    const dx = (anchorCenter.x - slotCenter.x) * (1 - t);
+    const dy = (anchorCenter.y - slotCenter.y) * (1 - t);
+    const pullCenter = { x: slotCenter.x + dx, y: slotCenter.y + dy };
+    pullBtn.style.visibility = closed ? 'hidden' : 'visible';
+    pullBtn.style.opacity = closed ? '0' : '1';
+    pullBtn.style.translate = settled ? '' : `${f2(dx)}px ${f2(dy)}px`;
     pullBtn.inert = !(spring.t === 1 && t > 0.85);
     if (icon) icon.style.opacity = f2(clamp((t - 0.35) / 0.45, 0, 1));
-    if (!fromSegmentRight) {
-      const mix = clamp(t / 0.9, 0, 1) * 100;
-      const fill = `color-mix(in srgb, var(--inverse) ${f2(mix)}%, var(--glass-fill))`;
-      const ink = `color-mix(in srgb, var(--on-inverse) ${f2(mix)}%, ${offColor})`;
-      anchor.classList.add('goo-compositing');
-      pullBtn.classList.add('goo-compositing');
-      anchor.style.setProperty('--button-fill', 'transparent');
-      anchor.style.color = ink;
-      pullBtn.style.setProperty('--button-fill', 'transparent');
-      pullBtn.style.color = ink;
-      composite.style.display = '';
-      composite.style.fill = fill;
+    const bridge = settled ? '' : bridgePath(anchorCenter, pullCenter, r);
+    if (fromSegmentRight) {
+      for (const [i, point] of [anchorCenter, pullCenter].entries()) {
+        cutouts[i].setAttribute('cx', point.x);
+        cutouts[i].setAttribute('cy', point.y);
+        cutouts[i].setAttribute('r', r);
+      }
+      shape.setAttribute('d', bridge);
+      return;
     }
-    drawMetaball(ax, ay, cx, cy, frame, r);
+    // A single fill preserves opacity where the moving disks and bridge overlap.
+    shape.setAttribute('d', diskPath(anchorCenter, r) + (closed ? '' : diskPath(pullCenter, r) + bridge));
+    const mix = f2(clamp(t / 0.9, 0, 1) * 100);
+    const baseFill = !anchor.disabled && anchor.matches(':hover') ? 'var(--fill-2)' : 'var(--glass-fill)';
+    shape.style.fill = `color-mix(in srgb, var(--inverse) ${mix}%, ${baseFill})`;
+    shape.style.opacity = closed && anchor.disabled ? '0.35' : '1';
+    anchor.style.color = `color-mix(in srgb, var(--on-inverse) ${mix}%, ${offColor})`;
   }
 
-  if (!initial) {
-    pullBtn.style.visibility = 'hidden';
-    pullBtn.style.opacity = '0';
-    pullBtn.inert = true;
+  function repaint() {
+    settled = false;
+    draw();
+  }
+
+  const sizeObserver = new ResizeObserver(repaint);
+  sizeObserver.observe(surface);
+  sizeObserver.observe(slot);
+  if (!fromSegmentRight) {
+    anchor.addEventListener('pointerenter', repaint);
+    anchor.addEventListener('pointerleave', repaint);
   }
   draw();
   engine.frameHooks.add(draw);
   viewDisposers.push(() => {
+    sizeObserver.disconnect();
     engine.frameHooks.delete(draw);
     engine.springs.delete(spring);
   });
@@ -284,7 +251,10 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
       draw();
       return;
     }
-    if (spring.t === next) return;
+    if (spring.t === next) {
+      if (!fromSegmentRight && settled) repaint();
+      return;
+    }
     detached = false;
     tune(spring, ...(on ? TOKENS.gooOut : TOKENS.gooIn));
     spring.t = next;
