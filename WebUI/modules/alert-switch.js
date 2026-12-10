@@ -272,11 +272,14 @@ const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
 function mountSchedulePages(pages, currentPanel, setPanel, dial) {
   const date = pages.querySelector('.schedule-date-page');
   const time = pages.querySelector('.analog-clock');
+  const switchButton = pages.querySelector('.schedule-page-switch');
   const spring = mk(Number(currentPanel() === 'time'), TOKENS.soft);
   let previousProgress;
   let previousTarget;
   let previousShift;
+  let sideBySide = false;
   function paint() {
+    if (sideBySide) return;
     const progress = clamp(spring.x, 0, 1);
     const shift = engine.reduceMotion ? 0 : 24;
     if (previousProgress === f2(progress) && previousTarget === spring.t && previousShift === shift) return;
@@ -292,17 +295,47 @@ function mountSchedulePages(pages, currentPanel, setPanel, dial) {
     date.inert = spring.t === 1;
     time.inert = spring.t === 0;
   }
-  const toggle = mountToggleSwitch(pages.querySelector('.schedule-page-switch'), SCHEDULE_PAGES, currentPanel, panel => {
+  const toggle = mountToggleSwitch(switchButton, SCHEDULE_PAGES, currentPanel, panel => {
     dial.close();
     setPanel(panel);
     spring.t = Number(panel === 'time');
     paint();
   }, { autoDispose: false });
+  function syncLayout() {
+    const nextSideBySide = getComputedStyle(switchButton).display === 'none';
+    if (nextSideBySide === sideBySide) return;
+    sideBySide = nextSideBySide;
+    dial.close(true);
+    if (sideBySide) {
+      for (const panel of [date, time]) {
+        panel.style.opacity = '';
+        panel.style.translate = '';
+        panel.style.visibility = '';
+        panel.inert = false;
+      }
+    } else {
+      const focused = document.activeElement;
+      if (time.contains(focused)) setPanel('time');
+      if (date.contains(focused)) setPanel('date');
+      spring.x = spring.t = Number(currentPanel() === 'time');
+      spring.v = 0;
+      previousProgress = undefined;
+      toggle.syncElastic(true);
+      paint();
+    }
+  }
+
+  const sizeObserver = new ResizeObserver(syncLayout);
+  sizeObserver.observe(pages);
   engine.frameHooks.add(paint);
   paint();
   return {
-    sync: () => toggle.syncElastic(true),
+    sync() {
+      syncLayout();
+      toggle.syncElastic(true);
+    },
     dispose() {
+      sizeObserver.disconnect();
       toggle.dispose();
       engine.frameHooks.delete(paint);
       engine.springs.delete(spring);

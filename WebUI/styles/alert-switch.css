@@ -89,7 +89,10 @@
   overflow-y: auto;
   pointer-events: auto;
 }
-.schedule-card:has(.schedule-pages) { width: 100%; }
+.schedule-card:has(.schedule-pages) {
+  width: 100%;
+  container: schedule-card / inline-size;
+}
 [data-module="event-editor"] > :is(.subview-head, .editor-stack) {
   opacity: var(--editor-content-opacity, 1);
 }
@@ -215,7 +218,16 @@
 .schedule-viewport { display: grid; overflow: hidden; }
 .schedule-viewport > * { grid-area: 1 / 1; }
 .schedule-viewport .analog-face {
-  width: min(152px, max(24px, calc(100% - 78px)), calc(60px + 6 * var(--day-size) - var(--analog-readout-height) - var(--analog-gap)));
+  width: min(152px, max(24px, calc(100% - var(--clock-inline-reserve, 78px))), calc(60px + 6 * var(--day-size) - var(--analog-readout-height) - var(--analog-gap)));
+}
+@container schedule-card (min-width: 360px) {
+  .schedule-viewport {
+    --clock-inline-reserve: 0px;
+    grid-template-columns: minmax(0, 3fr) minmax(140px, 2fr);
+    gap: 12px;
+  }
+  .schedule-viewport > * { grid-area: auto; }
+  .seg-pills.editor-intent.schedule-page-switch { display: none; }
 }
 .analog-clock { --analog-readout-height: 24px; --analog-gap: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--analog-gap); min-width: 0; }
 .analog-face { position: relative; width: min(152px, 100%, max(24px, calc(var(--card-space) - 48px))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; touch-action: none; }
