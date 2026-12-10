@@ -7,8 +7,14 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!
     private var lastMouseDown: NSEvent?
-    private(set) var isUserAdjustingFrame = false
-    private(set) var isFront = false
+    private var userAdjustingFrame = false
+    var isUserAdjustingFrame: Bool { userAdjustingFrame && !applyingPresentationFrame }
+    var isFront: Bool { presentationTransition.isFront }
+    private var presentationTransition = BoardPresentationTransition()
+    private var presentationDisplayLink: CADisplayLink?
+    fileprivate(set) var presentationScale: CGFloat = 1
+    private var lastPresentationFrame: (placement: CGRect, window: CGRect)?
+    private var applyingPresentationFrame = false
     private var missionControlTimer: Timer?
     private var spaceObserver: NSObjectProtocol?
     private var missionControlActive = false
@@ -95,7 +101,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         #else
         shell = makeFallbackShell(in: host.bounds)
         #endif
-        shell.autoresizingMask = [.width, .height]
+        shell.autoresizesSubviews = false
         // NSGlassEffectView 默认不建 layer；外层不裁边以保留玻璃高光
         shell.wantsLayer = true
         host.onEffectiveAppearanceChange = { [weak self] in
@@ -129,8 +135,11 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     private static let frontBehavior: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .fullScreenDisallowsTiling, .canJoinAllApplications]
 
     private func spaceDidChange() {
-        guard isFront || level != Self.desktopLevel else { return }
-        isFront = false
+        guard isFront || level != Self.desktopLevel || presentationDisplayLink != nil else { return }
+        presentationDisplayLink?.invalidate()
+        presentationDisplayLink = nil
+        presentationTransition = BoardPresentationTransition()
+        applyPresentation()
         lowerToDesktop()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
         updateMissionControl()
@@ -331,13 +340,13 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         switch event.type {
         case .leftMouseDown:
             lastMouseDown = event
-            isUserAdjustingFrame = false
+            userAdjustingFrame = false
             #if DEBUG
             if event.modifierFlags.contains(.option) { reportHitChain(at: event.locationInWindow) }
             #endif
         case .leftMouseUp where isUserAdjustingFrame:
             // 松开鼠标后 Window Server 可能再补发一帧位置，下一轮 run loop 才结束标记
-            DispatchQueue.main.async { [weak self] in self?.isUserAdjustingFrame = false }
+            DispatchQueue.main.async { [weak self] in self?.userAdjustingFrame = false }
         default: break
         }
         super.sendEvent(event)
@@ -362,18 +371,19 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
     }
 
     func showFront() {
-        isFront = true
+        presentationTransition.setFront(true, at: CACurrentMediaTime())
         collectionBehavior = Self.frontBehavior
         updateMissionControlVisibility()
         level = .floating
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
+        animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": true])
     }
 
     func returnToDesktop() {
-        isFront = false
-        lowerToDesktop()
+        presentationTransition.setFront(false, at: CACurrentMediaTime())
+        animatePresentation()
         bridge.send(event: "boardVisibilityDidChange", payload: ["visible": false])
     }
 
@@ -387,18 +397,86 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         updateMissionControlVisibility()
     }
 
+    private func animatePresentation() {
+        if reduceMotion() || presentationTransition.isSettled {
+            stepPresentation()
+            return
+        }
+        guard presentationDisplayLink == nil else { return }
+        let link = shell.displayLink(target: self, selector: #selector(stepPresentation))
+        presentationDisplayLink = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func stepPresentation() {
+        presentationTransition.step(at: CACurrentMediaTime(), reducedMotion: reduceMotion())
+        applyPresentation()
+        if presentationTransition.shouldLower && level != Self.desktopLevel { lowerToDesktop() }
+        if presentationTransition.isSettled {
+            presentationDisplayLink?.invalidate()
+            presentationDisplayLink = nil
+        }
+    }
+
+    var placementFrame: CGRect {
+        if let last = lastPresentationFrame, frame.size == last.window.size {
+            return last.placement.offsetBy(dx: frame.minX - last.window.minX, dy: frame.minY - last.window.minY)
+        }
+        return scaledFrame(frame, by: 1 / presentationScale)
+    }
+
+    func presentedFrame(for placement: CGRect) -> CGRect {
+        scaledFrame(placement, by: presentationScale)
+    }
+
+    func setPlacementFrame(_ placement: CGRect) {
+        applyingPresentationFrame = true
+        setFrame(presentedFrame(for: placement), display: false)
+        applyingPresentationFrame = false
+        lastPresentationFrame = (placement, frame)
+        layoutShell(size: placement.size)
+        displayIfNeeded()
+    }
+
+    private func scaledFrame(_ rect: CGRect, by scale: CGFloat) -> CGRect {
+        rect.insetBy(dx: rect.width * (1 - scale) / 2, dy: rect.height * (1 - scale) / 2)
+    }
+
+    private func applyPresentation() {
+        let scale = presentationTransition.scale
+        guard scale != presentationScale else { return }
+        let placement = placementFrame
+        presentationScale = scale
+        setPlacementFrame(placement)
+    }
+
+    private func layoutShell(size: CGSize) {
+        guard let host = contentView else { return }
+        let bounds = CGRect(origin: .zero, size: size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shell.frame = host.bounds
+        shell.bounds = bounds
+        for view in shell.subviews where view.frame != bounds { view.frame = bounds }
+        CATransaction.commit()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard !applyingPresentationFrame else { return }
+        layoutShell(size: placementFrame.size)
+    }
+
     func windowDidChangeOcclusionState(_ notification: Notification) {
         glassPointerDisplayLink?.isPaused = !occlusionState.contains(.visible)
     }
 
     @objc private func updateGlassPointer() {
-        guard !missionControlActive, !reduceMotion(), let layer = shell.layer else {
+        guard !missionControlActive, !reduceMotion() else {
             lastGlassPointer = nil
             return
         }
-        let bounds = layer.convert(layer.bounds, to: layer.superlayer)
-        let mouse = mouseLocationOutsideOfEventStream
-        let point = CGPoint(x: mouse.x - bounds.minX, y: bounds.maxY - mouse.y)
+        let mouse = shell.convert(mouseLocationOutsideOfEventStream, from: nil)
+        let point = CGPoint(x: mouse.x, y: shell.bounds.maxY - mouse.y)
         guard point != lastGlassPointer else { return }
         lastGlassPointer = point
         bridge.send(event: "glassPointerDidMove", payload: ["x": point.x, "y": point.y])
@@ -408,6 +486,8 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         #if DEBUG
         onClose?()
         #endif
+        presentationDisplayLink?.invalidate()
+        presentationDisplayLink = nil
         glassPointerDisplayLink?.invalidate()
         glassPointerDisplayLink = nil
         missionControlTimer?.invalidate()
@@ -421,7 +501,7 @@ final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, Board
         super.close()
     }
 
-    fileprivate func beginUserFrameAdjustment() { isUserAdjustingFrame = true }
+    fileprivate func beginUserFrameAdjustment() { userAdjustingFrame = true }
 
     fileprivate func resizeEdge(atWindowPoint point: NSPoint) -> BoardResizeEdge? {
         guard let host = contentView else { return nil }
@@ -518,9 +598,10 @@ private final class BoardResizeView: NSView {
     }
 
     private func resizeEdge(at point: CGPoint) -> BoardResizeEdge? {
-        guard let layer = shell?.layer else { return nil }
-        let visible = layer.convert(layer.bounds, to: layer.superlayer)
-        return BoardPlacementCalculator.resizeEdge(at: point, bounds: bounds, visibleFrame: visible, cornerRadius: cornerRadius)
+        guard let shell else { return nil }
+        let visible = convert(shell.bounds, from: shell)
+        let radius = cornerRadius * visible.width / shell.bounds.width
+        return BoardPlacementCalculator.resizeEdge(at: point, bounds: bounds, visibleFrame: visible, cornerRadius: radius)
     }
 
     func edge(at pointInHost: NSPoint) -> BoardResizeEdge? { resizeEdge(at: convert(pointInHost, from: superview)) }
@@ -543,8 +624,9 @@ private final class BoardResizeView: NSView {
         #if DEBUG
         print("[Gboard resize] down edge=\(edge)")
         #endif
-        drag = BoardResizeDrag(edge: edge, frame: window?.frame ?? .zero, pointer: screenLocation(of: event), minimum: window?.minSize ?? .zero)
-        (window as? DesktopBoard)?.beginUserFrameAdjustment()
+        guard let board = window as? DesktopBoard else { return }
+        drag = BoardResizeDrag(edge: edge, frame: board.frame, pointer: screenLocation(of: event), minimum: board.minSize, scale: board.presentationScale)
+        board.beginUserFrameAdjustment()
         edge.cursor.set()
         showsResizeCursor = true
     }
