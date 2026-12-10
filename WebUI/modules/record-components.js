@@ -99,6 +99,7 @@ function renderTieredRecordList(key, tiers) {
 }
 
 function renderRecordSection(key, label, records, context) {
+  if (!records.length) return '';
   return `
     <section class="record-section">
       <h3>${label}</h3>

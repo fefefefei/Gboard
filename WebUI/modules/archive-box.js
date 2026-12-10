@@ -18,7 +18,9 @@ function renderArchiveView(container) {
   bindHoldConfirmBtn(container.querySelector('[data-purge-archive]'), {
     hasPendingExits: focusDeck.hasPendingExits,
     withConfetti: false,
-    onConfirm: () => { nativeCommand('purgeArchive').catch(reportNativeError); }
+    onConfirm: () => focusDeck.exitCards(container.querySelectorAll('.ex-card'), () => {
+      nativeCommand('purgeArchive').catch(reportNativeError);
+    })
   });
   registerFocusLists(container);
 }
