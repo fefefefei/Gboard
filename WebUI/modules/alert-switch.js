@@ -359,12 +359,13 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let flightReady = false;
   let phase = 0;
   let flightKey = null;
-  let settleClock = null;
+  let clockControls = null;
+  let disposeCalendar = null;
   let pageControls = null;
   let dial = null;
   const captureCard = key => {
     try {
-      settleClock?.();
+      clockControls?.settle();
       return Boolean(genie?.capture(pullByCard[key], returnTargets[key]));
     } catch { return false; }
   };
@@ -393,11 +394,16 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   const splitRecurring = mountGooSplit(recRow, bellRecurring, pullByCard.recurringReminder, d.notifyRecurring);
   const splitWeek = frequency ? mountGooSplit(recRow, frequency, pullByCard.weekdays, d.scheduleKind === 'weekly', { fromSegmentRight: true }) : null;
 
-  function renderCardContent(key) {
+  function disposeCardContent() {
     pageControls?.dispose();
-    settleClock?.();
+    disposeCalendar?.();
+    clockControls?.dispose();
     dial?.dispose();
-    pageControls = settleClock = dial = null;
+    pageControls = clockControls = disposeCalendar = dial = null;
+  }
+
+  function renderCardContent(key) {
+    disposeCardContent();
     if (key === 'weekdays') {
       card.innerHTML = `
         <div class="schedule-card-weekdays" role="group" aria-label="每周触发日">
@@ -440,7 +446,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       const pages = card.querySelector('.schedule-pages');
       const heading = pages.querySelector('.schedule-date-heading');
       const dateGrid = pages.querySelector('.schedule-date-grid');
-      mountScheduleCalendarPanel(heading, dateGrid, d[dateField], formatYMD(simNow()), value => {
+      disposeCalendar = mountScheduleCalendarPanel(heading, dateGrid, d[dateField], formatYMD(simNow()), value => {
         change(dateField, value);
         sync();
         clearError();
@@ -451,7 +457,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     }
     const clock = allowAllDay ? dueClock : createAnalogClock(d[timeField], value => setTime(timeField, value),
       { allowAllDay: false, minuteStep: 1 });
-    settleClock = mountAnalogClock(card.querySelector('.analog-clock'), clock, dial);
+    clockControls = mountAnalogClock(card.querySelector('.analog-clock'), clock, dial, { TOKENS, engine, f2, mk });
   }
 
   function openCard(key) {
@@ -491,6 +497,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     setPresentation(1, false);
     flightKey = null;
     flightReady = false;
+    disposeCardContent();
   }
 
   function closeCard(immediate = false, returnTarget = null) {
@@ -619,9 +626,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   document.addEventListener('click', onOutsideClick);
   card.addEventListener('click', e => e.stopPropagation());
   viewDisposers.push(() => {
-    pageControls?.dispose();
-    settleClock?.();
-    dial?.dispose();
+    disposeCardContent();
     genie?.dispose();
     engine.frameHooks.delete(drawCard);
     engine.frameHooks.delete(drawMode);

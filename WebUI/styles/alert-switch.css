@@ -237,14 +237,13 @@
 .analog-face svg { display: block; width: 100%; height: 100%; pointer-events: none; }
 .analog-dial { fill: var(--fill-1); }
 .analog-tick { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; opacity: 0.5; }
-.analog-hand { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; transform-origin: 50% 50%; transform-box: view-box; transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.analog-hand { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; transform-origin: 50% 50%; transform-box: view-box; }
 .analog-hand.hour { stroke-width: 2.3; }
 .analog-center { fill: currentColor; }
 .analog-clock.dormant .analog-face { color: var(--muted); opacity: 0.45; }
 .analog-readout { display: flex; align-items: center; color: var(--text); font-size: 17px; font-weight: 600; }
 .analog-readout button { position: relative; overflow: hidden; display: grid; place-items: center; min-width: calc(2ch + 4px); height: var(--analog-readout-height); border: 0; padding: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: none; }
 .analog-clock.dormant .analog-readout { color: var(--muted); }
-.analog-face:active .analog-hand { transition: none; }
 .analog-digit { grid-area: 1 / 1; }
 .analog-readout button[aria-expanded="true"] { background: var(--fill-1); }
 .analog-readout-slide { position: absolute; inset: 0 0 auto; display: grid; }
@@ -275,4 +274,4 @@
   white-space: nowrap;
 }
 
-body.reduce-motion :is(.analog-hand, .analog-face) { transition: none; }
+body.reduce-motion .analog-face { transition: none; }

@@ -51,14 +51,38 @@ function renderAnalogClock(allowAllDay) {
   </div>`;
 }
 
-function mountAnalogClock(panel, clock, dial) {
+function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
   const face = panel.querySelector('.analog-face');
   const hour = panel.querySelector('[data-clock-part="hour"]');
   const minute = panel.querySelector('[data-clock-part="minute"]');
   const hands = [panel.querySelector('.analog-hand.hour'), panel.querySelector('.analog-hand.minute')];
   const readout = [hour, minute];
+  const initial = clock.snapshot();
+  const handAngles = [mk(initial.hourAngle, TOKENS.push), mk(initial.minuteAngle, TOKENS.push)];
+  const paintedAngles = [];
+  let dragAngle = null;
+  let dragOffsets;
   let slides = [];
-  const reduceMotion = () => document.body.classList.contains('reduce-motion');
+  const reduceMotion = () => engine.reduceMotion;
+
+  function paintHands(immediate = false) {
+    handAngles.forEach((angle, index) => {
+      if (dragAngle !== null && !immediate) {
+        angle.x = angle.t + dragOffsets[index] + dragAngle / (index === 0 ? 12 : 1);
+        angle.v = 0;
+      } else if (immediate || reduceMotion()) {
+        angle.x = angle.t;
+        angle.v = 0;
+      }
+      const degrees = f2(angle.x);
+      if (degrees === paintedAngles[index]) return;
+      paintedAngles[index] = degrees;
+      hands[index].style.transform = `rotate(${degrees}deg)`;
+    });
+  }
+
+  const drawHands = () => paintHands();
+  engine.frameHooks.add(drawHands);
 
   function stopSlides() {
     slides.forEach(({ strip, animation }) => {
@@ -78,8 +102,9 @@ function mountAnalogClock(panel, clock, dial) {
     const state = clock.snapshot();
     panel.classList.toggle('dormant', !state.enabled);
     if (face.hasAttribute('aria-pressed')) face.setAttribute('aria-pressed', String(state.enabled));
-    hands[0].style.transform = `rotate(${state.hourAngle}deg)`;
-    hands[1].style.transform = `rotate(${state.minuteAngle}deg)`;
+    handAngles[0].t = state.hourAngle;
+    handAngles[1].t = state.minuteAngle;
+    paintHands();
     readout.forEach((el, i) => {
       const value = state.display.slice(i ? 3 : 0, i ? 5 : 2);
       el.setAttribute('aria-label', `${i ? '分钟' : '小时'} ${value}`);
@@ -117,6 +142,7 @@ function mountAnalogClock(panel, clock, dial) {
     stopSlides();
     face.getAnimations().find(animation => animation.transitionProperty === 'scale')?.finish();
     draw();
+    paintHands(true);
     readout.forEach(settleDigits);
   }
 
@@ -202,17 +228,30 @@ function mountAnalogClock(panel, clock, dial) {
     let last = angle(e), accumulated = 0, moved = false;
     const move = event => {
       if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) < 4) return;
-      if (!moved) { stopSlides(); clock.wake(); draw(); }
-      moved = true;
+      if (!moved) {
+        stopSlides();
+        clock.wake();
+        draw();
+        dragOffsets = handAngles.map(angle => angle.x - angle.t);
+        moved = true;
+      }
       let delta = angle(event) - last;
       if (delta > Math.PI) delta -= 2 * Math.PI;
       if (delta < -Math.PI) delta += 2 * Math.PI;
       last = angle(event); accumulated += delta;
       const steps = Math.trunc(accumulated / (Math.PI / 6));
-      if (steps) { accumulated -= steps * Math.PI / 6; clock.stepMinutes(steps); draw(Math.sign(steps)); }
+      accumulated -= steps * Math.PI / 6;
+      dragAngle = accumulated * 180 / Math.PI;
+      if (steps) {
+        clock.stepMinutes(steps);
+        draw(Math.sign(steps));
+      } else {
+        paintHands();
+      }
     };
     const end = event => {
       face.removeEventListener('pointermove', move); face.removeEventListener('pointerup', end); face.removeEventListener('pointercancel', cancel);
+      dragAngle = null;
       if (!moved && event.type === 'pointerup') activate(clock.toggle);
     };
     const cancel = event => end(event);
@@ -235,7 +274,14 @@ function mountAnalogClock(panel, clock, dial) {
     adjust(el, change);
   });
   draw();
-  return settle;
+  return {
+    settle,
+    dispose() {
+      settle();
+      engine.frameHooks.delete(drawHands);
+      handAngles.forEach(angle => engine.springs.delete(angle));
+    }
+  };
 }
 
 export { renderAnalogClock, mountAnalogClock };
