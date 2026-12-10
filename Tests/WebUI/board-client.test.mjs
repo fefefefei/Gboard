@@ -240,6 +240,17 @@ test('purgeArchive on an empty Archive Box is an idempotent success', async () =
   assert.equal(again.rules[0].status, 'active');
 });
 
+test('purgeArchive rotates a completed Event from yesterday before purging it', async () => {
+  let now = new Date('2026-12-02T10:00:00');
+  const client = createBoardClient({ store: empty(), clock: () => now });
+  await client.execute('saveEvent', { id: 'done', title: 'Done', dueAt: '2026-12-02' });
+  await client.execute('completeEvent', { id: 'done' });
+  now = new Date('2026-12-03T10:00:00');
+  const state = await client.execute('purgeArchive');
+  assert.deepEqual(state.events, []);
+  assert.deepEqual(state.buckets.archiveCompleted, []);
+});
+
 test('weekly forecasts respect today, skipped dates, day advancement and deactivation', async () => {
   let now = new Date('2026-12-03T10:00:00');
   const client = createBoardClient({ store: empty(), clock: () => now });

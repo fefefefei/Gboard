@@ -148,6 +148,18 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(((again["rules"] as? [[String: Any]])?.first?["status"] as? String), "active")
     }
 
+    func testPurgeArchiveRotatesYesterdayCompletedEventBeforePurgingIt() throws {
+        var now = try testDate("2026-12-02T10:00:00")
+        let engine = try makeEngine(clock: { now })
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "done", "title": "Done", "dueAt": "2026-12-02"])
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "done"])
+        now = try testDate("2026-12-03T10:00:00")
+        let state = try engine.execute(command: "purgeArchive", payload: [:])
+        XCTAssertEqual(Set(ids(state["events"])), [])
+        let buckets = try XCTUnwrap(state["buckets"] as? [String: Any])
+        XCTAssertEqual(ids(buckets["archiveCompleted"]), [])
+    }
+
     func testOverviewAndOverdueRespectPreciseAndAllDayDeadlines() throws {
         let engine = try makeEngine()
         _ = try engine.execute(command: "saveEvent", payload: ["id": "all-day", "title": "All day", "dueAt": "2026-12-03"])
