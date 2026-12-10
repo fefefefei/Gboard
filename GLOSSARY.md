@@ -49,7 +49,7 @@ _Avoid_: Rules View、触发规则视图、日程表、Calendar View
 _Avoid_: 逾期栏、红卡列、过期弹窗
 
 **Archive Box（归档箱）**:
-通过 **Perspective Dock** 切换的收纳视角，分为「已停用 / 已归档」（适用自动清理周期）与「历史已完成」（永久保留且豁免自动清理）两区，支持恢复或彻底清理。
+通过 **Perspective Dock** 切换的收纳视角，分为「已停用 / 已归档」（适用自动清理周期）与「历史已完成」（豁免自动清理）两区，支持恢复，以及逐条或长按清空按钮整箱彻底清理。
 _Avoid_: 回收站、暂停列表、垃圾箱、Completed View
 
 **Event Editor（统一事件编辑器）**:

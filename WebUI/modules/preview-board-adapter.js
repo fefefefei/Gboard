@@ -10,6 +10,10 @@ function createPreviewBoardAdapter({ store, clock }) {
   const title = value => typeof value === 'string' && value.trim() ? value.trim() : fail('A title is required');
   const validateTag = id => { record(state.tags, id); return id; };
   const reminder = level => ['silent', 'alert'].includes(level || 'silent') ? level || 'silent' : fail('Invalid reminder level');
+  const dropRules = ruleIds => {
+    state.rules = state.rules.filter(rule => !ruleIds.has(rule.id));
+    state.events.forEach(event => { if (ruleIds.has(event.ruleId)) event.ruleId = null; });
+  };
   const dateValue = (value, allowDay) => {
     if (!value) return null;
     const pattern = allowDay ? /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/ : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
@@ -131,6 +135,16 @@ function createPreviewBoardAdapter({ store, clock }) {
       if (overdue) archiveEvent(event, now);
       return;
     }
+    if (command === 'purgeArchive') {
+      synchronize(now);
+      state.events.filter(event => event.status === 'archived').forEach(event => {
+        const rule = state.rules.find(rule => rule.id === event.ruleId);
+        if (rule && event.scheduledAt) rule.skippedDays = [...new Set([...(rule.skippedDays || []), event.scheduledAt.slice(0, 10)])];
+      });
+      state.events = state.events.filter(event => event.status !== 'archived');
+      dropRules(new Set(state.rules.filter(rule => rule.status === 'archived').map(rule => rule.id)));
+      return;
+    }
     if (['archiveRecord', 'restoreRecord', 'purgeRecord'].includes(command)) {
       synchronize(now);
       const kind = payload.kind || payload.type || 'event';
@@ -154,8 +168,7 @@ function createPreviewBoardAdapter({ store, clock }) {
       } else {
         if (item.status !== 'archived') fail('Only an archived record can be purged');
         if (isRule) {
-          state.rules = state.rules.filter(rule => rule.id !== item.id);
-          state.events.forEach(event => { if (event.ruleId === item.id) event.ruleId = null; });
+          dropRules(new Set([item.id]));
         } else {
           const rule = state.rules.find(rule => rule.id === item.ruleId);
           if (rule && item.scheduledAt) rule.skippedDays = [...new Set([...(rule.skippedDays || []), item.scheduledAt.slice(0, 10)])];

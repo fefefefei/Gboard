@@ -87,6 +87,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       const r = {
         id: m.id,
         colType,
+        container,
         el: m.card,
         head: m.head,
         more: m.more,
@@ -223,28 +224,25 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     renderInspectorOnly();
   }
 
-  function exitCard(cardId, onDone) {
-    const r = rows.find(x => x.id === cardId);
-    if (!r) { if (onDone) onDone(); return; }
-    if (r.exiting) return;
-    r.exiting = true;
-    pendingExits.add({ row: r, commit: onDone });
-    setTimeout(() => {
-      const entry = [...pendingExits].find(item => item.row === r);
-      if (!entry) return;
-      pendingExits.delete(entry);
-      entry.commit?.();
-    }, 1500);
-    r.el.style.pointerEvents = 'none';
-    r.el.classList.remove('expanded', 'recessed');
-    r.el.style.zIndex = 2;
-    r.o.t = 0;
-    r.s.t = 0.96;
-    r.a.t = 0;
-    ui.focusedId = null;
+  function exitCards(cards, commit) {
+    const targets = new Set(cards);
+    const exiting = rows.filter(row => targets.has(row.el));
+    if (exiting.some(row => row.exiting)) return;
+    if (!exiting.length) { commit(); return; }
 
-    const container = listContainers.find(c => c.colType === r.colType);
-    if (container) {
+    pendingExits.add({ rows: exiting, commit });
+    ui.focusedId = null;
+    exiting.forEach(row => {
+      row.exiting = true;
+      row.el.inert = true;
+      row.el.classList.remove('expanded', 'recessed');
+      row.el.style.zIndex = 2;
+      row.o.t = 0;
+      row.s.t = 0.96;
+      row.a.t = 0;
+    });
+
+    new Set(exiting.map(row => row.container)).forEach(container => {
       stackHomes(container);
       liveRows(container).forEach(row => {
         row.x.t = row.homeX;
@@ -255,7 +253,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         row.el.classList.remove('expanded', 'recessed');
         row.el.style.zIndex = 1;
       });
-    }
+    });
   }
 
   function bindCardActions(card, row) {
@@ -270,7 +268,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         renderCurrentView();
       }
     };
-    const mutate = command => exitCard(row.id, () => {
+    const mutate = command => exitCards([card], () => {
       nativeCommand(command, { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) }).then(() => {
         ui.lastAction = `${command}:${row.id}`;
         finish();
@@ -330,8 +328,9 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
 
   function frameRender() {
     const settled = spring => Math.abs(spring.x - spring.t) < 0.01 && Math.abs(spring.v) < 0.04;
-    const finished = [...pendingExits].filter(entry => !entry.row.el.isConnected ||
-      (settled(entry.row.o) && rows.filter(r => !r.exiting).every(r => settled(r.x) && settled(r.y) && settled(r.s))));
+    const finished = [...pendingExits].filter(entry => entry.rows.every(row => !row.el.isConnected ||
+      (settled(row.o) && settled(row.s))) &&
+      rows.every(row => row.exiting || (settled(row.x) && settled(row.y) && settled(row.s))));
     finished.forEach(entry => pendingExits.delete(entry));
     finished.forEach(entry => entry.commit?.());
     const rail = viewState.activePane?.querySelector('.col-pane.compressed');
@@ -394,6 +393,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       r.more.style.pointerEvents = a > 0.25 ? 'auto' : 'none';
     });
     listContainers.forEach(c => {
+      // 保留退场行的占位，避免后续分类在淡出期间整段跳动。
+      if (c.items.some(({ row }) => row?.exiting && !row.railExiting && row.el.isConnected)) return;
       c.el.style.minHeight = Math.ceil(c.totalH) + 'px';
     });
   }
@@ -507,7 +508,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     entries.forEach(entry => entry.commit?.());
   }
 
-  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCard, switchColumns, hasPendingExits, flushPendingCommits };
+  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCards, switchColumns, hasPendingExits, flushPendingCommits };
 
 }
 

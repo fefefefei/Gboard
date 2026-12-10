@@ -242,6 +242,14 @@ public final class BoardEngine {
                     else { try db.execute(sql: "DELETE FROM rules WHERE id=?", arguments: [id]) }
                 }
             }
+        case "purgeArchive":
+            try database.write { db in
+                try syncCalendar(db, now: clock())
+                for event in try records(db, table: "events") where event["status"] as? String == "archived" {
+                    try purgeEvent(db, event: event)
+                }
+                try db.execute(sql: "DELETE FROM rules WHERE status='archived'")
+            }
         case "syncCalendar": try syncCalendar()
         default: throw failure("Unknown command: \(command)")
         }

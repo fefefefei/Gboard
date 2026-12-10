@@ -77,9 +77,9 @@ function registerFocusLists(container) {
   container.querySelectorAll('.ex-list-scroll:not([data-scroll="overview-rail"])').forEach(scroller => bindScrollEdgeFade(scroller));
 }
 
-function renderRecordContent(title, scrollKey, content) {
+function renderRecordContent(title, scrollKey, content, actionsHtml = '') {
   return `
-    <div class="subview-head"><span class="subview-title">${title}</span></div>
+    <div class="subview-head"><span class="subview-title">${title}</span>${actionsHtml}</div>
     <div class="ex-list-scroll record-sections" data-scroll="${scrollKey}">${content}</div>
   `;
 }
@@ -99,6 +99,7 @@ function renderTieredRecordList(key, tiers) {
 }
 
 function renderRecordSection(key, label, records, context) {
+  if (!records.length) return '';
   return `
     <section class="record-section">
       <h3>${label}</h3>
