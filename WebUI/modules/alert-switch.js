@@ -1,7 +1,7 @@
 import { mountGenie } from './schedule-genie.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
-import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
+import { TOKENS, clamp, engine, f2, mk } from './motion.js';
 import { syncTransient, viewDisposers } from './view-effects.js';
 import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
 import { mountScheduleCalendarPanel } from './schedule-calendar.js';
@@ -61,16 +61,16 @@ function renderScheduleFields(d) {
   `;
 }
 
-function mountScheduleCalendar(button, initial) {
+// 日历图标折叠绘制：运动由公共机制独占（替换原自建 dt/(8/30) 帧插值），绘制只读句柄值。
+function mountScheduleCalendar(button, initial, motion) {
   const line = button.querySelector('[data-calendar-line]');
   const outline = button.querySelector('[data-calendar-outline]');
   const edge = button.querySelector('[data-calendar-edge]');
-  let target = Number(initial);
-  let frame = target;
+  const handle = motion.acquire({ value: Number(initial), params: TOKENS.soft });
   let rendered = -1;
 
-  function draw(dt = 0) {
-    frame = engine.reduceMotion ? target : frame + Math.sign(target - frame) * Math.min(Math.abs(target - frame), dt / (8 / 30));
+  function draw() {
+    const frame = handle.value;
     if (frame === rendered) return;
     rendered = frame;
     let lo = 0, hi = 1;
@@ -94,13 +94,16 @@ function mountScheduleCalendar(button, initial) {
   }
 
   draw();
-  engine.frameHooks.add(draw);
-  viewDisposers.push(() => engine.frameHooks.delete(draw));
-  return on => { target = Number(on); };
+  const offFrame = motion.onFrame(draw);
+  viewDisposers.push(() => {
+    offFrame();
+    handle.release();
+  });
+  return on => { handle.retarget(Number(on)); };
 }
 
 let gooMaskId = 0;
-function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = false } = {}) {
+function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = false } = {}, motion) {
   const svg = surface.querySelector('.goo-fluid');
   const ns = 'http://www.w3.org/2000/svg';
   const shape = document.createElementNS(ns, 'path');
@@ -130,7 +133,7 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
   svg.append(shape);
   const slot = pullBtn.parentElement;
   const icon = pullBtn.firstElementChild;
-  const spring = mk(Number(initial), initial ? TOKENS.gooOut : TOKENS.gooIn);
+  const handle = motion.acquire({ value: Number(initial), params: initial ? TOKENS.gooOut : TOKENS.gooIn });
   const offColor = anchor.classList.contains('bell-btn') ? 'var(--muted)' : 'var(--text-2)';
   let settled = false;
   let detached = Boolean(initial);
@@ -141,9 +144,9 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     const dx = c2.x - c1.x;
     const dy = c2.y - c1.y;
     const d = Math.hypot(dx, dy);
-    if (spring.t === 1 && detached) return '';
+    if (handle.target === 1 && detached) return '';
     if (d >= maxDist) {
-      if (spring.t === 1) detached = true;
+      if (handle.target === 1) detached = true;
       return '';
     }
     if (d <= 0.5) return '';
@@ -184,9 +187,9 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     const slotRect = slot.getBoundingClientRect();
     if (!(scale > 0) || !slotRect.height) return;
 
-    const closed = spring.t === 0 && spring.x <= 0.01;
-    const opened = spring.t === 1 && Math.abs(spring.x - 1) < 0.004 && Math.abs(spring.v) < 0.02;
-    const t = closed ? 0 : opened ? 1 : Math.max(0, spring.x);
+    const closed = handle.target === 0 && handle.value <= 0.01;
+    const opened = handle.target === 1 && !handle.active;
+    const t = closed ? 0 : opened ? 1 : Math.max(0, handle.value);
     settled = closed || opened;
     const r = slotRect.height / (2 * scale);
     const ax = fromSegmentRight ? anchorRect.right - (anchorRect.height - slotRect.height) / 2 - r * scale : anchorRect.left + anchorRect.width / 2;
@@ -201,7 +204,7 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     pullBtn.style.visibility = closed ? 'hidden' : 'visible';
     pullBtn.style.opacity = closed ? '0' : '1';
     pullBtn.style.translate = settled ? '' : `${f2(dx)}px ${f2(dy)}px`;
-    pullBtn.inert = !(spring.t === 1 && t > 0.85);
+    pullBtn.inert = !(handle.target === 1 && t > 0.85);
     if (icon) icon.style.opacity = f2(clamp((t - 0.35) / 0.45, 0, 1));
     const bridge = settled ? '' : bridgePath(anchorCenter, pullCenter, r);
     if (fromSegmentRight) {
@@ -235,72 +238,74 @@ function mountGooSplit(surface, anchor, pullBtn, initial, { fromSegmentRight = f
     anchor.addEventListener('pointerleave', repaint);
   }
   draw();
-  engine.frameHooks.add(draw);
+  const offFrame = motion.onFrame(draw);
   viewDisposers.push(() => {
     sizeObserver.disconnect();
-    engine.frameHooks.delete(draw);
-    engine.springs.delete(spring);
+    offFrame();
+    handle.release();
   });
   const setOpen = (on, immediate = false, boost = 0) => {
     const next = Number(on);
     if (immediate) {
-      spring.x = spring.t = next;
-      spring.v = 0;
+      handle.settle(next);
       detached = Boolean(on);
       settled = false;
       draw();
       return;
     }
-    if (spring.t === next) {
+    if (handle.target === next) {
       if (!fromSegmentRight && settled) repaint();
       return;
     }
     detached = false;
-    tune(spring, ...(on ? TOKENS.gooOut : TOKENS.gooIn));
-    spring.t = next;
-    if (on && boost && !engine.reduceMotion && spring.x < 0.25) spring.v = Math.max(spring.v, boost);
+    const params = on ? TOKENS.gooOut : TOKENS.gooIn;
+    if (on && boost && !motion.reduceMotion && handle.value < 0.25) {
+      handle.retarget(next, { params, velocity: Math.max(handle.velocity, boost) });
+    } else {
+      handle.retarget(next, { params });
+    }
     settled = false;
     draw();
   };
-  setOpen.progress = () => Math.max(0, spring.x);
-  setOpen.target = () => spring.t;
+  setOpen.progress = () => Math.max(0, handle.value);
+  setOpen.target = () => handle.target;
   return setOpen;
 }
 
 const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
 
-function mountSchedulePages(pages, currentPanel, setPanel, dial) {
+function mountSchedulePages(pages, currentPanel, setPanel, dial, motion) {
   const date = pages.querySelector('.schedule-date-page');
   const time = pages.querySelector('.analog-clock');
   const switchButton = pages.querySelector('.schedule-page-switch');
-  const spring = mk(Number(currentPanel() === 'time'), TOKENS.soft);
+  const handle = motion.acquire({ value: Number(currentPanel() === 'time'), params: TOKENS.soft });
   let previousProgress;
   let previousTarget;
   let previousShift;
   let sideBySide = false;
   function paint() {
     if (sideBySide) return;
-    const progress = clamp(spring.x, 0, 1);
-    const shift = engine.reduceMotion ? 0 : 24;
-    if (previousProgress === f2(progress) && previousTarget === spring.t && previousShift === shift) return;
+    const progress = clamp(handle.value, 0, 1);
+    const shift = motion.reduceMotion ? 0 : 24;
+    if (previousProgress === f2(progress) && previousTarget === handle.target && previousShift === shift) return;
     previousProgress = f2(progress);
-    previousTarget = spring.t;
+    previousTarget = handle.target;
     previousShift = shift;
     date.style.opacity = f2(1 - progress);
     time.style.opacity = f2(progress);
     date.style.translate = `${f2(-progress * shift)}%`;
     time.style.translate = `${f2((1 - progress) * shift)}%`;
-    date.style.visibility = progress >= 0.995 && spring.t === 1 ? 'hidden' : '';
-    time.style.visibility = progress <= 0.005 && spring.t === 0 ? 'hidden' : '';
-    date.inert = spring.t === 1;
-    time.inert = spring.t === 0;
+    date.style.visibility = progress >= 0.995 && handle.target === 1 ? 'hidden' : '';
+    time.style.visibility = progress <= 0.005 && handle.target === 0 ? 'hidden' : '';
+    date.inert = handle.target === 1;
+    time.inert = handle.target === 0;
   }
   const toggle = mountToggleSwitch(switchButton, SCHEDULE_PAGES, currentPanel, panel => {
     dial.close();
     setPanel(panel);
-    spring.t = Number(panel === 'time');
+    handle.retarget(Number(panel === 'time'));
     paint();
-  }, { autoDispose: false });
+  }, { autoDispose: false, engine: motion });
   function syncLayout() {
     const nextSideBySide = getComputedStyle(switchButton).display === 'none';
     if (nextSideBySide === sideBySide) return;
@@ -317,8 +322,7 @@ function mountSchedulePages(pages, currentPanel, setPanel, dial) {
       const focused = document.activeElement;
       if (time.contains(focused)) setPanel('time');
       if (date.contains(focused)) setPanel('date');
-      spring.x = spring.t = Number(currentPanel() === 'time');
-      spring.v = 0;
+      handle.settle(Number(currentPanel() === 'time'));
       previousProgress = undefined;
       toggle.syncElastic(true);
       paint();
@@ -327,7 +331,7 @@ function mountSchedulePages(pages, currentPanel, setPanel, dial) {
 
   const sizeObserver = new ResizeObserver(syncLayout);
   sizeObserver.observe(pages);
-  engine.frameHooks.add(paint);
+  const offFrame = motion.onFrame(paint);
   paint();
   return {
     sync() {
@@ -337,13 +341,13 @@ function mountSchedulePages(pages, currentPanel, setPanel, dial) {
     dispose() {
       sizeObserver.disconnect();
       toggle.dispose();
-      engine.frameHooks.delete(paint);
-      engine.springs.delete(spring);
+      offFrame();
+      handle.release();
     }
   };
 }
 
-function mountScheduleFields(root, draft, clearError, { setPresentation }) {
+function mountScheduleFields(root, draft, clearError, { setPresentation, engine: motion = engine } = {}) {
   let d = draft.snapshot();
   const change = (field, value) => { draft.change({ field, value }); d = draft.snapshot(); };
   const get = selector => root.querySelector(selector);
@@ -356,26 +360,20 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   const cardLayer = get('#scheduleCardLayer');
   const card = get('#scheduleCard');
   const genie = mountGenie(root, card);
-  let flightReady = false;
-  let phase = 0;
-  let flightKey = null;
   let clockControls = null;
   let disposeCalendar = null;
   let pageControls = null;
   let dial = null;
-  const captureCard = key => {
-    try {
-      clockControls?.settle();
-      return Boolean(genie?.capture(pullByCard[key], returnTargets[key]));
-    } catch { return false; }
-  };
   const returnTargets = {
     due: [calendar], reminder: [bellOnce, calendar], recurringReminder: [bellRecurring], weekdays: [frequency]
   };
   const onceRow = get('[data-schedule-mode="once"]');
   const recRow = get('[data-schedule-mode="recurring"]');
 
-  let openCardKey = null;
+  // 卡面飞行：一张卡片是同一个视觉对象，开合与换卡共用一条连续运动（C⁰/C¹）。
+  // 运动状态由公共机制独占；内容与 genie 锚点跟随最新逻辑目标，旧目标只退出输入与焦点。
+  let currentKey = null;
+  let main = null;
   const activePanels = { due: 'date', reminder: 'date' };
   const setTime = (field, value) => {
     change(field, value);
@@ -386,13 +384,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   let modeSettled = false;
   let visualFreq = d.scheduleKind;
 
-  const cardSpring = mk(0, TOKENS.selectOpen);
-  const modeSpring = mk(d.type === 'once' ? 0 : 1, TOKENS.soft);
-  const setCalendar = mountScheduleCalendar(calendar, d.scheduled);
-  const splitDue = mountGooSplit(onceRow, calendar, pullByCard.due, d.scheduled);
-  const splitReminder = mountGooSplit(onceRow, bellOnce, pullByCard.reminder, d.scheduled && d.notifyOnce);
-  const splitRecurring = mountGooSplit(recRow, bellRecurring, pullByCard.recurringReminder, d.notifyRecurring);
-  const splitWeek = frequency ? mountGooSplit(recRow, frequency, pullByCard.weekdays, d.scheduleKind === 'weekly', { fromSegmentRight: true }) : null;
+  const modeHandle = motion.acquire({ value: d.type === 'once' ? 0 : 1, params: TOKENS.soft });
+  const setCalendar = mountScheduleCalendar(calendar, d.scheduled, motion);
+  const splitDue = mountGooSplit(onceRow, calendar, pullByCard.due, d.scheduled, {}, motion);
+  const splitReminder = mountGooSplit(onceRow, bellOnce, pullByCard.reminder, d.scheduled && d.notifyOnce, {}, motion);
+  const splitRecurring = mountGooSplit(recRow, bellRecurring, pullByCard.recurringReminder, d.notifyRecurring, {}, motion);
+  const splitWeek = frequency ? mountGooSplit(recRow, frequency, pullByCard.weekdays, d.scheduleKind === 'weekly', { fromSegmentRight: true }, motion) : null;
 
   function disposeCardContent() {
     pageControls?.dispose();
@@ -453,24 +450,40 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       }, dial);
       pageControls = mountSchedulePages(pages, () => activePanels[key], panel => {
         activePanels[key] = panel;
-      }, dial);
+      }, dial, motion);
     }
     const clock = allowAllDay ? dueClock : createAnalogClock(d[timeField], value => setTime(timeField, value),
       { allowAllDay: false, minuteStep: 1 });
     clockControls = mountAnalogClock(card.querySelector('.analog-clock'), clock, dial, { TOKENS, engine, f2, mk });
   }
 
+  const captureCard = key => {
+    try {
+      clockControls?.settle();
+      return Boolean(genie?.capture(pullByCard[key], returnTargets[key]));
+    } catch { return false; }
+  };
+
   function openCard(key) {
-    if (openCardKey === key) {
+    if (currentKey === key) {
       closeCard();
       return;
     }
-    const reversing = !openCardKey && flightKey === key && !card.hidden;
     syncTransient(closeCard, true);
-    openCardKey = key;
+    const fresh = !main;
+    if (fresh) {
+      main = {
+        key, dim: 1, ready: false,
+        handle: motion.acquire({ value: 0, params: TOKENS.selectOpen, range: [0, 1] })
+      };
+    }
+    const reversing = !fresh && main.key === key && !card.hidden;
+    currentKey = key;
     if (!reversing) {
-      phase = cardSpring.x = 0;
-      cardSpring.v = 0;
+      // 换卡或从收起状态展开：内容与锚点跟随最新目标，飞行运动状态延续、不清零不复位
+      main.key = key;
+      main.dim = key === 'weekdays' ? 0.75 : 1;
+      if (!fresh) dial?.close(true);
       const endAligned = key === 'reminder' || key === 'recurringReminder';
       cardLayer.classList.toggle('align-end', endAligned);
       card.style.transformOrigin = endAligned ? 'bottom right' : 'bottom left';
@@ -480,92 +493,83 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       card.style.transform = '';
       card.style.opacity = '';
       pageControls?.sync();
-      flightReady = !engine.reduceMotion && captureCard(key);
-      flightKey = key;
+      main.ready = !motion.reduceMotion && captureCard(key);
+    } else if (main.ready) {
+      // 收起途中重开同一卡片：从当前运动状态反向，genie 口回收向拉出按钮
+      genie?.retarget(pullByCard[key], 1 - main.handle.value);
     }
+    main.handle.retarget(1);
     setPresentation(1, true);
-    cardSpring.t = 1;
-    drawCard(0);
+    drawFlights();
     sync();
   }
 
-  function hideCard() {
+  function releaseCardDom(restore) {
     card.hidden = true;
     card.inert = true;
-    genie?.hide();
-    card.style.visibility = '';
-    setPresentation(1, false);
-    flightKey = null;
-    flightReady = false;
+    if (restore) setPresentation(1, false);
     disposeCardContent();
   }
 
+  function hideCard() {
+    if (main) {
+      genie?.hide();
+      main.handle.release();
+      main = null;
+    }
+    releaseCardDom(true);
+  }
+
   function closeCard(immediate = false, returnTarget = null) {
-    if (!openCardKey && card.hidden) return;
+    if (!currentKey && !main) return;
     dial?.close(true);
-    if (flightReady && phase === 1 && openCardKey) flightReady = captureCard(openCardKey);
-    if (flightReady && returnTarget) genie.retarget(returnTarget, genieProgress());
-    openCardKey = null;
+    if (main && main.ready && !card.hidden) main.ready = captureCard(main.key);
+    currentKey = null;
     syncTransient(closeCard, false);
-    cardSpring.t = 0;
     card.inert = true;
     if (immediate) {
-      phase = cardSpring.x = cardSpring.v = 0;
       hideCard();
-    } else {
-      drawCard(0);
+      sync();
+      return;
     }
+    if (main) {
+      main.handle.retarget(0);
+      if (main.ready && returnTarget) genie?.retarget(returnTarget, 1 - main.handle.value);
+    }
+    drawFlights();
     sync();
   }
 
-  const genieProgress = () => (1 + Math.cos(Math.PI * phase)) / 2;
-
-  function drawCard(dt) {
-    if (card.hidden) return;
-    const target = Number(Boolean(openCardKey));
-    const dim = flightKey === 'weekdays' ? 0.75 : 1;
-    if (flightReady && !engine.reduceMotion) {
-      phase = clamp(phase + Math.sign(target - phase) * dt / TOKENS.genieDuration, Math.min(phase, target), Math.max(phase, target));
-      const progress = 1 - genieProgress();
-      cardSpring.x = progress;
-      cardSpring.v = 0;
-      card.style.transform = '';
-      card.style.opacity = '';
-      if (target === 0 && progress <= 0.002) {
-        hideCard();
-        return;
-      }
-      setPresentation(f2(1 - progress * dim), true);
-      const settledOpen = target === 1 && progress >= 0.998;
-      if (settledOpen) {
-        phase = 1;
-        genie.hide();
-      } else {
-        genie.draw(1 - progress);
-      }
+  function drawFlights() {
+    if (!main || card.hidden) return;
+    const target = Number(Boolean(currentKey));
+    if (main.handle.target !== target) main.handle.retarget(target);
+    const settledOpen = target === 1 && !main.handle.active;
+    const progress = clamp(main.handle.value, 0, 1);
+    if (main.ready && !motion.reduceMotion) {
+      if (settledOpen) genie?.hide();
+      else genie?.draw(1 - progress);
       card.style.visibility = settledOpen ? 'visible' : 'hidden';
       card.inert = !settledOpen;
-      return;
+    } else {
+      genie?.hide();
+      card.style.visibility = 'visible';
+      card.style.opacity = f2(progress);
+      card.style.transform = `translate3d(0, ${f2((1 - progress) * 8)}px, 0) scale(${f2(0.96 + 0.04 * progress)})`;
+      card.inert = !target;
     }
-    const progress = clamp(cardSpring.x, 0, 1);
-    if (target === 0 && progress <= 0.01 && Math.abs(cardSpring.v) < 0.04) {
+    setPresentation(f2(1 - progress * main.dim), true);
+    // 退场转换 completed 才收尾：旧目标的收尾不能落到新目标的面板上
+    if (target === 0 && !main.handle.active && main.handle.value <= 0.01) {
       hideCard();
-      return;
     }
-    if (flightReady) phase = Math.acos(1 - 2 * progress) / Math.PI;
-    genie?.hide();
-    setPresentation(f2(1 - progress * dim), true);
-    card.style.visibility = 'visible';
-    card.style.opacity = f2(progress);
-    card.style.transform = `translate3d(0, ${f2((1 - progress) * 8)}px, 0) scale(${f2(0.96 + 0.04 * progress)})`;
-    card.inert = !target;
   }
-  engine.frameHooks.add(drawCard);
+  const offFlights = motion.onFrame(drawFlights);
 
   function drawMode() {
     if (!root.isConnected || modeSettled) return;
-    const p = clamp(modeSpring.x, 0, 1);
-    const atRest = ((modeSpring.t === 0 && p <= 0.005) || (modeSpring.t === 1 && p >= 0.995)) && Math.abs(modeSpring.v) < 0.02;
+    const p = clamp(modeHandle.value, 0, 1);
+    const atRest = !modeHandle.active;
     const applyRow = (row, k, dir) => {
       if (k <= 0.01) {
         row.style.visibility = 'hidden';
@@ -595,7 +599,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     if (atRest) modeSettled = true;
   }
   drawMode();
-  engine.frameHooks.add(drawMode);
+  const offMode = motion.onFrame(drawMode);
 
   const WEEK_MERGE_HANDOFF = 0.08;
   function stepWeekSequence() {
@@ -616,23 +620,27 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       }
     }
   }
-  engine.frameHooks.add(stepWeekSequence);
+  const offWeek = motion.onFrame(stepWeekSequence);
 
   const onOutsideClick = e => {
-    if (!openCardKey) return;
+    if (!currentKey) return;
     if (e.target.closest('#scheduleCard') || e.target.closest('.goo-pull-btn')) return;
     closeCard();
   };
   document.addEventListener('click', onOutsideClick);
   card.addEventListener('click', e => e.stopPropagation());
   viewDisposers.push(() => {
-    disposeCardContent();
+    if (main) {
+      main.handle.release();
+      main = null;
+    }
+    modeHandle.release();
     genie?.dispose();
-    engine.frameHooks.delete(drawCard);
-    engine.frameHooks.delete(drawMode);
-    engine.frameHooks.delete(stepWeekSequence);
-    engine.springs.delete(cardSpring);
-    engine.springs.delete(modeSpring);
+    offFlights();
+    offMode();
+    offWeek();
+    releaseCardDom();
+    disposeCardContent();
     document.removeEventListener('click', onOutsideClick);
   });
 
@@ -650,7 +658,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     splitRecurring(d.notifyRecurring, immediateSplits);
     if (immediateSplits) splitWeek?.(d.scheduleKind === 'weekly', true);
     pullButtons.forEach(btn => {
-      const isOpen = openCardKey === btn.dataset.scheduleCard;
+      const isOpen = currentKey === btn.dataset.scheduleCard;
       btn.classList.toggle('open', isOpen);
       btn.setAttribute('aria-expanded', String(isOpen));
     });
@@ -658,7 +666,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
 
   const setBellOnce = mountBellButton(bellOnce, d.notifyOnce, on => {
     change('notifyOnce', !on);
-    if (!d.notifyOnce && openCardKey === 'reminder') {
+    if (!d.notifyOnce && currentKey === 'reminder') {
       closeCard(false, bellOnce);
     }
     sync();
@@ -666,7 +674,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   });
   const setBellRecurring = mountBellButton(bellRecurring, d.notifyRecurring, on => {
     change('notifyRecurring', !on);
-    if (!d.notifyRecurring && openCardKey === 'recurringReminder') {
+    if (!d.notifyRecurring && currentKey === 'recurringReminder') {
       closeCard(false, bellRecurring);
     }
     sync();
@@ -676,7 +684,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
   calendar.addEventListener('click', () => {
     change('scheduled', !d.scheduled);
     if (!d.scheduled) {
-      if (openCardKey === 'due' || openCardKey === 'reminder') closeCard(false, calendar);
+      if (currentKey === 'due' || currentKey === 'reminder') closeCard(false, calendar);
     }
     sync();
     clearError();
@@ -693,7 +701,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
       visualFreq = 'weekly';
       frequencySwitch?.syncElastic(false);
     } else {
-      if (openCardKey === 'weekdays') closeCard(false, frequency);
+      if (currentKey === 'weekdays') closeCard(false, frequency);
       splitWeek?.(false);
       if (!splitWeek || splitWeek.progress() <= WEEK_MERGE_HANDOFF) {
         visualFreq = 'daily';
@@ -702,16 +710,19 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     }
     sync();
     clearError();
-  }, { getVisual: () => visualFreq, autoElastic: false });
+  }, { getVisual: () => visualFreq, autoElastic: false, engine: motion });
 
   sync(true);
   return {
     syncMode() {
       d = draft.snapshot();
       closeCard(false);
-      modeSpring.t = d.type === 'once' ? 0 : 1;
-      modeSettled = false;
-      drawMode();
+      const want = d.type === 'once' ? 0 : 1;
+      if (modeHandle.target !== want) {
+        modeHandle.retarget(want);
+        modeSettled = false;
+        drawMode();
+      }
       visualFreq = d.scheduleKind;
       sync(true);
       frequencySwitch?.syncElastic(true);
@@ -719,7 +730,8 @@ function mountScheduleFields(root, draft, clearError, { setPresentation }) {
     reveal(field) {
       openCard(field);
       return pullByCard[field];
-    }
+    },
+    motion: () => ({ card: main?.handle || null, mode: modeHandle })
   };
 }
 

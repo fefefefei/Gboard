@@ -14,11 +14,25 @@ class ClassList {
 }
 
 const SELECTOR_CLASSES = sel => (sel.match(/\.[\w-]+/g) || []).map(token => token.slice(1));
-const SELECTOR_ATTRS = sel => (sel.match(/\[[\w-]+\]/g) || []).map(token => token.slice(1, -1));
+const SELECTOR_IDS = sel => (sel.match(/#[\w-]+/g) || []).map(token => token.slice(1));
+// 复合选择器逐 token 匹配：类、id、属性存在与属性=值（贴近生产 querySelector 用法）。
+const SELECTOR_TOKENS = sel => (sel.match(/\.[\w-]+|#[\w-]+|\[[^\]]+\]/g) || []);
+const matchesSelectorToken = (el, token) => {
+  if (token.startsWith('.')) return el.classList.contains(token.slice(1));
+  if (token.startsWith('#')) return el.getAttribute('id') === token.slice(1);
+  const attr = token.slice(1, -1);
+  const assign = attr.indexOf('=');
+  if (assign < 0) return attr in el.attrs;
+  const name = attr.slice(0, assign).trim();
+  const value = attr.slice(assign + 1).trim().replace(/^["']|["']$/g, '');
+  return el.getAttribute(name) === value;
+};
 
-const matchesSelector = (el, sel) =>
-  SELECTOR_CLASSES(sel).every(name => el.classList.contains(name))
-  && SELECTOR_ATTRS(sel).every(name => name in el.attrs);
+const matchesSelector = (el, sel) => {
+  const tokens = SELECTOR_TOKENS(sel);
+  if (!tokens.length) return el.tagName?.toLowerCase() === sel.toLowerCase();
+  return tokens.every(token => matchesSelectorToken(el, token));
+};
 
 // innerHTML 解析为结构化替身树：只提取标签、class 与属性（data-* 映射进 dataset），
 // 供渲染器 querySelector/firstChild 等结构读取；文本内容与样式布局不在替身范围。
@@ -118,6 +132,7 @@ export class StubElement {
     }
   }
   getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; }
+  hasAttribute(name) { return name in this.attrs; }
   removeAttribute(name) {
     delete this.attrs[name];
     if (name.startsWith('data-')) {
@@ -155,6 +170,25 @@ export class StubElement {
   }
   get innerHTML() { return this.htmlSource || ''; }
   get firstChild() { return this.children[0] || null; }
+  get lastElementChild() { return this.children[this.children.length - 1] || null; }
+  get parentElement() { return this.parent; }
+  contains(node) {
+    let cursor = node;
+    while (cursor) {
+      if (cursor === this) return true;
+      cursor = cursor.parent;
+    }
+    return false;
+  }
+  prepend(...nodes) { [...nodes].reverse().forEach(node => this.insertBefore(node, this.children[0] || null)); }
+  // 画布与 Web Animation 边界：返回空能力（无 WebGL/genie），组件退回非定制绘制路径。
+  getContext() { return null; }
+  animate() {
+    return { cancel() {}, finish() {}, play() {}, pause() {}, updatePlaybackRate() {}, currentTime: 0, playbackRate: 1, onfinish: null, transitionProperty: '' };
+  }
+  getAnimations() { return []; }
+  setPointerCapture() {}
+  releasePointerCapture() {}
   querySelector(sel) { return this.descendants(sel)[0] || null; }
   querySelectorAll(sel) { return this.descendants(sel); }
   getBoundingClientRect() { return { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
@@ -255,6 +289,7 @@ export function installBrowserStubs({ reduceMotion = false } = {}) {
   const documentStub = {
     documentElement: new StubElement('html'),
     body: docRoot,
+    activeElement: null,
     styleSheets: [],
     getElementById: id => {
       if (!byId.has(id)) {

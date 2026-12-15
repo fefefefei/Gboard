@@ -219,6 +219,7 @@ function mountAlertSwitch(stage, ctx) {
   stage.innerHTML = `
     <div class="sc-editor"><div class="subview-card">
       ${renderScheduleFields(draft.snapshot())}
+      <p class="sc-log-note">跨卡直切：展开截止日期后立即点提醒拉出按钮（日期 → 提醒 → 日期），卡片从当前运动状态跟随最新目标；收起途中再点同一按钮即反向。快速连打多个拉出按钮，最后目标生效，无过时面板回放。</p>
     </div></div>`;
   mountScheduleFields(stage.querySelector('.editor-foot'), draft, () => {}, { setPresentation: () => {} });
   ctx.log('', `type=${draft.snapshot().type} scheduled=${draft.snapshot().scheduled}`);

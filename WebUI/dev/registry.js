@@ -80,7 +80,7 @@ export const DEV_REGISTRY = [
     purpose: 'Event Editor 底栏的排期与提醒控制区，组合 Number Dial、Analog Clock、提醒铃铛与循环频次开关。',
     modules: ['WebUI/modules/alert-switch.js'],
     usages: ['Number Dial', 'Analog Clock'],
-    variants: ['单次 ↔ 循环粘液分裂', '截止日期 / 时刻卡片', '每周触发日选择']
+    variants: ['单次 ↔ 循环粘液分裂', '截止日期 / 时刻卡片', '每周触发日选择', '日期 → 提醒 → 日期跨卡直切（运动状态延续）', '收起途中重开反向', '快速连打最后一个目标生效']
   },
   {
     id: 'number-dial',
