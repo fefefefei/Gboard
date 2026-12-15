@@ -22,7 +22,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   const recordCommits = createRecordCommits({ execute });
   let rows = [];
   let listContainers = [];
-  let railSnapshot = null;
+  // 视觉身份映射：容器键 → { railKey, cw, rows: 卡 id → 各句柄运动快照 }，跨重渲染迁移运动与交互状态
+  let identity = null;
   const pendingExits = new Set();
   const hasPendingExits = () => pendingExits.size > 0;
   let departures = [];
@@ -31,6 +32,13 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   // 目标未变时保持原转换（幂等），仅目标变化才重定；velocity 只在真重定时声明
   const aim = (handle, target, opts) => {
     if (handle.t !== target) handle.retarget(target, opts);
+  };
+  const grab = handle => ({ x: handle.x, v: handle.v, t: handle.t });
+  // 身份迁移：以快照当前值与速度新建句柄，再重定向到刷新后的目标（C⁰/C¹ 连续）
+  const adoptHandle = (token, snapH, target) => {
+    const handle = engine.acquire({ value: snapH.x, params: token });
+    if (target !== snapH.t || snapH.v) handle.retarget(target, snapH.v ? { velocity: snapH.v } : undefined);
+    return handle;
   };
   // 同目标速度冲量走 cancel+retarget：以显式声明的速度保持 C⁰/C¹ 连续
   const impulse = (handle, delta) => {
@@ -88,21 +96,31 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     });
     const metaByCard = new Map(cardMeta.map(m => [m.card, m]));
     const container = { el, colType, totalH: 40 };
+    // rail 仅同栏键迁移（换栏由下落层编排接续）；其余容器在非换栏重渲染时迁移
+    const snap = identity?.get(colType) || null;
+    const adopt = Boolean(snap && (colType === 'overview-rail' ? snap.railKey === el.dataset.railKey : !viewState.columnEntering));
     // 行对象创建时要读落点，所以先借测量对象算一遍，建好行后再把 items 指向行
     container.items = listItems(el, metaByCard);
     stackHomes(container);
-    container.cw = engine.acquire({ value: container.colW, params: TOKENS.cardPosition });
+    // 退场中的卡刷新重现时保持退场身份：先按全量取得合法落点，再腾位重算补位落点
+    cardMeta.forEach(m => {
+      m.prior = adopt ? snap.rows.get(m.id) || null : null;
+      m.exiting = m.card.dataset.railExit === 'true' || Boolean(m.prior?.exiting);
+    });
+    if (cardMeta.some(m => m.exiting)) stackHomes(container);
+    container.cw = adopt ? adoptHandle(TOKENS.cardPosition, snap.cw, container.colW) : engine.acquire({ value: container.colW, params: TOKENS.cardPosition });
 
     const focusedMeta = ui.focusedId ? cardMeta.find(m => m.id === ui.focusedId) : null;
     const sameColFocused = Boolean(focusedMeta);
 
     cardMeta.forEach(m => {
       const isFocused = ui.focusedId === m.id;
-      const prior = colType === 'overview-rail' && railSnapshot?.key === el.dataset.railKey ? railSnapshot.rows.get(m.id) : null;
-      const arriving = colType === 'overview-rail' && railSnapshot?.key === el.dataset.railKey && !prior;
-      const exiting = m.card.dataset.railExit === 'true';
-      const startY = prior?.y ?? (arriving ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop) : m.homeY);
-      const yTarget = exiting ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop + m.baseH) : m.homeY;
+      const prior = m.prior;
+      const arriving = colType === 'overview-rail' && adopt && !prior;
+      const railExit = m.card.dataset.railExit === 'true';
+      const exiting = m.exiting;
+      const startY = prior ? prior.y.x : (arriving ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop) : m.homeY);
+      const yTarget = railExit ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop + m.baseH) : m.homeY;
 
       const r = {
         id: m.id,
@@ -116,22 +134,27 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         homeY: m.homeY,
         cw: container.cw,
         idx: m.idx,
-        bh: engine.acquire({ value: m.baseH, params: TOKENS.cardHeight }),
-        a: engine.acquire({ value: isFocused ? 1 : 0, params: TOKENS.cardActions }),
-        x: engine.acquire({ value: m.homeX, params: TOKENS.cardPosition }),
-        y: engine.acquire({ value: startY, params: TOKENS.cardPosition }),
-        drop: engine.acquire({ value: viewState.columnEntering && el.closest('.compressed') ? -1 : 0, params: TOKENS.columnFall }),
+        bh: prior ? adoptHandle(TOKENS.cardHeight, prior.bh, m.baseH) : engine.acquire({ value: m.baseH, params: TOKENS.cardHeight }),
+        a: prior ? adoptHandle(TOKENS.cardActions, prior.a, isFocused ? prior.a.t : 0) : engine.acquire({ value: isFocused ? 1 : 0, params: TOKENS.cardActions }),
+        x: prior ? adoptHandle(TOKENS.cardPosition, prior.x, m.homeX) : engine.acquire({ value: m.homeX, params: TOKENS.cardPosition }),
+        y: prior ? adoptHandle(TOKENS.cardPosition, prior.y, yTarget) : engine.acquire({ value: startY, params: TOKENS.cardPosition }),
+        drop: prior ? adoptHandle(TOKENS.columnFall, prior.drop, 0) : engine.acquire({ value: viewState.columnEntering && el.closest('.compressed') ? -1 : 0, params: TOKENS.columnFall }),
         arrivalTravel: m.homeY + m.baseH + 24,
         railArriving: arriving,
-        railExiting: exiting,
-        o: engine.acquire({ value: sameColFocused ? (isFocused ? 1 : 0.56) : 1, params: TOKENS.cardFade }),
-        s: engine.acquire({ value: sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, params: TOKENS.cardScale })
+        railExiting: railExit,
+        exiting,
+        o: prior ? adoptHandle(TOKENS.cardFade, prior.o, exiting ? 0 : sameColFocused ? (isFocused ? 1 : 0.56) : 1) : engine.acquire({ value: sameColFocused ? (isFocused ? 1 : 0.56) : 1, params: TOKENS.cardFade }),
+        s: prior ? adoptHandle(TOKENS.cardScale, prior.s, exiting ? 0.96 : sameColFocused ? (isFocused ? 1.018 : 0.968) : 1) : engine.acquire({ value: sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, params: TOKENS.cardScale })
       };
-      // 换栏重挂载时按声明继承原速度，新到卡片以速度冲量入场，退场卡滑向下视口
-      const carryV = prior ? prior.v : arriving && !engine.reduceMotion ? -Math.max(450, (startY - yTarget) * 5) : undefined;
-      if (r.y.t !== yTarget || carryV) r.y.retarget(yTarget, carryV !== undefined ? { velocity: carryV } : undefined);
-      m.card.style.height = m.baseH + 'px';
-      m.card.style.width = container.colW + 'px';
+      if (!prior) {
+        // 换栏重挂载时按声明继承原速度，新到卡片以速度冲量入场，退场卡滑向下视口
+        const carryV = arriving && !engine.reduceMotion ? -Math.max(450, (startY - yTarget) * 5) : undefined;
+        if (r.y.t !== yTarget || carryV) r.y.retarget(yTarget, carryV !== undefined ? { velocity: carryV } : undefined);
+      }
+      // 迁移的聚焦卡若显现延迟未走完，按原延迟补完（不闪现，也不重放全程）
+      if (prior && isFocused && prior.a.t !== 1) r.a.after(0.08, () => { if (ui.focusedId === m.id && !r.exiting) aim(r.a, 1); });
+      m.card.style.height = Math.max(36, r.bh.x) + 'px';
+      m.card.style.width = container.cw.x + 'px';
       m.card.style.transform = `translate(${m.homeX}px, ${r.y.x + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
       m.card.style.opacity = String(r.o.x);
       m.card.style.zIndex = isFocused ? 6 : 1;
@@ -139,6 +162,17 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       m.card.classList.toggle('recessed', sameColFocused && !isFocused);
       m.row = r;
       rows.push(r);
+      // 刷新重现的退场卡：立即维持交互权移交，并把未决退场提交接到新行上收口
+      if (exiting && !railExit) {
+        r.el.inert = true;
+        r.el.style.zIndex = 2;
+        r.el.classList.remove('expanded', 'recessed');
+        if (r.more) r.more.style.pointerEvents = 'none';
+        pendingExits.forEach(entry => {
+          const index = entry.rows.findIndex(row => row.id === r.id && !row.el.isConnected);
+          if (index >= 0) entry.rows[index] = r;
+        });
+      }
       if (viewState.columnEntering && el.closest('.compressed')) {
         const groupDelay = el.closest('.compressed') ? 0 : 0.10;
         const rowDelay = (cardMeta.length - 1 - m.idx) * 0.035;
@@ -161,8 +195,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       container.items.forEach(item => { if (item.row?.railExiting) item.row.exiting = true; });
       stackHomes(container);
       liveRows(container).forEach(row => aim(row.y, row.homeY));
-      railSnapshot = null;
     }
+    if (adopt) identity.delete(colType);
 
     listContainers.push(container);
     gridObserver.observe(el);
@@ -357,8 +391,26 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   }
 
   function reset() {
-    const rail = listContainers.find(container => container.colType === 'overview-rail');
-    if (rail) railSnapshot = { key: rail.el.dataset.railKey, rows: new Map(rows.filter(row => row.colType === 'overview-rail' && row.el.isConnected).map(row => [row.id, { y: row.y.x, v: row.y.v }])) };
+    if (rows.length) {
+      identity = new Map(listContainers.map(container => {
+        const captured = new Map();
+        rows.forEach(r => {
+          if (r.container !== container || !r.el.isConnected) return;
+          captured.set(r.id, { exiting: r.exiting, bh: grab(r.bh), a: grab(r.a), x: grab(r.x), y: grab(r.y), drop: grab(r.drop), o: grab(r.o), s: grab(r.s) });
+        });
+        return [container.colType, { railKey: container.colType === 'overview-rail' ? container.el.dataset.railKey : null, cw: grab(container.cw), rows: captured }];
+      }));
+    }
+    // 卸载即销毁：在途的下落层与详情淡变随视图卸载释放，旧延迟任务随句柄作废
+    departures.forEach(item => { item.layer.remove(); item.fall.release(); });
+    departures = [];
+    detailFades.forEach((motion, el) => {
+      if (!motion.entering) el.remove();
+      else { el.style.opacity = ''; el.style.transform = ''; }
+      motion.opacity.release();
+      motion.position.release();
+    });
+    detailFades.clear();
     rows.forEach(releaseRow);
     listContainers.forEach(c => c.cw.release());
     gridObserver.disconnect();
@@ -514,13 +566,37 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const returning = returningLayer ? takeDetailMotion(returningLayer) : null;
     const returningScroll = detailScroll.get(returningLayer) || [];
     returningLayer?.remove();
+    // 非回收详情层的在途运动随层带走，重渲染后再重注，穿越内部 reset 仍复用原对象
+    const carriedLayers = previousDetailLayers
+      .filter(layer => layer !== returningLayer)
+      .map(layer => ({ layer, motion: takeDetailMotion(layer) }));
     const { scroll, height, listTop, badgeSize } = getRailMetrics(rail);
+    // 下落层参数取自旧 rail 布局；层与句柄在重渲染（内部 reset 清理在途层）之后创建并挂载
     const railRows = rows.filter(row => row.colType === 'overview-rail');
-    railRows.forEach((row, idx) => {
+    const railFalls = railRows.map((row, idx) => {
       const top = rowPosition(row) + listTop;
       const center = top + row.bh.x / 2;
-      const opacity = railBadgeOpacity(center, height, badgeSize);
-      if (opacity === 0) return;
+      return { el: row.el, top, center, height: row.bh.x, opacity: railBadgeOpacity(center, height, badgeSize), delay: (railRows.length - 1 - idx) * 0.035, travel: height - top + row.bh.x };
+    }).filter(spec => spec.opacity > 0);
+    ui.activeCol = col;
+    viewState.columnEntering = true;
+    renderOverview(viewState.activePane);
+    viewState.columnEntering = false;
+    const nextDetail = viewState.activePane.querySelector('.overview-detail');
+    const nextRail = viewState.activePane.querySelector('.col-pane.compressed');
+    const enteringDetail = detailContent(nextDetail);
+    enteringDetail.forEach((el, index) => { if (returningScroll[index] != null) el.scrollTop = returningScroll[index]; });
+    carriedLayers.forEach(({ layer, motion }) => {
+      if (motion) detailFades.set(layer, motion);
+      nextDetail.appendChild(layer);
+    });
+    nextDetail.appendChild(detailLayer);
+    [...carriedLayers.map(({ layer }) => layer), detailLayer].forEach(layer => {
+      [...layer.children].forEach((child, index) => { child.scrollTop = detailScroll.get(layer)[index]; });
+    });
+    startDetailMotion(detailLayer, false, outgoing, ui.activeCol === 'pending' ? 'completed' : 'pending');
+    enteringDetail.forEach(el => startDetailMotion(el, true, returning, col));
+    railFalls.forEach(spec => {
       const layer = document.createElement('div');
       layer.className = 'column-fall-layer';
       layer.setAttribute('aria-hidden', 'true');
@@ -531,29 +607,14 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         height: `${height}px`,
         borderRadius: '0'
       });
-      const clone = row.el.cloneNode(true);
+      const clone = spec.el.cloneNode(true);
       clone.removeAttribute('data-card-id');
-      clone.style.cssText = `top:${top}px;height:${row.bh.x}px;opacity:${opacity};pointer-events:none;`;
+      clone.style.cssText = `top:${spec.top}px;height:${spec.height}px;opacity:${spec.opacity};pointer-events:none;`;
       layer.appendChild(clone);
       const fall = engine.acquire({ value: 0, params: TOKENS.columnFall });
-      fall.after((railRows.length - 1 - idx) * 0.035, () => aim(fall, 1));
-      departures.push({ el: clone, layer, fall, center, travel: height - top + row.bh.x });
+      fall.after(spec.delay, () => aim(fall, 1));
+      departures.push({ el: clone, layer, fall, center: spec.center, travel: spec.travel });
     });
-    ui.activeCol = col;
-    viewState.columnEntering = true;
-    renderOverview(viewState.activePane);
-    viewState.columnEntering = false;
-    const nextDetail = viewState.activePane.querySelector('.overview-detail');
-    const nextRail = viewState.activePane.querySelector('.col-pane.compressed');
-    const enteringDetail = detailContent(nextDetail);
-    enteringDetail.forEach((el, index) => { if (returningScroll[index] != null) el.scrollTop = returningScroll[index]; });
-    previousDetailLayers.filter(layer => layer !== returningLayer).forEach(layer => nextDetail.appendChild(layer));
-    nextDetail.appendChild(detailLayer);
-    [...previousDetailLayers.filter(layer => layer !== returningLayer), detailLayer].forEach(layer => {
-      [...layer.children].forEach((child, index) => { child.scrollTop = detailScroll.get(layer)[index]; });
-    });
-    startDetailMotion(detailLayer, false, outgoing, ui.activeCol === 'pending' ? 'completed' : 'pending');
-    enteringDetail.forEach(el => startDetailMotion(el, true, returning, col));
     departures.forEach(item => nextRail.appendChild(item.layer));
   }
 
