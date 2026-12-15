@@ -1,6 +1,6 @@
 # 开发流程
 
-本文件是开发与发布流程的唯一规则来源。运行时验证的验收标准见 [VERIFICATION_STANDARDS.md](../VERIFICATION_STANDARDS.md)，编码标准见 [CODING_STANDARDS.md](../CODING_STANDARDS.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
+本文件是开发与发布流程的唯一规则来源。运行时验证的验收标准见 [verify-gboard](../.agents/skills/verify-gboard/SKILL.md)，编码标准见 [CODING_STANDARDS.md](../CODING_STANDARDS.md)，issue 操作见 [issue-tracker.md](agents/issue-tracker.md)。
 
 ## 主线与任务
 
@@ -18,15 +18,11 @@ pre-commit 执行 `bash scripts/test.sh static`。本地检查与测试使用 `s
 
 ## Verification
 
-按改动面完成交付检查：
-
-- 纯文档改动执行 `bash scripts/test.sh static`。
+- 纯文档改动执行 `bash scripts/test.sh static`。修改验证工具时，额外用新工具走通一条受影响路径并检查清场。
 - 纯内部重构执行 `bash scripts/test.sh ci <base-ref>` 或对应的 `unit` 检查。
-- 核心逻辑、桥接、系统服务、UI、UX 或动效变更完成受影响检查与代码评审后，由主 Agent 调用 [verify](../.agents/skills/verify/SKILL.md)。在向维护者交付、创建非 Draft PR 或获准直推前完成本轮运行时验证。维护者明确要求实跑或复现时也调用该技能。
+- 核心逻辑、桥接、系统服务、UI、UX 或动效改动先运行受影响检查，按编码标准和 Issue 或 Spec 评审，再按 [verify-gboard](../.agents/skills/verify-gboard/SKILL.md) 实跑。维护者要求复现或运行时也使用该技能。
 
-四层依次提供 Automated Check、Automated Review、Verification 和 Human Review 的证据。代码评审按 [CODING_STANDARDS.md](../CODING_STANDARDS.md) 和 Issue 或 Spec 执行。Human Review 由维护者完成主观体验与列明的人工终审项，并作出合并决策。
-
-`FAILED` 退回修复者。修复后重跑受影响检查，涉及非琐碎业务逻辑或公开接口时重新评审，再派发新一轮验证。对同一问题最多自动返工两轮，仍失败时交给维护者。`UNVERIFIABLE` 的必验项阻塞交付与直推。仅依赖人工体验或设备能力的项目可随非 Draft PR 提交，列明原因和复核步骤，由维护者在合并前完成；直推前由维护者先核验。
+交付、创建非 Draft PR 或获准直推前，所有必验路径都要通过。失败后修复并重跑受影响检查与路径。缺少运行能力时记录阻塞原因。主观体验由维护者在合并或直推前终审。报告时列出复核步骤与证据位置。
 
 ## PR 与 GitHub 验证
 
