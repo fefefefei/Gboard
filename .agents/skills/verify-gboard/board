@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Own one native verification instance until exit. Run from the repo root."""
+import fcntl
+import hashlib
+import plistlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+root = Path(__file__).resolve().parents[3]
+os.chdir(root)
+base = root / 'build/verify'
+bundle = 'com.fefefefei.Gboard.verify'
+
+
+def output(*args):
+    return sp.check_output(args, text=True).strip()
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def doctor(run):
+    meta = json.loads((run / 'session.json').read_text())
+    pid, app = str(meta['pid']), Path(meta['app'])
+    binary = app / 'Contents/MacOS/Gboard'
+    db = Path(meta['db'])
+    require(output('ps', '-p', pid, '-o', 'comm=') == str(binary), 'wrong process')
+    require(digest(binary) == meta['binary'], 'build changed')
+    require(output('plutil', '-extract', 'CFBundleIdentifier', 'raw', app / 'Contents/Info.plist') == bundle, 'wrong identity')
+    log = (run / 'app.log').read_text()
+    require(f"[GBOARD_READY] pid={pid} commit={meta['head']} app={app}" in log, 'not ready')
+    require('[GBOARD_RUNTIME_ERROR]' not in log, 'runtime error')
+    files = output('lsof', '-nP', '-p', pid, '-Fn').splitlines()
+    require({p[1:] for p in files if p.endswith('/gboard.sqlite')} == {str(db)}, 'unexpected SQLite path')
+    print('READY', pid, app, db, flush=True)
+    return pid
+
+
+def shot(run, label):
+    pid = doctor(run)
+    window = output('swift', '-e', '''
+import CoreGraphics
+let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly,kCGNullWindowID) as! [[String:Any]]
+for w in windows where w["kCGWindowOwnerPID"] as? Int == ''' + pid + ''' {
+    let b = w["kCGWindowBounds"] as! [String:Any]
+    if (b["Width"] as! Double) > 200 && (b["Height"] as! Double) > 150 {
+        print(w["kCGWindowNumber"] as! Int)
+    }
+}''')
+    require(window.isdecimal(), 'expected one visible board')
+    require(label.replace('-', '').isalnum(), 'use letters, digits and hyphens')
+    dest = run / (label + '.png')
+    require(not dest.exists(), 'choose a fresh label')
+    sp.run(['screencapture', '-x', '-o', '-l', window, dest], check=True)
+
+
+def launch():
+    base.mkdir(parents=True, exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix='board-', dir=base))
+    print('RUN=' + str(run), flush=True)
+    head = output('git', 'rev-parse', 'HEAD')
+    (run / 'status.txt').write_text(output('git', 'status', '--short'))
+    inputs = [Path('project.yml'), Path('scripts/webui-resources.txt')]
+    for directory in ('Sources', 'WebUI', 'Resources'):
+        inputs.extend(p for p in Path(directory).rglob('*') if p.is_file())
+    (run / 'inputs.json').write_text(json.dumps({str(p): digest(p) for p in sorted(inputs)}, indent=2))
+    try:
+        build(run)
+        session(run, head)
+    finally:
+        for path in (run / 'Gboard.app', run / 'home'):
+            if path.exists():
+                shutil.rmtree(path)
+        (run / 'cleanup.txt').write_text('Removed app and home.\n')
+
+
+def build(run):
+    with (run / 'build.log').open('w') as log:
+        sp.run(['bash', '-ec', '''
+source scripts/build-core.sh
+acquire_lock verify-native
+trap 'release_lock verify-native' EXIT
+ensure_project
+cache="$PWD/build/verify/native"
+if [[ ! -e "$cache/SourcePackages" && -f build/test/DerivedData/SourcePackages/workspace-state.json ]]; then
+    mkdir -p "$cache"
+    cp -R build/test/DerivedData/SourcePackages "$cache/"
+fi
+xcodebuild -project Gboard.xcodeproj -scheme Gboard -configuration Debug -derivedDataPath "$cache" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO GBOARD_IDENTITY_SUFFIX=.verify build
+cp -R "$cache/Build/Products/Debug/Gboard.app" "$1/"
+''', 'build', run], stdout=log, stderr=sp.STDOUT, check=True)
+
+
+def session(run, head):
+    app = run / 'Gboard.app'
+    home = run / 'home'
+    home.mkdir()
+    db = home / 'Library/Application Support/Gboard-Dev/gboard.sqlite'
+    binary = app / 'Contents/MacOS/Gboard'
+    sp.run(['codesign', '--force', '--deep', '--sign', os.getenv('GBOARD_SIGNING_IDENTITY', 'Gboard'),
+            '--timestamp=none', app], check=True)
+    require(output('plutil', '-extract', 'CFBundleIdentifier', 'raw', app / 'Contents/Info.plist') == bundle, 'wrong identity')
+    env = dict(os.environ, CFFIXED_USER_HOME=str(home), GBOARD_DEV_COMMIT=head)
+    probe = 'import Foundation;print(FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].path)'
+    actual = sp.check_output(['swift', '-e', probe], env=env, text=True).strip()
+    require(Path(actual) == db.parent.parent, 'home redirection unavailable')
+    hotkey = plistlib.dumps(dict(keyCode=111, modifiers=6912, label='⌃⌥⇧⌘F12')).decode()
+    with (run / 'app.log').open('w') as log:
+        child = sp.Popen([binary, '-hotkey', hotkey],
+                         env=env, stdout=log, stderr=sp.STDOUT)
+        try:
+            meta = dict(pid=child.pid, app=str(app), head=head, db=str(db), binary=digest(binary))
+            (run / 'session.json').write_text(json.dumps(meta, indent=2))
+            for _ in range(200):
+                require(child.poll() is None, 'launch failed, see app.log')
+                if '[GBOARD_READY]' in (run / 'app.log').read_text():
+                    break
+                time.sleep(.1)
+            doctor(run)
+            print('Enter to finish', flush=True)
+            input()
+            if child.poll() is None:
+                doctor(run)
+            else:
+                require(child.returncode == 0, 'unexpected app exit')
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=5)
+                except sp.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+            (run / 'exit.txt').write_text(f'{child.pid} exited {child.returncode}\n')
+
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+
+if __name__ == '__main__':
+    action, *args = sys.argv[1:]
+    if action == 'launch':
+        signal.signal(signal.SIGTERM, interrupt)
+        signal.signal(signal.SIGHUP, interrupt)
+        with (Path(tempfile.gettempdir()) / f'gboard-verify-{os.getuid()}.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            launch()
+    elif action == 'doctor':
+        doctor(Path(args[0]))
+    elif action == 'shot':
+        shot(Path(args[0]), args[1])
+    else:
+        sys.exit('board launch | doctor RUN | shot RUN LABEL')

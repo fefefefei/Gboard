@@ -2,7 +2,7 @@
 
 ### Development workflow
 
-开始开发、提交、推送或处理 PR 时，阅读 `docs/development.md`。交付 Gboard 改动前，按其中的 Verification 规则判断是否调用 `verify`。
+开始开发、提交、推送或处理 PR 时，阅读 `docs/development.md`。交付 Gboard 改动前，按其中的 Verification 规则判断是否调用 [`verify-gboard`](.agents/skills/verify-gboard/SKILL.md)。
 
 ### Issue tracker
 
