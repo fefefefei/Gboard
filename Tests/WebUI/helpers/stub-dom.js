@@ -20,6 +20,31 @@ const matchesSelector = (el, sel) =>
   SELECTOR_CLASSES(sel).every(name => el.classList.contains(name))
   && SELECTOR_ATTRS(sel).every(name => name in el.attrs);
 
+// innerHTML 解析为结构化替身树：只提取标签、class 与属性（data-* 映射进 dataset），
+// 供渲染器 querySelector/firstChild 等结构读取；文本内容与样式布局不在替身范围。
+const VOID_TAGS = new Set(['br', 'img', 'input', 'hr', 'meta', 'link', 'source', 'track', 'wbr',
+  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'use', 'stop']);
+const TAG_TOKEN = /<\/?([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)(\/?)>|([^<]+)/g;
+const ATTR_TOKEN = /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+function parseHtml(parent, html) {
+  const stack = [parent];
+  for (const match of html.matchAll(TAG_TOKEN)) {
+    const [raw, tag, attrText, selfClose] = match;
+    if (tag === undefined) continue;
+    if (raw.startsWith('</')) {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    const el = new StubElement(tag.toLowerCase());
+    for (const attr of (attrText || '').matchAll(ATTR_TOKEN)) {
+      el.setAttribute(attr[1], attr[2] ?? attr[3] ?? attr[4] ?? '');
+    }
+    stack[stack.length - 1].appendChild(el);
+    if (!selfClose && !VOID_TAGS.has(el.tagName.toLowerCase())) stack.push(el);
+  }
+}
+
 export class StubElement {
   constructor(tag = 'div') {
     this.tagName = tag.toUpperCase();
@@ -53,13 +78,23 @@ export class StubElement {
     this.children.push(child);
     return child;
   }
+  append(...nodes) { nodes.forEach(node => this.appendChild(node)); }
   removeChild(child) {
     this.children = this.children.filter(entry => entry !== child);
     child.parent = null;
   }
   remove() { if (this.parent) this.parent.removeChild(this); }
+  replaceWith(node) {
+    if (!this.parent) return;
+    const parent = this.parent;
+    const index = parent.children.indexOf(this);
+    parent.removeChild(this);
+    parent.children.splice(index, 0, node);
+    node.parent = parent;
+  }
   setAttribute(name, value) {
     this.attrs[name] = String(value);
+    if (name === 'class') this.classList.set = new Set(String(value).split(/\s+/).filter(Boolean));
     if (name.startsWith('data-')) {
       this.dataset[name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())] = String(value);
     }
@@ -72,6 +107,10 @@ export class StubElement {
     }
   }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  removeEventListener(type, fn) {
+    const list = this.listeners[type];
+    if (list) this.listeners[type] = list.filter(entry => entry !== fn);
+  }
   closest(sel) {
     let node = this;
     while (node) {
@@ -87,6 +126,13 @@ export class StubElement {
     });
     return out;
   }
+  set innerHTML(html) {
+    this.children = [];
+    this.htmlSource = String(html);
+    parseHtml(this, this.htmlSource);
+  }
+  get innerHTML() { return this.htmlSource || ''; }
+  get firstChild() { return this.children[0] || null; }
   querySelector(sel) { return this.descendants(sel)[0] || null; }
   querySelectorAll(sel) { return this.descendants(sel); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
@@ -172,12 +218,17 @@ export function installBrowserStubs({ reduceMotion = false } = {}) {
     styleSheets: [],
     addEventListener() {},
     getElementById: id => {
-      if (!byId.has(id)) byId.set(id, new StubElement('div'));
+      if (!byId.has(id)) {
+        const el = new StubElement('div');
+        docRoot.appendChild(el);
+        byId.set(id, el);
+      }
       return byId.get(id);
     },
     createElement: tag => new StubElement(tag)
   };
   globalThis.requestAnimationFrame = () => 0;
+  globalThis.cancelAnimationFrame = () => {};
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '16' });
   globalThis.MutationObserver = class {
     observe() {}

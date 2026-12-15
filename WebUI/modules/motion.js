@@ -17,10 +17,12 @@ const TOKENS = {
   push:           [420, 41],
   dockLead:       [640, 38],
   dockTrail:      [150, 16],
+  dockSnap:       [600, 44],
   dockOpenW:      [340, 21],
   dockClose:      [340, 21],
   dockStripClose: [720, 53.7],
   dockPop:        [520, 16],
+  dockIdle:       3,
   gooOut:         [300, 18],
   gooIn:          [520, 34],
   buttonPress:    [360, 24],
@@ -142,6 +144,7 @@ function createMotionEngine({ reduceMotion = false } = {}) {
       }
       if (current && !current.ended) finish(current, SUPERSEDED);
       if (opts.velocity !== undefined) spring.v = opts.velocity;
+      if (opts.params) { spring.k = opts.params[0]; spring.c = opts.params[1]; }
       spring.t = target;
       engine.springs.add(spring);
       handle.current = { observers: onResult ? [onResult] : [], ended: null };

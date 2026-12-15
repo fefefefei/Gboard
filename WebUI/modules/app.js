@@ -1,11 +1,11 @@
 import { renderOverview } from './overview.js';
 import { mountPerspectiveDock, perspectiveDock } from './perspective-dock.js';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
-import { boardWindow, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
+import { boardWindow, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
-import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
-import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
+import { clamp, engine, syncFadeVar } from './motion.js';
+import { boardState, nativeState, railPress, ui, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
 import { mountButton } from './button.js';
@@ -243,7 +243,7 @@ setTheme(boardState.store.prefs.theme);
 setReducedMotion(engine.reduceMotion);
 viewState.lastOverdue = getBuckets().overdue.map(ev => ev.id).join(',');
 renderCurrentView();
-viewLayers.set('overview', { pane: viewState.activePane, spring: mk(1, TOKENS.fade) });
+mountInitialViewLayer();
 refreshCalendar();
 setInterval(refreshCalendar, 1000);
 nativeCommand('bootstrap').then(result => {
