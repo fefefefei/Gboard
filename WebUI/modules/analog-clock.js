@@ -38,7 +38,7 @@ export { createAnalogClock };
 function renderAnalogClock(allowAllDay) {
   const ticks = Array.from({ length: 12 }, (_, i) =>
     `<line class="analog-tick" x1="50" y1="8" x2="50" y2="12" transform="rotate(${i * 30} 50 50)"/>`).join('');
-  return `<div class="analog-clock">
+  return `<div class="analog-clock" data-module="analog-clock">
     <button type="button" class="analog-face" aria-label="${allowAllDay ? '切换全天与时刻' : '调整时刻'}"${allowAllDay ? ' aria-pressed="false"' : ''}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle class="analog-dial" cx="50" cy="50" r="50"/>${ticks}

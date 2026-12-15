@@ -100,9 +100,8 @@ function renderHoldConfirmBtnHtml({ variant = 'complete', size = 'lg', label = '
   const cxy = vb / 2;
   const circ = (2 * Math.PI * r).toFixed(2);
   const iconSvg = variant === 'danger' ? ICONS.trash : variant === 'archive' ? ICONS.archive : ICONS.check;
-  const modAttr = variant === 'complete' ? 'data-module="hold-to-complete"' : variant === 'archive' ? 'data-module="hold-to-archive"' : '';
   return `
-    <button type="button" class="hold-done-btn ${size === 'sm' ? 'sm' : ''} ${variant === 'danger' ? 'danger' : variant === 'archive' ? 'archive' : ''}" ${modAttr} ${attrs} aria-label="${escapeHtml(label)}">
+    <button type="button" class="hold-done-btn ${size === 'sm' ? 'sm' : ''} ${variant === 'danger' ? 'danger' : variant === 'archive' ? 'archive' : ''}" data-module="hold-confirm" data-hold-usage="${variant}" ${attrs} aria-label="${escapeHtml(label)}">
       <svg class="hold-ring-svg" viewBox="0 0 ${vb} ${vb}">
         <circle class="hold-ring-track" cx="${cxy}" cy="${cxy}" r="${r}"></circle>
         <circle class="hold-ring-prog" cx="${cxy}" cy="${cxy}" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${circ}"></circle>

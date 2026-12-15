@@ -23,7 +23,7 @@ function setReducedMotion(on) {
   engine.reduceMotion = on;
   if (on) resetGlassMotion();
   document.body.classList.toggle('reduce-motion', on);
-  document.getElementById('btnReduceMotion').classList.toggle('on', on);
+  document.getElementById('btnReduceMotion')?.classList.toggle('on', on);
   renderInspectorOnly();
 }
 
@@ -32,7 +32,9 @@ let themeFadeTimer;
 
 function setTheme(id) {
   const resolved = id === 'system' ? (nativeState.systemAppearance || (systemLight.matches ? 'light' : 'dark')) : id;
-  document.getElementById('btnTheme').textContent = THEMES.find(([key]) => key === id)[1];
+  // 调试面板标记在预览环境由 dev/preview-chrome.js 注入，原生界面不存在
+  const themeChip = document.getElementById('btnTheme');
+  if (themeChip) themeChip.textContent = THEMES.find(([key]) => key === id)[1];
   if (themeApplied && document.body.dataset.theme !== resolved) {
     const root = document.documentElement;
     root.classList.add('theme-fade');

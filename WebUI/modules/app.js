@@ -4,7 +4,7 @@ import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
 import { boardWindow, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
-import { TOKENS, clamp, engine, mk, syncFadeVar } from './motion.js';
+import { TOKENS, clamp, engine, mk } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
@@ -12,14 +12,14 @@ import { mountButton } from './button.js';
 import { ICONS } from './icons.js';
 import { formatYMD, getBuckets, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
-import { connectAppSettings, THEMES, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
+import { connectAppSettings, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
 import { simNow } from './environment.js';
 
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
 connectEventEditor({ switchWindowView });
 connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
-  document.getElementById('btnResumePreview').hidden = false;
+  document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
 mountPerspectiveDock({ switchWindowView });
 mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
@@ -137,43 +137,33 @@ toolSet.addEventListener('click', e => {
   }
 });
 
-document.getElementById('btnSlowMo').addEventListener('click', e => {
-  engine.timeScale = engine.timeScale === 1 ? 0.25 : 1;
-  syncFadeVar();
-  e.currentTarget.classList.toggle('on', engine.timeScale < 1);
-  renderInspectorOnly();
-});
-
 motionPreference.addEventListener('change', e => setReducedMotion(e.matches));
-document.getElementById('btnReduceMotion').addEventListener('click', () => setReducedMotion(!engine.reduceMotion));
-document.getElementById('btnTheme').addEventListener('click', () => {
-  const idx = THEMES.findIndex(([key]) => key === boardState.store.prefs.theme);
-  nativeCommand('updatePref', { key: 'theme', value: THEMES[(idx + 1) % THEMES.length][0] }).catch(reportNativeError);
-});
-document.getElementById('btnToggleOverdueDemo').addEventListener('click', () => {
-  nativeCommand('demoOverdue').catch(reportNativeError);
-});
-document.getElementById('btnInspector').addEventListener('click', e => {
-  ui.inspectorOpen = !ui.inspectorOpen;
-  e.currentTarget.classList.toggle('on', ui.inspectorOpen);
-  renderInspectorOnly();
-});
-document.getElementById('btnReset').addEventListener('click', async () => {
-  await nativeCommand('resetPreview');
-  ui.focusedId = null;
-  ui.activeCol = 'pending';
-  calendarSeen = simNow();
-  viewState.lastOverdue = '';
-  setTheme(boardState.store.prefs.theme);
-  resetBoardFrame();
-  refreshCalendar();
-  railPress.settle(1);
 
-  ui.editorDraft = null;
-  ui.lastAction = 'reset-seed';
-  if (ui.view === 'overview') renderCurrentView();
-  else perspectiveDock.selectKey('overview', false);
-});
+// 预览专用调试面板：标记与接线在 dev/preview-chrome.js，正式发行包不含，原生运行期不加载。
+if (!client.capabilities.nativeWindow) {
+  import('../dev/preview-chrome.js').then(module => module.installPreviewChrome({
+    resetDemoData: async () => {
+      await nativeCommand('resetPreview');
+      ui.focusedId = null;
+      ui.activeCol = 'pending';
+      calendarSeen = simNow();
+      viewState.lastOverdue = '';
+      setTheme(boardState.store.prefs.theme);
+      resetBoardFrame();
+      refreshCalendar();
+      railPress.settle(1);
+
+      ui.editorDraft = null;
+      ui.lastAction = 'reset-seed';
+      if (ui.view === 'overview') renderCurrentView();
+      else perspectiveDock.selectKey('overview', false);
+    },
+    nextPreviewDay: async () => {
+      await nativeCommand('advancePreviewDay');
+      refreshCalendar();
+    }
+  })).catch(error => reportRuntimeError('preview-chrome', error));
+}
 
 let calendarSeen = simNow();
 
@@ -197,16 +187,6 @@ async function refreshCalendar() {
     renderCurrentView();
   }
 }
-
-document.getElementById('btnNextDay').addEventListener('click', async () => {
-  await nativeCommand('advancePreviewDay');
-  refreshCalendar();
-});
-document.getElementById('btnResumePreview').addEventListener('click', e => {
-  e.currentTarget.hidden = true;
-  boardWindow.hidden = false;
-  focusDeck.remeasureTargets();
-});
 
 const flushDeferredCommits = () => {
   focusDeck.flushPendingCommits();
