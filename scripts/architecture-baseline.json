@@ -1,0 +1,1014 @@
+{
+  "version": 1,
+  "description": "架构检查存量基线：键为 (rule, file, anchor)，anchor 用函数名/导入目标/调用参数等稳定标识，不含行号。新增条目只能在人工审阅的 PR 中加入；修复对应偏差后必须删除条目。检查器不提供自动扩充命令。",
+  "entries": [
+    {
+      "rule": "bridge/execute-bypass",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "lock:beginTagGesture",
+      "reason": "存量：手势命令绕过 native-state.js 的 nativeCommand 包装，待 Tag Picker 迁移改走统一原生命令入口",
+      "issue": "#106"
+    },
+    {
+      "rule": "bridge/execute-bypass",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "unlock:endTagGesture",
+      "reason": "存量：手势命令绕过 native-state.js 的 nativeCommand 包装，待 Tag Picker 迁移改走统一原生命令入口",
+      "issue": "#106"
+    },
+    {
+      "rule": "deps/js-layer-reverse",
+      "file": "WebUI/modules/glass-edge.js",
+      "anchor": "WebUI/modules/environment.js",
+      "reason": "存量：L1 公共机制依赖数据/传输层，待指针来源改为注入/事件总线或层归属经维护者确认",
+      "issue": "#107"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "closeCard:cardSpring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "closeCard:cardSpring.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "closeCard:cardSpring.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "dispose:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "dispose:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "drawCard:cardSpring.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "drawCard:cardSpring.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountGooSplit:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountGooSplit:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountGooSplit:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountScheduleCalendar:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountScheduleCalendar:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountScheduleFields:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountScheduleFields:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountScheduleFields:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountSchedulePages:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "mountSchedulePages:spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "openCard:cardSpring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "openCard:cardSpring.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "openCard:cardSpring.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "setOpen:spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "setOpen:spring.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "setOpen:spring.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "syncLayout:spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "syncLayout:spring.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "syncLayout:spring.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/alert-switch.js",
+      "anchor": "syncMode:modeSpring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#104"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "dispose:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "dispose:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "mountAnalogClock:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "paintHands:angle.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "paintHands:angle.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "syncClock:handAngles[0].t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/analog-clock.js",
+      "anchor": "syncClock:handAngles[1].t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/app.js",
+      "anchor": "top-level:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/app.js",
+      "anchor": "top-level:railPress.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/app.js",
+      "anchor": "top-level:railPress.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/app.js",
+      "anchor": "top-level:railPress.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/desktop-board.js",
+      "anchor": "renderViewMotion:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/desktop-board.js",
+      "anchor": "switchWindowView:incoming.spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/desktop-board.js",
+      "anchor": "switchWindowView:outgoing.spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/desktop-board.js",
+      "anchor": "switchWindowView:railPress.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "exitCards:row.a.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "exitCards:row.o.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "exitCards:row.s.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "exitCards:row.x.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "exitCards:row.y.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "frameRender:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "frameRender:row.y.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "registerContainer:r.drop.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "registerContainer:r.y.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "registerContainer:r.y.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "registerContainer:row.y.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "remeasureTargets:c.cw.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "remeasureTargets:r.bh.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "remeasureTargets:r.x.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "remeasureTargets:r.y.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "reset:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setActiveCol:railPress.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setActiveCol:railPress.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setFocused:r.a.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setFocused:r.o.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setFocused:r.s.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setFocused:r.x.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setFocused:r.y.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "startDetailMotion:position.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "startDetailMotion:position.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "startDetailMotion:spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "startDetailMotion:spring.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "startDetailMotion:value.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "switchColumns:fall.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "takeDetailMotion:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "bind:scroll.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "bind:scroll.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "bind:unfold.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "close:unfold.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "close:unfold.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "close:unfold.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "createNumberDial:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "dispose:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "dispose:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/number-dial.js",
+      "anchor": "step:scroll.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/overview.js",
+      "anchor": "renderOverview:railPress.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "moveIndicator:L.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "moveIndicator:R.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "selectIndex:pops[i].v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "selectIndex:stripX.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "setExpanded:W.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "setExpanded:pops[active].v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "setExpanded:stripX.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "browseMonths:scroll.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "mountScheduleCalendarPanel:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "mountScheduleCalendarPanel:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "mountScheduleCalendarPanel:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "paint:scroll.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "paint:scroll.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "render:scroll.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "render:scroll.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/schedule-calendar.js",
+      "anchor": "render:scroll.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#105"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "beginTagGesture:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "beginTagGesture:expand.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "beginTagGesture:film.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "close:expand.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "close:film.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "close:iconScrollX.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "close:iconScrollY.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "dismissDraggedOrb:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "dismissDraggedOrb:progress.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "draw:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "draw:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "draw:iconScrollX.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "draw:iconScrollY.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "finish:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "finish:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "input:film.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "input:iconScrollX.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "input:iconScrollY.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "layoutRail:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "layoutRail:spring.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "layoutRail:spring.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "renderTagPickerSection:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "renderTagPickerSection:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "renderTagPickerSection:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "returnDraggedOrb:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/tag-picker.js",
+      "anchor": "returnDraggedOrb:progress.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#106"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "dispose:engine.frameHooks.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "dispose:engine.springs.delete",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "mountElasticSegmented:engine.frameHooks.add",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:L.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:L.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:L.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:R.t",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:R.v",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/direct-spring-write",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:R.x",
+      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
+      "issue": "#95"
+    },
+    {
+      "rule": "motion/engine-state-write",
+      "file": "WebUI/modules/app-settings.js",
+      "anchor": "setReducedMotion:engine.reduceMotion",
+      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/engine-state-write",
+      "file": "WebUI/modules/app.js",
+      "anchor": "top-level:engine.timeScale",
+      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
+      "issue": "#92"
+    },
+    {
+      "rule": "motion/engine-state-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setActiveCol:engine.activeToken",
+      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/engine-state-write",
+      "file": "WebUI/modules/focus-card.js",
+      "anchor": "setFocused:engine.activeToken",
+      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
+      "issue": "#102"
+    },
+    {
+      "rule": "motion/engine-state-write",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "setExpanded:engine.activeToken",
+      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/untokenized-spring",
+      "file": "WebUI/modules/perspective-dock.js",
+      "anchor": "moveIndicator:(600,44)",
+      "reason": "存量：弹簧参数为内联数字字面量，待按语义并入 WebUI/modules/motion.js TOKENS 后引用",
+      "issue": "#101"
+    },
+    {
+      "rule": "motion/untokenized-spring",
+      "file": "WebUI/modules/view-effects.js",
+      "anchor": "sync:(600,44)",
+      "reason": "存量：弹簧参数为内联数字字面量，待按语义并入 WebUI/modules/motion.js TOKENS 后引用",
+      "issue": "#95"
+    }
+  ]
+}

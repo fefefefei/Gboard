@@ -13,6 +13,8 @@ require_tool() {
 
 static_checks() {
     python3 "$project_dir/scripts/verify-source.py"
+    python3 "$project_dir/scripts/verify-architecture.py" --self-test
+    python3 "$project_dir/scripts/verify-architecture.py"
     require_tool biome "brew install biome"
     require_tool swiftlint "brew install swiftlint"
     biome lint "$project_dir/WebUI"

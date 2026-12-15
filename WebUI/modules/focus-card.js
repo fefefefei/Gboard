@@ -96,8 +96,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         homeY: m.homeY,
         cw: container.cw,
         idx: m.idx,
-        bh: mk(m.baseH, [260, 24]),
-        a: mk(isFocused ? 1 : 0, [260, 28]),
+        bh: mk(m.baseH, TOKENS.cardHeight),
+        a: mk(isFocused ? 1 : 0, TOKENS.cardActions),
         x: mk(m.homeX, TOKENS.cardPosition),
         y: mk(prior?.y ?? (arriving ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop) : m.homeY), TOKENS.cardPosition),
         drop: mk(viewState.columnEntering && el.closest('.compressed') ? -1 : 0, TOKENS.columnFall),
@@ -105,7 +105,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         railArriving: arriving,
         railExiting: exiting,
         o: mk(sameColFocused ? (isFocused ? 1 : 0.56) : 1, TOKENS.cardFade),
-        s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, [300, 26])
+        s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, TOKENS.cardScale)
       };
       if (prior) r.y.v = prior.v;
       r.y.t = exiting ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop + m.baseH) : m.homeY;
