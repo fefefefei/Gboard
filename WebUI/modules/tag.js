@@ -1,10 +1,11 @@
 import { boardState } from './state.js';
 import { TAG_ICONS } from './icons.js';
+import { DESIGN_TOKENS } from './design-tokens.js';
 
 const getTag = id => boardState.store.tags.find(t => t.id === id) || boardState.store.tags[0];
 
 function hexToHsl(hex) {
-  let clean = String(hex || '#8E8E93').replace('#', '');
+  let clean = String(hex || DESIGN_TOKENS.tagColorDefault).replace('#', '');
   if (clean.length === 3) clean = clean.split('').map(c => c + c).join('');
   const num = parseInt(clean, 16) || 0;
   const r = ((num >> 16) & 255) / 255;

@@ -47,12 +47,12 @@
   --symbol-medium-glyph: 16px;
   --rim: transparent;
   --sh: 0;
-  --r-board: 28px;
   --r-vessel: 20px;
   --r-card: 16px;
   --r-tile: 13px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --theme-fade-easing: cubic-bezier(0.42, 0, 0.58, 1);
 }
 
 body[data-theme="light"] {
@@ -99,13 +99,13 @@ body {
   color-scheme: dark;
   background: var(--stage-bg);
   overflow-x: hidden;
-  transition: background 0.42s cubic-bezier(0.42, 0, 0.58, 1), color 0.42s cubic-bezier(0.42, 0, 0.58, 1);
+  transition: background var(--theme-fade-duration) var(--theme-fade-easing), color var(--theme-fade-duration) var(--theme-fade-easing);
 }
 /* 主题切换期间统一过渡颜色，结束后移除，避免影响常规动效 */
 html.theme-fade *,
 html.theme-fade *::before,
 html.theme-fade *::after {
-  transition: background-color 0.42s cubic-bezier(0.42, 0, 0.58, 1), color 0.42s cubic-bezier(0.42, 0, 0.58, 1), border-color 0.42s cubic-bezier(0.42, 0, 0.58, 1), outline-color 0.42s cubic-bezier(0.42, 0, 0.58, 1), fill 0.42s cubic-bezier(0.42, 0, 0.58, 1), stroke 0.42s cubic-bezier(0.42, 0, 0.58, 1) !important;
+  transition: background-color var(--theme-fade-duration) var(--theme-fade-easing), color var(--theme-fade-duration) var(--theme-fade-easing), border-color var(--theme-fade-duration) var(--theme-fade-easing), outline-color var(--theme-fade-duration) var(--theme-fade-easing), fill var(--theme-fade-duration) var(--theme-fade-easing), stroke var(--theme-fade-duration) var(--theme-fade-easing) !important;
 }
 .tabular { font-variant-numeric: tabular-nums; }
 
