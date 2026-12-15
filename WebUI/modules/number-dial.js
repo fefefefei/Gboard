@@ -8,6 +8,7 @@ const membraneReach = 34;
 function createNumberDial(scope) {
   const film = document.createElement('span');
   film.className = 'number-dial tabular';
+  film.setAttribute('data-module', 'number-dial');
   film.hidden = true;
   film.setAttribute('aria-hidden', 'true');
   const membrane = document.createElement('span');
