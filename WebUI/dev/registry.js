@@ -26,7 +26,7 @@ export const DEV_REGISTRY = [
     purpose: '打卡、归档、停用与永久清理共用的确认手势；阈值前松开即取消，达到阈值立即提交。',
     modules: ['WebUI/modules/hold-confirm.js', 'WebUI/modules/record-components.js'],
     usages: ['Hold-to-Complete', 'Hold-to-Archive'],
-    variants: ['complete / archive / danger 变体', 'sm / lg 尺寸', '禁用态', '阈值前松手取消']
+    variants: ['complete / archive / danger 变体', 'sm / lg 尺寸', '禁用态', '阈值前松手取消', '确认即提交与反馈窗口日志']
   },
   {
     id: 'hold-to-complete',

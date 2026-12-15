@@ -104,14 +104,16 @@ function mountHold(stage, ctx) {
       <div class="sc-demo-cell">${renderHoldConfirmBtnHtml({ variant: 'complete', label: '长按确认（禁用）' })}
         <span class="sc-demo-label">disabled</span></div>
     </div>
-    <p class="sc-log-note">按住观察环形进度；阈值（0.8s）前松开即取消，达到阈值立即提交。提交为演示桩，不写任何数据。</p>`;
+    <p class="sc-log-note">按住观察环形进度：阈值（0.8s）前松开即取消，达到阈值立即发起提交，反馈窗口结束后才收尾。提交为演示桩，不写任何数据。</p>`;
   const buttons = [...stage.querySelectorAll('.hold-done-btn')];
+  const variantOf = btn => btn.classList.contains('archive') ? 'Hold-to-Archive' : btn.classList.contains('danger') ? '永久清理' : 'Hold-to-Complete';
   buttons.forEach(btn => {
+    const variant = variantOf(btn);
     bindHoldConfirmBtn(btn, {
-      hasPendingExits: () => false,
-      withConfetti: btn.dataset.holdUsage === 'complete',
+      withConfetti: variant === 'Hold-to-Complete',
       confettiColor,
-      onConfirm: () => ctx.log('completed', `确认提交：${btn.dataset.holdUsage}（演示桩）`)
+      onConfirm: () => ctx.log('completed', `确认即提交：${variant}（演示桩，提交已发起）`),
+      onFeedbackEnd: () => ctx.log('', `${variant}：确认反馈窗口结束，此处才是退场与收尾起点`)
     });
   });
   buttons.at(-1).disabled = true;
