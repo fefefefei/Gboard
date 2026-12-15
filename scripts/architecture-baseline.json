@@ -256,27 +256,6 @@
     },
     {
       "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/desktop-board.js",
-      "anchor": "renderViewMotion:engine.springs.delete",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/desktop-board.js",
-      "anchor": "switchWindowView:incoming.spring.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/desktop-board.js",
-      "anchor": "switchWindowView:outgoing.spring.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
       "file": "WebUI/modules/number-dial.js",
       "anchor": "bind:scroll.v",
       "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
@@ -344,55 +323,6 @@
       "anchor": "step:scroll.x",
       "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
       "issue": "#105"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "moveIndicator:L.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "moveIndicator:R.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "selectIndex:pops[i].v",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "selectIndex:stripX.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "setExpanded:W.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "setExpanded:pops[active].v",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "setExpanded:stripX.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
     },
     {
       "rule": "motion/direct-spring-write",
@@ -526,20 +456,6 @@
       "anchor": "setReducedMotion:engine.reduceMotion",
       "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
       "issue": "#92"
-    },
-    {
-      "rule": "motion/engine-state-write",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "setExpanded:engine.activeToken",
-      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/untokenized-spring",
-      "file": "WebUI/modules/perspective-dock.js",
-      "anchor": "moveIndicator:(600,44)",
-      "reason": "存量：弹簧参数为内联数字字面量，待按语义并入 WebUI/modules/motion.js TOKENS 后引用",
-      "issue": "#101"
     },
     {
       "rule": "motion/untokenized-spring",

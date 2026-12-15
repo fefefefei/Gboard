@@ -339,14 +339,14 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     };
 
     const complete = card.querySelector('[data-hold-complete]');
-    holdCommit(complete, {
+    if (complete) holdCommit(complete, {
       command: 'completeEvent',
       verify: eventCompletedIn,
       confettiColor: getTag(ev.tagId).color,
       withConfetti: true
     });
     const archive = card.querySelector('[data-hold-archive]');
-    holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
+    if (archive) holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
     card.querySelector('[data-edit-event]')?.addEventListener('click', event => {
       event.stopPropagation();
       openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
