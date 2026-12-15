@@ -33,6 +33,7 @@ modules/perspective-dock.js
 modules/plans.js
 modules/preview-board-adapter.js
 modules/preview-store.js
+modules/record-commits.js
 modules/record-components.js
 modules/record-id.js
 modules/save-commit.js

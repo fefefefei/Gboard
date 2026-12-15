@@ -5,7 +5,8 @@ import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
 import { getBuckets } from './calendar.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
-import { bindHoldConfirmBtn, bindHoldToArchiveBtn } from './hold-confirm.js';
+import { bindHoldConfirmBtn } from './hold-confirm.js';
+import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom } from './record-commits.js';
 
 const CARD_GAP = 8;
 const TWO_COLUMN_MIN = 570;
@@ -17,7 +18,8 @@ const listItems = (el, rowsByCard) => [...el.children].flatMap(child =>
 const liveRows = container => container.items.flatMap(item => item.row && !item.row.exiting ? [item.row] : []);
 
 let focusDeck;
-function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview }) {
+function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview, execute = nativeCommand }) {
+  const recordCommits = createRecordCommits({ execute });
   let rows = [];
   let listContainers = [];
   let railSnapshot = null;
@@ -296,20 +298,62 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         finish();
       }).catch(error => { reportNativeError(error); renderCurrentView(); });
     });
+
+    // Hold 确认动作（打卡/归档/清理）：确认即提交，独立于组件生命周期；提交成功后反馈窗口走完
+    // 再补位退场，提交终态与退场都完成才收尾渲染；明确失败立即恢复并放弃退场。
+    const holdCommit = (btnEl, { command, verify, ...bindOpts }) => {
+      if (!btnEl) return;
+      const session = { ownsExit: false, commitSettled: false, exitSettled: false, rendered: false };
+      const conclude = () => {
+        if (!session.commitSettled || !session.exitSettled || session.rendered) return;
+        session.rendered = true;
+        viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
+        finish();
+      };
+      const giveUp = message => {
+        session.ownsExit = false;
+        session.commitSettled = true;
+        viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
+        ui.lastAction = `error:${message}`;
+        renderCurrentView();
+      };
+      bindHoldConfirmBtn(btnEl, {
+        ...bindOpts,
+        onConfirm: () => {
+          viewState.confirmFeedbacks += 1;
+          session.ownsExit = recordCommits.start({
+            id: `${command}:${rule?.id || ev.id}`,
+            command,
+            payload: { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) },
+            verify: verify ? async () => verify(await execute('syncCalendar', {}), rule?.id || ev.id) : null,
+            onCommitted: () => { ui.lastAction = `${command}:${row.id}`; session.commitSettled = true; conclude(); },
+            onFailed: error => giveUp(error?.message || '操作失败'),
+            onUnknown: () => giveUp('操作结果未确认')
+          });
+        },
+        onFeedbackEnd: () => {
+          if (!session.ownsExit || session.exitSettled) return;
+          exitCards([card], () => { session.exitSettled = true; conclude(); });
+        }
+      });
+    };
+
     const complete = card.querySelector('[data-hold-complete]');
-    if (complete) bindHoldConfirmBtn(complete, {
-      hasPendingExits, confettiColor: getTag(ev.tagId).color, withConfetti: true,
-      onConfirm: () => mutate('completeEvent')
+    holdCommit(complete, {
+      command: 'completeEvent',
+      verify: eventCompletedIn,
+      confettiColor: getTag(ev.tagId).color,
+      withConfetti: true
     });
     const archive = card.querySelector('[data-hold-archive]');
-    if (archive) bindHoldToArchiveBtn(archive, { hasPendingExits, onCommit: () => mutate('archiveRecord') });
+    holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
     card.querySelector('[data-edit-event]')?.addEventListener('click', event => {
       event.stopPropagation();
       openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
     });
     card.querySelector('[data-restore-record]')?.addEventListener('click', event => { event.stopPropagation(); mutate('restoreRecord'); });
     const purge = card.querySelector('[data-purge-record]');
-    if (purge) bindHoldConfirmBtn(purge, { hasPendingExits, withConfetti: false, onConfirm: () => mutate('purgeRecord') });
+    holdCommit(purge, { command: 'purgeRecord', verify: recordPurgedFrom, withConfetti: false });
   }
 
   function reset() {
@@ -530,7 +574,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
 }
 
 function setActiveCol(col, keepFocus) {
-  if (viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredColumn = { col, keepFocus }; return; }
+  if (focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredColumn = { col, keepFocus }; return; }
   if (ui.activeCol === col) return;
   if (ui.focusedId) focusDeck.setFocused(null);
   railPress.retarget(1, { velocity: railPress.v - 0.7 });

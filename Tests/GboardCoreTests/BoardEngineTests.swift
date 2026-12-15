@@ -656,6 +656,28 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(events.first?["title"] as? String, "Second")
     }
 
+    // ADR-0006：打卡/清理的重复送达不被原生吞掉——已完成的重复 completeEvent 报显式失败且不改写首次结果，
+    // 已删除的重复 purgeRecord 报显式失败且保持删除。WebUI 侧因此必须先核对权威数据再重发。
+    func testDuplicateCompleteAndPurgeDeliveriesReportExplicitFailureAndPreserveFirstOutcome() throws {
+        let engine = try makeEngine()
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "One"])
+        let first = try engine.execute(command: "completeEvent", payload: ["id": "one"])
+        let completed = try XCTUnwrap((first["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
+        XCTAssertEqual(completed["status"] as? String, "completed")
+        let firstStamp = try XCTUnwrap(completed["completedAt"] as? String)
+
+        XCTAssertThrowsError(try engine.execute(command: "completeEvent", payload: ["id": "one"]))
+        let afterDuplicate = try XCTUnwrap((try engine.snapshot()["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
+        XCTAssertEqual(afterDuplicate["status"] as? String, "completed")
+        XCTAssertEqual(afterDuplicate["completedAt"] as? String, firstStamp)
+
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "two", "title": "Two"])
+        _ = try engine.execute(command: "archiveRecord", payload: ["id": "two", "kind": "event"])
+        _ = try engine.execute(command: "purgeRecord", payload: ["id": "two", "kind": "event"])
+        XCTAssertThrowsError(try engine.execute(command: "purgeRecord", payload: ["id": "two", "kind": "event"]))
+        XCTAssertFalse(ids(try engine.snapshot()["events"]).contains("two"))
+    }
+
     private func testDate(_ value: String) throws -> Date {
         try XCTUnwrap(ISO8601DateFormatter().date(from: value + "Z"))
     }

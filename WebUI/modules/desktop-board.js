@@ -51,7 +51,7 @@ function renderCurrentView() {
 
 function switchWindowView(nextView) {
   railPress.retarget(1);
-  if (viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
+  if (focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
   if (nextView === ui.view) return;
   const prevView = ui.view;
   if (prevView === 'editor') { ui.editorDraft = null; ui.syncTagPicker = null; }

@@ -61,17 +61,17 @@ engine.frameHooks.add(() => {
   renderViewMotion();
   perspectiveDock.frameRender();
   focusDeck.frameRender();
-  if (!viewState.pendingConfirmations && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && nativeState.deferredNativeState) {
+  if (!viewState.confirmFeedbacks && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && nativeState.deferredNativeState) {
     const state = nativeState.deferredNativeState;
     nativeState.deferredNativeState = null;
     applyNativeState(state);
   }
-  if (!viewState.pendingConfirmations && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredView) {
+  if (!nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredView) {
     const nextView = viewState.deferredView;
     viewState.deferredView = null;
     viewState.deferredColumn = null;
     switchWindowView(nextView);
-  } else if (!viewState.pendingConfirmations && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredColumn) {
+  } else if (!nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredColumn) {
     const { col, keepFocus } = viewState.deferredColumn;
     viewState.deferredColumn = null;
     if (ui.view === 'overview') setActiveCol(col, keepFocus);
@@ -188,7 +188,7 @@ async function refreshCalendar() {
   document.getElementById('menubarClock').textContent = `${now.getMonth() + 1}月${now.getDate()}日 周${weekdayNames[now.getDay()]} ${now.toTimeString().slice(0, 5)}`;
   if (!viewState.activePane || (!dayChanged && !changed && overdue === viewState.lastOverdue)) return;
   viewState.lastOverdue = overdue;
-  if (ui.view === 'editor' || ui.view === 'settings' || (viewState.pendingConfirmations || focusDeck.hasPendingExits())) {
+  if (ui.view === 'editor' || ui.view === 'settings' || (viewState.confirmFeedbacks || focusDeck.hasPendingExits())) {
     updateTopBarUI();
     renderInspectorOnly();
   } else if (ui.view === 'overdue' && !overdue) {

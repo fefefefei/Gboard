@@ -42,7 +42,7 @@ function reportNativeError(error) {
 function applyNativeState(payload) {
   const state = payload?.state || payload;
   if (!state?.tags || !state?.rules || !state?.events || !state?.prefs) return;
-  if (viewState.pendingConfirmations || nativeState.nativeMutationCount > 0 || focusDeck.hasPendingExits()) { nativeState.deferredNativeState = state; return; }
+  if (viewState.confirmFeedbacks || nativeState.nativeMutationCount > 0 || focusDeck.hasPendingExits()) { nativeState.deferredNativeState = state; return; }
   const tagsChanged = JSON.stringify(boardState.store.tags) !== JSON.stringify(state.tags);
   boardState.store = { ...state, tags: state.tags.map(tag => ({ ...tag, isDefault: tag.id === 'default' })) };
   setTheme(boardState.store.prefs.theme);

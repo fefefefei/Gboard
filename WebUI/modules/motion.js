@@ -24,6 +24,7 @@ const TOKENS = {
   gooOut:         [300, 18],
   gooIn:          [520, 34],
   buttonPress:    [360, 24],
+  holdConfirm:    [80, 18],
   selectOpen:     [360, 24],
   genieDuration:  0.42
 };
