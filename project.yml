@@ -51,7 +51,12 @@ targets:
         script: |
           set -eu
           resource_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/WebUI"
-          python3 "${SRCROOT}/scripts/webui_resources.py" "$resource_dir"
+          # dev/ 展示资源只进 Debug 构建；正式发行包（Release）不含任何开发专用入口。
+          if [[ "$CONFIGURATION" == "Debug" ]]; then
+            python3 "${SRCROOT}/scripts/webui_resources.py" "$resource_dir" --include-dev
+          else
+            python3 "${SRCROOT}/scripts/webui_resources.py" "$resource_dir"
+          fi
         basedOnDependencyAnalysis: false
         inputFiles:
           - $(SRCROOT)/scripts/webui-resources.txt

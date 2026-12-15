@@ -4,7 +4,8 @@
 扫描 WebUI ES Modules 与 Swift 源码，拦截新增的架构违规：
 - deps/js-layer-reverse       ES Module 导入边不得从低层指向高层（层映射见 JS_LAYER_RANK）。
 - motion/direct-spring-write  除 motion.js 外不得写入弹簧字段 .x/.v/.t，不得增删 engine.springs/frameHooks。
-- motion/engine-state-write   除 motion.js 外不得写 engine.reduceMotion/timeScale/activeToken 等状态。
+- motion/engine-state-write   除 motion.js 外不得写 engine.reduceMotion/timeScale/paused/activeToken 等状态
+                              （调试面板经 setDebugClock 公共接口控制）。
 - motion/untokenized-spring   除 motion.js 外 mk/tune/acquire 不得使用数字字面量弹簧参数。
 - deps/swift-framework-boundary  GboardCore 禁用 AppKit/WebKit/UIKit，GboardSystem 禁用 WebKit，
                               共享过渡/材质/帧动画文件不得引用 DesktopBoard。
@@ -76,6 +77,7 @@ JS_LAYER_RANK = {
     'WebUI/modules/editor-save.js': 2,
     'WebUI/modules/save-commit.js': 2,
     'WebUI/modules/tag-save.js': 2,
+    'WebUI/modules/record-commits.js': 2,
     'WebUI/GboardBridge.js': 2,
     'WebUI/modules/segmented-control.js': 3,
     'WebUI/modules/number-dial.js': 3,
@@ -100,8 +102,12 @@ JS_LAYER_RANK = {
     'WebUI/modules/archive-box.js': 5,
     'WebUI/modules/event-editor.js': 5,
     'WebUI/modules/app-settings.js': 5,
-    'WebUI/modules/palette.js': 6,
-    'WebUI/modules/palette-values.js': 6,
+    'WebUI/dev/registry.js': 5,
+    'WebUI/dev/cases.js': 5,
+    'WebUI/dev/showcase.js': 5,
+    'WebUI/dev/preview-chrome.js': 5,
+    'WebUI/dev/palette.js': 6,
+    'WebUI/dev/palette-values.js': 6,
 }
 
 MOTION_OWNER = 'WebUI/modules/motion.js'
@@ -124,7 +130,7 @@ SWIFT_MOTION_FILES = (
 SPRING_FIELD_WRITE = re.compile(
     r'([A-Za-z_$][\w$]*(?:\[[^\]\[\n]*\]|\.[A-Za-z_$][\w$]*)*)\.(x|v|t)(?![\w$])'
     r'\s*(?:\+=|-=|\*=|/=|=(?!=))')
-ENGINE_STATE_PROPS = ('reduceMotion', 'timeScale', 'activeToken', 'clock', 'lastNow')
+ENGINE_STATE_PROPS = ('reduceMotion', 'timeScale', 'paused', 'activeToken', 'clock', 'lastNow')
 ENGINE_STATE_WRITE = re.compile(
     r'\bengine\s*\.\s*(%s)\s*(?:\+=|-=|\*=|/=|=(?!=))' % '|'.join(ENGINE_STATE_PROPS))
 ENGINE_SET_OP = re.compile(r'\bengine\s*\.\s*(springs|frameHooks)\s*\.\s*(add|delete)\b')
@@ -642,6 +648,15 @@ def self_test() -> bool:
         'WebUI/modules/motion.js': 'export const engine = { reduceMotion: false };\n',
         'WebUI/modules/app-settings.js': "import { engine } from './motion.js';\nfunction setReducedMotion(on) { return engine.reduceMotion; }\n",
     }, None, [], 'engine-state valid (read only)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = { setDebugClock: () => {} };\n',
+        'WebUI/modules/app.js': "import { engine } from './motion.js';\nfunction togglePause() { engine.paused = true; }\n",
+    }, None, ['new violation: [motion/engine-state-write] WebUI/modules/app.js',
+              '(togglePause:engine.paused)'], 'engine paused write invalid')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = { setDebugClock: () => {} };\n',
+        'WebUI/dev/showcase.js': "import { engine } from './motion.js';\nfunction pauseDemo() { engine.setDebugClock({ paused: true }); }\n",
+    }, None, [], 'engine paused via debug api valid')
 
     # motion/untokenized-spring：字面量参数违规，TOKENS 引用合法。
     expect({

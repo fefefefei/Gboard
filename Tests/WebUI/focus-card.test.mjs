@@ -12,7 +12,7 @@ globalThis.ResizeObserver = StubResizeObserver;
 
 const focusCard = await import('../../WebUI/modules/focus-card.js');
 const { engine } = await import('../../WebUI/modules/motion.js');
-const { ui, viewState } = await import('../../WebUI/modules/state.js');
+const { ui, viewState, boardState } = await import('../../WebUI/modules/state.js');
 const { StubElement } = await import('./helpers/stub-dom.js');
 
 let docRoot;
@@ -350,4 +350,156 @@ test('分栏切换：rail 卡片跨栏延续运动，退场详情层重开时从
   assert.ok(!view.railPane.children.some(child => child.classList.contains('column-fall-layer')), '下落层已销毁');
   assert.equal(engine.springs.size, 23, '仅剩共享弹簧与在册行运动，无残留');
   assert.equal(focusDeck().hasPendingExits(), false);
+});
+
+// —— Hold-to-Complete 确认即提交（注入 execute 替身，业务命令经 record-commits 写入契约） ——
+
+const fire = (el, type, event = {}) => {
+  (el.listeners[type] || []).forEach(fn => fn({ button: 0, key: '', repeat: false, preventDefault() {}, stopPropagation() {}, ...event }));
+};
+
+const holdStore = {
+  tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }],
+  events: [{ id: 'e0', title: 'A', status: 'open', completedAt: null }, { id: 'e1', title: 'B', status: 'open', completedAt: null }],
+  rules: [],
+  prefs: { theme: 'system' },
+  buckets: { overviewPending: [], overviewCompleted: [], archiveRecords: [], archiveCompleted: [], overdue: [] }
+};
+const storeBackup = { ...boardState.store };
+
+const freshHoldList = ({ execute }) => {
+  docRoot = installBrowserStubs().docRoot;
+  const built = buildFocusList({ root: docRoot });
+  built.cards.forEach((entry, index) => {
+    const complete = new StubElement('button');
+    complete.setAttribute('data-hold-complete', '');
+    const prog = new StubElement('circle');
+    prog.classList.add('hold-ring-prog');
+    prog.setAttribute('r', '16.5');
+    complete.appendChild(prog);
+    entry.more.querySelector('.ex-actions').appendChild(complete);
+    entry.complete = complete;
+  });
+  boardState.store = { ...holdStore };
+  focusCard.mountFocusCard({
+    renderCurrentView: () => built.renders.push('render'),
+    switchWindowView: next => built.switches.push(next),
+    openUnifiedEditor() {},
+    renderOverview() {},
+    execute
+  });
+  built.renders = [];
+  built.switches = [];
+  focusDeck().reset();
+  ui.focusedId = null;
+  focusDeck().registerContainer(built.list, built.list.dataset.list);
+  return built;
+};
+
+test('打卡确认立即提交：阈值瞬间执行命令，反馈窗口后补位退场，提交与退场都完成才收尾渲染', async () => {
+  const commands = [];
+  let resolveCommit;
+  const built = freshHoldList({
+    execute: (command, payload) => {
+      commands.push({ command, payload });
+      return new Promise(resolve => { resolveCommit = resolve; });
+    }
+  });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  const press = () => fire(built.cards[0].complete, 'pointerdown');
+  press();
+  tick(0.4);
+  assert.deepEqual(commands, [], '阈值前不得提交');
+  tick(0.5);
+  assert.deepEqual(commands, [{ command: 'completeEvent', payload: { id: 'e0' } }], '达到阈值立即提交，不等礼花或固定延时');
+  assert.deepEqual(built.renders, [], '提交不等退场，收尾渲染也未发生');
+
+  tick(0.6);
+  assert.equal(focusDeck().hasPendingExits(), true, '确认反馈窗口走完后卡片开始补位退场');
+  assert.deepEqual(built.renders, [], '退场中不收尾渲染');
+
+  resolveCommit();
+  await flush();
+  assert.deepEqual(built.renders, [], '提交成功但退场未稳时不收尾渲染');
+  tick(3);
+  assert.deepEqual(built.renders, ['render'], '提交与退场都完成后恰一次收尾渲染');
+  assert.equal(focusDeck().hasPendingExits(), false);
+  boardState.store = { ...storeBackup };
+});
+
+test('明确失败立即恢复：卡片不退场，错误上报并收尾渲染一次', async () => {
+  const built = freshHoldList({ execute: () => Promise.reject(new Error('native boom')) });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  fire(built.cards[0].complete, 'pointerdown');
+  tick(0.95);
+  await flush();
+  assert.deepEqual(built.renders, ['render'], '明确未写入立即恢复正确状态');
+  assert.equal(focusDeck().hasPendingExits(), false, '失败的打卡不进入退场');
+  assert.match(ui.lastAction, /error:native boom/);
+  boardState.store = { ...storeBackup };
+});
+
+test('确认后立即卸载仍提交成功：重渲染不取消已发起的提交', async () => {
+  const commands = [];
+  let resolveCommit;
+  const built = freshHoldList({
+    execute: (command, payload) => {
+      commands.push({ command, payload });
+      return new Promise(resolve => { resolveCommit = resolve; });
+    }
+  });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  fire(built.cards[0].complete, 'pointerdown');
+  tick(0.95);
+  assert.equal(commands.length, 1, '确认瞬间已提交');
+  focusDeck().reset();
+  resolveCommit();
+  await flush();
+  tick(3);
+  assert.deepEqual(built.renders, ['render'], '卸载后提交照常收尾');
+  boardState.store = { ...storeBackup };
+});
+
+test('A 提交中可确认无关的 B：两张卡各自提交、各自退场', async () => {
+  const commands = [];
+  const built = freshHoldList({
+    execute: (command, payload) => {
+      commands.push(payload.id || command);
+      return Promise.resolve();
+    }
+  });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  fire(built.cards[0].complete, 'pointerdown');
+  tick(0.95);
+  fire(built.cards[1].complete, 'pointerdown');
+  tick(0.95);
+  assert.deepEqual(commands, ['e0', 'e1'], 'B 的确认与提交不被 A 阻塞');
+  await flush();
+  tick(3);
+  assert.deepEqual(built.renders, ['render', 'render'], '各自退场后各自收尾');
+  boardState.store = { ...storeBackup };
+});
+
+test('确认反馈播放中允许列切换：confirmFeedbacks 不再阻塞 setActiveCol', () => {
+  focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
+  const view = buildOverviewPane();
+  focusDeck().reset();
+  viewState.activePane = view.pane;
+  ui.activeCol = 'pending';
+  ui.focusedId = null;
+  viewState.confirmFeedbacks = 1;
+  try {
+    focusCard.setActiveCol('completed');
+    assert.equal(ui.activeCol, 'completed', '确认反馈播放中列切换立即执行');
+    assert.equal(viewState.deferredColumn, null, '列切换不再进入延迟队列');
+  } finally {
+    viewState.confirmFeedbacks = 0;
+    viewState.activePane = null;
+    ui.activeCol = 'pending';
+    focusDeck().reset();
+  }
 });
