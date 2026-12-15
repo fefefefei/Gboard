@@ -11,6 +11,7 @@ modules/board-client.js
 modules/calendar.js
 modules/desktop-board.js
 modules/environment.js
+modules/editor-save.js
 modules/event-draft.js
 modules/event-editor.js
 modules/event-note.js
@@ -32,6 +33,7 @@ modules/preview-board-adapter.js
 modules/preview-store.js
 modules/record-components.js
 modules/record-id.js
+modules/save-commit.js
 modules/schedule-calendar.js
 modules/schedule-genie.js
 modules/segmented-control.js

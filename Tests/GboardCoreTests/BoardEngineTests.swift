@@ -555,6 +555,43 @@ final class BoardEngineTests: XCTestCase {
         (value as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
     }
 
+    // ADR-0006：相同请求重复送达（回复丢失后的同身份重试）必须只保留一条记录
+    func testDuplicateSaveEventDeliveryKeepsOneRecordWithFinalFieldsAndOneReminder() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(notifications: recorder)
+        let payload: [String: Any] = ["event": ["id": "one", "title": "Read", "note": "carefully", "tagId": "default", "kind": "adhoc", "dueAt": "2026-12-04T08:30:00", "reminderLevel": "alert", "remindAt": "2026-12-04T08:00:00"]]
+        _ = try engine.execute(command: "saveEvent", payload: payload)
+        let state = try engine.execute(command: "saveEvent", payload: payload)
+        let events = try XCTUnwrap(state["events"] as? [[String: Any]])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?["title"] as? String, "Read")
+        XCTAssertEqual(events.first?["note"] as? String, "carefully")
+        XCTAssertEqual(events.first?["dueAt"] as? String, "2026-12-04T08:30:00")
+        XCTAssertEqual(events.first?["remindAt"] as? String, "2026-12-04T08:00:00")
+        let reminders = recorder.latest.filter { $0.eventID == "one" }
+        XCTAssertEqual(reminders.map(\.id), ["gboard.event.one.2026-12-04T08:00:00"])
+    }
+
+    func testDuplicateSaveRuleDeliveryKeepsOneRuleOneInstanceAndOneReminder() throws {
+        let recorder = NotificationRecorder()
+        let engine = try makeEngine(notifications: recorder)
+        let payload: [String: Any] = ["rule": ["id": "daily", "title": "Read", "tagId": "default", "schedule": ["kind": "daily", "time": "08:00", "remindTime": "07:30"], "reminderLevel": "alert"]]
+        _ = try engine.execute(command: "saveRule", payload: payload)
+        let state = try engine.execute(command: "saveRule", payload: payload)
+        XCTAssertEqual(ids(state["rules"]), ["daily"])
+        XCTAssertEqual(ids(state["events"]), ["event-daily:2026-12-03"])
+        XCTAssertEqual(recorder.latest.filter { $0.eventID == "event-daily:2026-12-03" }.map(\.id), ["gboard.event.event-daily:2026-12-03.2026-12-03T07:30:00"])
+    }
+
+    func testDuplicateDeliveryWithConflictingPayloadsKeepsTheLastAuthoritativeWrite() throws {
+        let engine = try makeEngine()
+        _ = try engine.execute(command: "saveEvent", payload: ["event": ["id": "one", "title": "First"]])
+        let state = try engine.execute(command: "saveEvent", payload: ["event": ["id": "one", "title": "Second"]])
+        let events = try XCTUnwrap(state["events"] as? [[String: Any]])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?["title"] as? String, "Second")
+    }
+
     private func testDate(_ value: String) throws -> Date {
         try XCTUnwrap(ISO8601DateFormatter().date(from: value + "Z"))
     }
