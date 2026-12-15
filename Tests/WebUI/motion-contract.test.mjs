@@ -359,3 +359,14 @@ test('retarget 显式 velocity 覆盖是已声明的特殊能力，仅在新转�
   handle.retarget(0.9);
   assert.equal(handle.v, -2, '同目标幂等调用不重复施加 velocity');
 });
+
+test('onFrame 订阅每帧回调，退订后不再收到', () => {
+  const motion = engine0();
+  let frames = 0;
+  const off = motion.onFrame(() => { frames += 1; });
+  motion.advance(1 / 30);
+  assert.equal(frames, 1, '每帧恰好一次回调');
+  off();
+  motion.advance(1 / 30);
+  assert.equal(frames, 1, '退订后不再收到回调');
+});

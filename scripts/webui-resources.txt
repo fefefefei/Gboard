@@ -8,6 +8,7 @@ modules/archive-box.js
 modules/bell-button.js
 modules/board-calendar.js
 modules/board-client.js
+modules/button.js
 modules/calendar.js
 modules/design-tokens.js
 modules/desktop-board.js

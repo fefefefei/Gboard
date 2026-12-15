@@ -76,6 +76,7 @@ JS_LAYER_RANK = {
     'WebUI/GboardBridge.js': 2,
     'WebUI/modules/segmented-control.js': 3,
     'WebUI/modules/number-dial.js': 3,
+    'WebUI/modules/button.js': 3,
     'WebUI/modules/tag.js': 4,
     'WebUI/modules/hold-confirm.js': 4,
     'WebUI/modules/record-components.js': 4,

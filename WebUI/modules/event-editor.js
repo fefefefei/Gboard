@@ -9,6 +9,8 @@ import { EVENT_TYPES, ICONS } from './icons.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { mountScheduleFields, renderScheduleFields } from './alert-switch.js';
 import { renderTagPickerSection } from './tag-picker.js';
+import { buttonHtml, mountButton } from './button.js';
+import { viewDisposers } from './view-effects.js';
 
 let onSwitchView;
 
@@ -50,7 +52,7 @@ function renderEditorView(container) {
         ${isNew ? renderToggleSwitchHtml(EVENT_TYPES, { label: '循环计划' }) : `
           <span class="subview-title">${d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
         `}
-        <button type="submit" form="eventForm" class="sym-btn md primary" id="btnEditorSave" aria-label="保存">${ICONS.check}</button>
+        ${buttonHtml({ id: 'btnEditorSave', className: 'md primary', label: '保存', type: 'submit', form: 'eventForm', icon: ICONS.check })}
       </div>
       <form class="editor-stack" id="eventForm" novalidate>
         <div class="editor-block">
@@ -117,6 +119,8 @@ function renderEditorView(container) {
     scheduleControls.syncMode();
     clearError();
   });
+
+  viewDisposers.push(mountButton(container.querySelector('#btnEditorSave')).destroy);
 
   container.querySelector('#eventForm').addEventListener('submit', e => {
     e.preventDefault();
