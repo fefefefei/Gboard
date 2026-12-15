@@ -516,8 +516,7 @@ function setActiveCol(col, keepFocus) {
   if (viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredColumn = { col, keepFocus }; return; }
   if (ui.activeCol === col) return;
   if (ui.focusedId) focusDeck.setFocused(null);
-  railPress.t = 1;
-  railPress.v -= 0.7;
+  railPress.retarget(1, { velocity: railPress.v - 0.7 });
   focusDeck.switchColumns(col);
   if (keepFocus) viewState.activePane?.querySelector('.compressed')?.focus({ preventScroll: true });
   engine.activeToken = 'column-fall(260,24)';

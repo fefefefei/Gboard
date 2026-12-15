@@ -60,8 +60,8 @@ function renderOverview(container) {
   });
 
   const pane = container.querySelector('.compressed');
-  pane.addEventListener('pointerdown', e => { if (e.button === 0) railPress.t = 0.97; });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => pane.addEventListener(type, () => { railPress.t = 1; }));
+  pane.addEventListener('pointerdown', e => { if (e.button === 0) railPress.retarget(0.97); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => pane.addEventListener(type, () => { railPress.retarget(1); }));
   function toggleRail(keepFocus) {
     if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
     setActiveCol(railKey, keepFocus);
