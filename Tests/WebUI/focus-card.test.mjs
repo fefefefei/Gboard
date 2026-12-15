@@ -1,0 +1,353 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { installBrowserStubs, buildFocusList, StubResizeObserver } from './helpers/stub-dom.js';
+
+// Focus Card 行为测试：Seam 为 focusDeck 公开接口（mountFocusCard/registerContainer/
+// setFocused/remeasureTargets/frameRender/exitCards/reset/inspect）与 motion.js 的
+// engine.advance 可控时间。测试通过只读运动句柄（x/v/t/active）观察当前目标、
+// 过时回调、交互权与卸载释放，不断言像素、帧数或弹簧耗时。
+
+installBrowserStubs();
+globalThis.ResizeObserver = StubResizeObserver;
+
+const focusCard = await import('../../WebUI/modules/focus-card.js');
+const { engine } = await import('../../WebUI/modules/motion.js');
+const { ui, viewState } = await import('../../WebUI/modules/state.js');
+const { StubElement } = await import('./helpers/stub-dom.js');
+
+let docRoot;
+const freshList = (options = {}) => {
+  docRoot = installBrowserStubs().docRoot;
+  const built = buildFocusList({ root: docRoot, ...options });
+  focusCard.focusDeck.reset();
+  ui.focusedId = null;
+  focusCard.focusDeck.registerContainer(built.list, built.list.dataset.list);
+  return built;
+};
+
+focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
+const focusDeck = () => focusCard.focusDeck;
+
+test('聚焦 A：动作区延迟显现并稳定到达，同栏其余卡片退居后景', () => {
+  const { cards } = freshList();
+  const a = focusDeck().inspect('e0');
+  const b = focusDeck().inspect('e1');
+  assert.ok(a && b, 'inspect 应返回已注册卡片的运动句柄');
+
+  focusDeck().setFocused('e0');
+  assert.equal(ui.focusedId, 'e0');
+  assert.ok(cards[0].card.classList.contains('expanded'), '当前目标立即取得聚焦态');
+  assert.ok(cards[1].card.classList.contains('recessed'), '同栏其余卡片立即退居后景');
+  assert.equal(a.a.t, 0, '动作区显现延迟未到期前目标不变');
+  assert.equal(a.a.active, false);
+  assert.equal(a.o.t, 1);
+  assert.equal(a.s.t, 1.018);
+  assert.equal(b.o.t, 0.56);
+  assert.equal(b.s.t, 0.968);
+
+  engine.advance(0.07);
+  assert.equal(a.a.t, 0, '0.08s 显现延迟未到，不提前显现');
+  engine.advance(0.02);
+  assert.equal(a.a.t, 1, '显现延迟到期后重定目标为 1');
+  assert.equal(a.a.active, true);
+  engine.advance(3);
+  assert.equal(a.a.x, 1, '动作区稳定到达展开值');
+  assert.equal(a.a.v, 0);
+  assert.equal(a.a.active, false);
+  assert.equal(b.o.x, 0.56, '后景卡稳定到达退后透明度');
+  assert.equal(b.s.x, 0.968);
+});
+
+const tick = seconds => {
+  engine.advance(seconds);
+  focusDeck().frameRender();
+};
+
+test('A 展开途中收起：从当前状态反向，过时显现回调不生效', () => {
+  const { cards } = freshList();
+  const a = focusDeck().inspect('e0');
+  focusDeck().setFocused('e0');
+  tick(0.04);
+  const s0 = a.s.x;
+  const v0 = a.s.v;
+  focusDeck().setFocused(null);
+  assert.equal(a.s.x, s0, '收起瞬间值连续（C⁰）');
+  assert.equal(a.s.v, v0, '收起瞬间速度连续（C¹）');
+  assert.equal(a.s.t, 1);
+  tick(3);
+  assert.equal(a.a.t, 0, '过时的显现回调不得改写目标');
+  assert.equal(a.a.x, 0, '动作区保持隐藏');
+  assert.equal(a.o.x, 1);
+  assert.equal(a.s.x, 1);
+  assert.equal(cards[0].more.style.pointerEvents, 'none', '收起后动作区不接收输入');
+});
+
+test('A → B 途中转向 C：无需复位，只有 C 取得交互权，旧卡动作区立即停止接收输入', () => {
+  const { cards } = freshList();
+  const a = focusDeck().inspect('e0');
+  const b = focusDeck().inspect('e1');
+  const c = focusDeck().inspect('e2');
+  focusDeck().setFocused('e0');
+  tick(0.5);
+  assert.equal(cards[0].more.style.pointerEvents, 'auto', '展开完成后动作区可交互');
+  focusDeck().setFocused('e1');
+  assert.equal(cards[0].more.style.pointerEvents, 'none', '旧卡动作区立即交出交互权');
+  assert.ok(cards[0].card.classList.contains('recessed'));
+  assert.ok(cards[1].card.classList.contains('expanded'));
+  assert.equal(String(cards[0].card.style.zIndex), '1');
+  assert.equal(String(cards[1].card.style.zIndex), '6');
+  tick(0.03);
+  focusDeck().setFocused('e2');
+  tick(3);
+  assert.equal(a.a.x, 0);
+  assert.equal(b.a.x, 0, 'B 的过时显现回调不生效');
+  assert.equal(c.a.x, 1, '只有最终目标 C 的动作区展开');
+  assert.equal(cards[2].more.style.pointerEvents, 'auto');
+  assert.equal(cards[0].more.style.pointerEvents, 'none');
+  assert.equal(cards[1].more.style.pointerEvents, 'none');
+});
+
+test('A → B → A：连续打断后回到 A，无过时操作排队回放', () => {
+  const { cards } = freshList();
+  const a = focusDeck().inspect('e0');
+  const b = focusDeck().inspect('e1');
+  focusDeck().setFocused('e0');
+  tick(0.04);
+  const s0 = a.s.x;
+  const v0 = a.s.v;
+  focusDeck().setFocused('e1');
+  assert.equal(a.s.x, s0, '转向 B 瞬间 A 缩放值连续');
+  assert.equal(a.s.v, v0, '转向 B 瞬间 A 缩放速度连续');
+  tick(0.03);
+  focusDeck().setFocused('e0');
+  tick(3);
+  assert.equal(a.a.x, 1, '最终回到 A 的动作区展开');
+  assert.equal(b.a.x, 0, 'B 的过时显现回调不生效');
+  assert.ok(cards[0].card.classList.contains('expanded'));
+  assert.ok(cards[1].card.classList.contains('recessed'));
+  assert.equal(cards[0].more.style.pointerEvents, 'auto');
+  assert.equal(cards[1].more.style.pointerEvents, 'none');
+});
+
+test('重复点击当前卡片直接收起，收起途中重开从当前状态反向', () => {
+  const { cards } = freshList();
+  const a = focusDeck().inspect('e0');
+  focusDeck().setFocused('e0');
+  tick(0.5);
+  assert.equal(a.a.x, 1);
+  focusDeck().setFocused(null);
+  assert.ok(!cards[0].card.classList.contains('expanded'), '收起立即移除聚焦态');
+  tick(0.05);
+  const s0 = a.s.x;
+  const v0 = a.s.v;
+  focusDeck().setFocused('e0');
+  assert.equal(a.s.x, s0, '重开瞬间值连续');
+  assert.equal(a.s.v, v0, '重开瞬间速度连续');
+  assert.equal(a.s.t, 1.018);
+  tick(3);
+  assert.equal(a.s.x, 1.018);
+  assert.equal(a.a.x, 1);
+  assert.ok(cards[0].card.classList.contains('expanded'));
+});
+
+test('转换中重排：目标更新而运动延续，聚焦与交互状态保持', () => {
+  const { cards, list } = freshList({ scrollWidth: 400 });
+  focusDeck().setFocused('e1');
+  tick(0.05);
+  const a = focusDeck().inspect('e1');
+  const yx0 = a.y.x;
+  const yv0 = a.y.v;
+  const xx0 = a.x.x;
+  cards[1].head.offsetHeight = 64;
+  list.clientWidth = 700;
+  focusDeck().remeasureTargets();
+  assert.equal(a.bh.t, 64, '重测后的高度目标生效');
+  assert.equal(a.y.t, 0, '两列网格下重排更新纵向落点目标');
+  assert.equal(a.x.t, 354, '两列网格下重排更新横向落点目标');
+  assert.equal(a.y.x, yx0, '重排瞬间 y 值连续');
+  assert.equal(a.y.v, yv0, '重排瞬间 y 速度连续');
+  assert.equal(a.x.x, xx0, '重排瞬间 x 值连续');
+  tick(3);
+  assert.equal(a.y.x, a.y.t);
+  assert.equal(a.bh.x, 64);
+  assert.ok(cards[1].card.classList.contains('expanded'), '重排不打断聚焦态');
+  assert.equal(cards[1].more.style.pointerEvents, 'auto');
+});
+
+test('卸载（reset）：释放全部行运动与延迟任务，重新注册从静止开始', () => {
+  const { list } = freshList();
+  focusDeck().setFocused('e0');
+  tick(0.02);
+  focusDeck().reset();
+  assert.equal(engine.springs.size, 1, '仅剩共享 railPress 弹簧，行运动全部释放');
+  tick(1);
+  ui.focusedId = null;
+  const built = buildFocusList({ root: docRoot });
+  docRoot.appendChild(built.scroller);
+  focusDeck().registerContainer(built.list, built.list.dataset.list);
+  const a2 = focusDeck().inspect('e0');
+  assert.equal(a2.a.active, false);
+  assert.equal(a2.a.t, 0);
+  assert.equal(a2.y.v, 0);
+  tick(1);
+  assert.equal(a2.a.x, 0, '旧显现延迟回调不作用于新句柄');
+  assert.equal(a2.y.x, a2.y.t);
+  assert.equal(list.dataset.list, 'overview-pending');
+});
+
+test('退场（exitCards）：立即交出交互权，稳定后恰一次提交', () => {
+  const { cards } = freshList();
+  const a = focusDeck().inspect('e0');
+  let commits = 0;
+  focusDeck().setFocused('e0');
+  tick(0.5);
+  focusDeck().exitCards([cards[0].card], () => { commits += 1; });
+  assert.equal(cards[0].card.inert, true, '退场立即停止接收输入');
+  assert.equal(commits, 0, '退场未稳定前不提交');
+  assert.equal(a.o.t, 0);
+  assert.equal(a.s.t, 0.96);
+  assert.equal(a.a.t, 0);
+  tick(1);
+  assert.equal(commits, 1, '退场稳定后提交恰一次');
+  tick(2);
+  assert.equal(commits, 1, '稳定后不重复提交');
+});
+
+test('flushPendingCommits：立即执行未决退场提交且不重复', () => {
+  const { cards } = freshList();
+  let commits = 0;
+  focusDeck().exitCards([cards[0].card], () => { commits += 1; });
+  focusDeck().flushPendingCommits();
+  assert.equal(commits, 1);
+  tick(2);
+  assert.equal(commits, 1);
+});
+
+test('减弱动态效果：无过冲，打断保持，交互权立即移交', () => {
+  const { cards } = freshList();
+  engine.reduceMotion = true;
+  try {
+    const a = focusDeck().inspect('e0');
+    focusDeck().setFocused('e0');
+    let maxA = 0;
+    let maxS = 0;
+    for (let i = 0; i < 40; i++) {
+      tick(1 / 30);
+      maxA = Math.max(maxA, a.a.x);
+      maxS = Math.max(maxS, a.s.x);
+    }
+    assert.equal(a.a.x, 1);
+    assert.ok(maxA <= 1 + 1e-9, '动作区不越过目标');
+    assert.ok(maxS <= 1.018 + 1e-9, '缩放不越过目标');
+    focusDeck().setFocused('e1');
+    assert.equal(cards[0].more.style.pointerEvents, 'none', '交互权立即移交');
+    tick(3);
+    assert.equal(a.a.x, 0);
+    assert.equal(a.s.x, 0.968);
+  } finally {
+    engine.reduceMotion = false;
+  }
+});
+
+// 概览分栏结构：pane > (detail.overview-detail + railPane.col-pane.compressed > scroller > list[data-rail-key])
+const buildOverviewPane = () => {
+  const pane = new StubElement('div');
+  pane.isRoot = true;
+  const detail = new StubElement('div');
+  detail.classList.add('overview-detail');
+  const railPane = new StubElement('div');
+  railPane.classList.add('col-pane');
+  railPane.classList.add('compressed');
+  const scroller = new StubElement('div');
+  scroller.classList.add('ex-list-scroll');
+  scroller.clientHeight = 600;
+  scroller.clientWidth = 80;
+  const content = new StubElement('section');
+  content.classList.add('detail-content');
+  detail.appendChild(content);
+  const railCards = [];
+  const buildRailList = () => {
+    const list = new StubElement('div');
+    list.classList.add('ex-list');
+    list.setAttribute('data-list', 'overview-rail');
+    list.setAttribute('data-rail-key', 'rail');
+    list.clientWidth = 80;
+    railCards.length = 0;
+    ['e0', 'e1', 'e2'].forEach(id => {
+      const card = new StubElement('div');
+      card.classList.add('ex-card');
+      card.setAttribute('data-card-id', id);
+      const head = new StubElement('div');
+      head.classList.add('ex-head');
+      head.offsetHeight = 44;
+      card.appendChild(head);
+      list.appendChild(card);
+      railCards.push(card);
+    });
+    return list;
+  };
+  const list = buildRailList();
+  scroller.appendChild(list);
+  railPane.appendChild(scroller);
+  pane.appendChild(detail);
+  pane.appendChild(railPane);
+  return { pane, detail, railPane, scroller, list, buildRailList, content };
+};
+
+test('分栏切换：rail 卡片跨栏延续运动，退场详情层重开时从当前状态反向，完成后无残留', () => {
+  const view = buildOverviewPane();
+  focusDeck().reset();
+  viewState.activePane = view.pane;
+  ui.activeCol = 'pending';
+  ui.focusedId = null;
+  // 模拟真实重渲染（对齐 overview.js）：详情内容替换；rail 换新壳但保留旧卡片元素并重插，
+  // 之后 reset+register，使快照在元素仍连接时捕获 y/v 接续
+  const renderOverview = () => {
+    [...view.detail.children].forEach(child => { if (!child.classList.contains('column-fall-layer')) child.remove(); });
+    const nextContent = new StubElement('section');
+    nextContent.classList.add('detail-content');
+    view.detail.appendChild(nextContent);
+    const previousCards = [...view.list.children];
+    view.scroller.removeChild(view.list);
+    view.list = view.buildRailList();
+    previousCards.forEach(card => {
+      const replacement = [...view.list.children].find(item => item.dataset.cardId === card.dataset.cardId);
+      if (replacement) view.list.removeChild(replacement);
+      else card.setAttribute('data-rail-exit', 'true');
+      delete card.dataset.railExit;
+      view.list.appendChild(card);
+    });
+    view.scroller.appendChild(view.list);
+    focusDeck().reset();
+    focusDeck().registerContainer(view.list, 'overview-rail');
+  };
+  focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview });
+  focusDeck().registerContainer(view.list, 'overview-rail');
+  tick(1);
+
+  const yx0 = focusDeck().inspect('e0').y.x;
+  const yv0 = focusDeck().inspect('e0').y.v;
+  focusDeck().switchColumns('completed');
+  const railRow = focusDeck().inspect('e0');
+  assert.equal(railRow.y.x, yx0, '分栏重建后 rail 卡片位置连续');
+  assert.equal(railRow.y.v, yv0, '分栏重建后 rail 卡片速度连续');
+  tick(0.1);
+  const exitingLayer = view.detail.children.find(child => child.classList.contains('column-fall-layer'));
+  assert.ok(exitingLayer, '退场详情捕获层挂在详情区');
+  const layerOpacity = Number(exitingLayer.style.opacity);
+  assert.ok(layerOpacity > 0.1 && layerOpacity < 0.95, `退场捕获层处于淡出中段（${layerOpacity}）`);
+
+  focusDeck().switchColumns('pending');
+  const reopened = [...view.detail.children].find(child => child.classList.contains('detail-content'));
+  assert.equal(Number(reopened.style.opacity), layerOpacity, '重开内容精确继承退场捕获层的当前值（C⁰）');
+  tick(1 / 30);
+  assert.ok(Number(reopened.style.opacity) < 1, '重开保留运动过程而非瞬间落位');
+  tick(3);
+  // 稳定后 frameRender 清空内联样式，透明度交还 CSS 默认（完全不透明）
+  const finalOpacity = reopened.style.opacity;
+  assert.ok(finalOpacity === '' || finalOpacity === undefined || Number(finalOpacity) === 1, '重开内容稳定到达完全不透明');
+  assert.ok(!view.detail.children.some(child => child.classList.contains('column-fall-layer')), '退场层已销毁');
+  assert.ok(!view.railPane.children.some(child => child.classList.contains('column-fall-layer')), '下落层已销毁');
+  assert.equal(engine.springs.size, 23, '仅剩共享弹簧与在册行运动，无残留');
+  assert.equal(focusDeck().hasPendingExits(), false);
+});

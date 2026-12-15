@@ -115,6 +115,8 @@ function createMotionEngine({ reduceMotion = false } = {}) {
     }
   };
 
+  engine.setActiveToken = token => { engine.activeToken = String(token); };
+
   engine.acquire = ({ value = 0, params = [400, 30], range = null } = {}) => {
     const [k, c] = params;
     const spring = S(value, k, c);

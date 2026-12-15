@@ -1,6 +1,6 @@
 import { getTag } from './tag.js';
 import { boardState, nativeState, railPress, ui, viewState } from './state.js';
-import { TOKENS, after, clamp, engine, f2, mk } from './motion.js';
+import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
 import { getBuckets } from './calendar.js';
@@ -26,6 +26,22 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   let departures = [];
   const detailFades = new Map();
   const detailScroll = new WeakMap();
+  // 目标未变时保持原转换（幂等），仅目标变化才重定；velocity 只在真重定时声明
+  const aim = (handle, target, opts) => {
+    if (handle.t !== target) handle.retarget(target, opts);
+  };
+  // 同目标速度冲量走 cancel+retarget：以显式声明的速度保持 C⁰/C¹ 连续
+  const impulse = (handle, delta) => {
+    if (!delta) return;
+    handle.cancel();
+    handle.retarget(handle.t, { velocity: handle.v + delta });
+  };
+  // 减弱动态效果的速度上界：临界阻尼极限，方向受限时按需收紧
+  const reducedVelocity = (handle, target) => {
+    const limit = -Math.sqrt(TOKENS.fade[0]) * (handle.x - target);
+    return handle.x === target ? 0 : handle.x < target ? Math.min(handle.v, limit) : Math.max(handle.v, limit);
+  };
+  const releaseRow = r => [r.bh, r.a, r.x, r.y, r.drop, r.o, r.s].forEach(handle => handle.release());
   // 窗口 resize 事件可能早于 web 布局，容器尺寸观察才保证跨档重排
   const gridObserver = new ResizeObserver(() => remeasureTargets());
 
@@ -73,7 +89,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     // 行对象创建时要读落点，所以先借测量对象算一遍，建好行后再把 items 指向行
     container.items = listItems(el, metaByCard);
     stackHomes(container);
-    container.cw = mk(container.colW, TOKENS.cardPosition);
+    container.cw = engine.acquire({ value: container.colW, params: TOKENS.cardPosition });
 
     const focusedMeta = ui.focusedId ? cardMeta.find(m => m.id === ui.focusedId) : null;
     const sameColFocused = Boolean(focusedMeta);
@@ -83,6 +99,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       const prior = colType === 'overview-rail' && railSnapshot?.key === el.dataset.railKey ? railSnapshot.rows.get(m.id) : null;
       const arriving = colType === 'overview-rail' && railSnapshot?.key === el.dataset.railKey && !prior;
       const exiting = m.card.dataset.railExit === 'true';
+      const startY = prior?.y ?? (arriving ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop) : m.homeY);
+      const yTarget = exiting ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop + m.baseH) : m.homeY;
 
       const r = {
         id: m.id,
@@ -96,20 +114,20 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         homeY: m.homeY,
         cw: container.cw,
         idx: m.idx,
-        bh: mk(m.baseH, TOKENS.cardHeight),
-        a: mk(isFocused ? 1 : 0, TOKENS.cardActions),
-        x: mk(m.homeX, TOKENS.cardPosition),
-        y: mk(prior?.y ?? (arriving ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop) : m.homeY), TOKENS.cardPosition),
-        drop: mk(viewState.columnEntering && el.closest('.compressed') ? -1 : 0, TOKENS.columnFall),
+        bh: engine.acquire({ value: m.baseH, params: TOKENS.cardHeight }),
+        a: engine.acquire({ value: isFocused ? 1 : 0, params: TOKENS.cardActions }),
+        x: engine.acquire({ value: m.homeX, params: TOKENS.cardPosition }),
+        y: engine.acquire({ value: startY, params: TOKENS.cardPosition }),
+        drop: engine.acquire({ value: viewState.columnEntering && el.closest('.compressed') ? -1 : 0, params: TOKENS.columnFall }),
         arrivalTravel: m.homeY + m.baseH + 24,
         railArriving: arriving,
         railExiting: exiting,
-        o: mk(sameColFocused ? (isFocused ? 1 : 0.56) : 1, TOKENS.cardFade),
-        s: mk(sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, TOKENS.cardScale)
+        o: engine.acquire({ value: sameColFocused ? (isFocused ? 1 : 0.56) : 1, params: TOKENS.cardFade }),
+        s: engine.acquire({ value: sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, params: TOKENS.cardScale })
       };
-      if (prior) r.y.v = prior.v;
-      r.y.t = exiting ? Math.max(m.homeY + m.baseH, el.closest('.ex-list-scroll').clientHeight + el.closest('.ex-list-scroll').scrollTop + m.baseH) : m.homeY;
-      if (arriving && !engine.reduceMotion) r.y.v = -Math.max(450, (r.y.x - r.y.t) * 5);
+      // 换栏重挂载时按声明继承原速度，新到卡片以速度冲量入场，退场卡滑向下视口
+      const carryV = prior ? prior.v : arriving && !engine.reduceMotion ? -Math.max(450, (startY - yTarget) * 5) : undefined;
+      if (r.y.t !== yTarget || carryV) r.y.retarget(yTarget, carryV !== undefined ? { velocity: carryV } : undefined);
       m.card.style.height = m.baseH + 'px';
       m.card.style.width = container.colW + 'px';
       m.card.style.transform = `translate(${m.homeX}px, ${r.y.x + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
@@ -122,7 +140,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       if (viewState.columnEntering && el.closest('.compressed')) {
         const groupDelay = el.closest('.compressed') ? 0 : 0.10;
         const rowDelay = (cardMeta.length - 1 - m.idx) * 0.035;
-        after(groupDelay + rowDelay + 0.08, () => { r.drop.t = 0; });
+        r.drop.after(groupDelay + rowDelay + 0.08, () => aim(r.drop, 0));
       }
       if (!m.more) return;
 
@@ -140,7 +158,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     if (colType === 'overview-rail') {
       container.items.forEach(item => { if (item.row?.railExiting) item.row.exiting = true; });
       stackHomes(container);
-      liveRows(container).forEach(row => { row.y.t = row.homeY; });
+      liveRows(container).forEach(row => aim(row.y, row.homeY));
       railSnapshot = null;
     }
 
@@ -155,13 +173,13 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       liveRows(c).forEach(r => {
         const nextBase = Math.max(36, r.more ? r.head.offsetHeight : r.el.scrollHeight);
         r.baseH = nextBase;
-        r.bh.t = nextBase;
+        aim(r.bh, nextBase);
       });
       stackHomes(c);
-      c.cw.t = c.colW;
+      aim(c.cw, c.colW);
       liveRows(c).forEach(r => {
-        r.x.t = r.homeX;
-        r.y.t = r.homeY;
+        aim(r.x, r.homeX);
+        aim(r.y, r.homeY);
       });
     });
   }
@@ -169,28 +187,30 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   function setFocused(id) {
     ui.focusedId = id;
     ui.lastAction = id ? `focus-card:${id}` : 'focus-collapse';
-    engine.activeToken = id ? 'expand-card(240,21)' : 'collapse-card(240,21)';
+    engine.setActiveToken(id ? 'expand-card(240,21)' : 'collapse-card(240,21)');
     const activeRow = id ? rows.find(x => x.id === id && !x.exiting) : null;
 
     rows.forEach(r => {
       if (r.exiting) return;
+      if (r.id !== id && r.more) r.more.style.pointerEvents = 'none';
       if (!id) {
-        r.a.t = 0;
-        r.x.t = r.homeX;
-        r.y.t = r.homeY;
-        r.o.t = 1;
-        r.s.t = 1;
+        aim(r.a, 0);
+        aim(r.x, r.homeX);
+        aim(r.y, r.homeY);
+        aim(r.o, 1);
+        aim(r.s, 1);
         r.el.classList.remove('expanded', 'recessed');
         r.el.style.zIndex = 1;
       } else if (r.id === id) {
         r.el.classList.add('expanded');
         r.el.classList.remove('recessed');
         r.el.style.zIndex = 6;
-        r.x.t = r.homeX;
-        r.y.t = r.homeY;
-        r.o.t = 1;
-        r.s.t = 1.018;
-        after(0.08, () => { if (ui.focusedId === id && !r.exiting) r.a.t = 1; });
+        aim(r.x, r.homeX);
+        aim(r.y, r.homeY);
+        aim(r.o, 1);
+        aim(r.s, 1.018);
+        // 显现回调挂在动作区句柄上：换目标后该转换被取代或句柄已释放，回调自动失效
+        r.a.after(0.08, () => { if (ui.focusedId === id && !r.exiting) aim(r.a, 1); });
 
         const scroller = r.el.closest('.ex-list-scroll');
         if (scroller) {
@@ -206,19 +226,19 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         r.el.classList.remove('expanded');
         r.el.classList.add('recessed');
         r.el.style.zIndex = 1;
-        r.a.t = 0;
-        r.o.t = 0.56;
-        r.s.t = 0.968;
-        r.x.t = r.homeX;
-        r.y.t = r.homeY;
+        aim(r.a, 0);
+        aim(r.o, 0.56);
+        aim(r.s, 0.968);
+        aim(r.x, r.homeX);
+        aim(r.y, r.homeY);
       } else {
         r.el.classList.remove('expanded', 'recessed');
         r.el.style.zIndex = 1;
-        r.a.t = 0;
-        r.x.t = r.homeX;
-        r.y.t = r.homeY;
-        r.o.t = 1;
-        r.s.t = 1;
+        aim(r.a, 0);
+        aim(r.x, r.homeX);
+        aim(r.y, r.homeY);
+        aim(r.o, 1);
+        aim(r.s, 1);
       }
     });
     renderInspectorOnly();
@@ -237,21 +257,23 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       row.el.inert = true;
       row.el.classList.remove('expanded', 'recessed');
       row.el.style.zIndex = 2;
-      row.o.t = 0;
-      row.s.t = 0.96;
-      row.a.t = 0;
+      if (row.more) row.more.style.pointerEvents = 'none';
+      aim(row.o, 0);
+      aim(row.s, 0.96);
+      aim(row.a, 0);
     });
 
     new Set(exiting.map(row => row.container)).forEach(container => {
       stackHomes(container);
       liveRows(container).forEach(row => {
-        row.x.t = row.homeX;
-        row.y.t = row.homeY;
-        row.a.t = 0;
-        row.o.t = 1;
-        row.s.t = 1;
+        aim(row.x, row.homeX);
+        aim(row.y, row.homeY);
+        aim(row.a, 0);
+        aim(row.o, 1);
+        aim(row.s, 1);
         row.el.classList.remove('expanded', 'recessed');
         row.el.style.zIndex = 1;
+        if (row.more) row.more.style.pointerEvents = 'none';
       });
     });
   }
@@ -293,16 +315,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   function reset() {
     const rail = listContainers.find(container => container.colType === 'overview-rail');
     if (rail) railSnapshot = { key: rail.el.dataset.railKey, rows: new Map(rows.filter(row => row.colType === 'overview-rail' && row.el.isConnected).map(row => [row.id, { y: row.y.x, v: row.y.v }])) };
-    rows.forEach(r => {
-      engine.springs.delete(r.bh);
-      engine.springs.delete(r.a);
-      engine.springs.delete(r.x);
-      engine.springs.delete(r.y);
-      engine.springs.delete(r.drop);
-      engine.springs.delete(r.o);
-      engine.springs.delete(r.s);
-    });
-    listContainers.forEach(c => engine.springs.delete(c.cw));
+    rows.forEach(releaseRow);
+    listContainers.forEach(c => c.cw.release());
     gridObserver.disconnect();
     rows = [];
     listContainers = [];
@@ -338,7 +352,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     departures = departures.filter(item => {
       if (!item.layer.isConnected || (item.fall.t === 1 && settled(item.fall))) {
         item.layer.remove();
-        engine.springs.delete(item.fall);
+        item.fall.release();
         return false;
       }
       const y = item.fall.x * item.travel;
@@ -349,15 +363,15 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       }
       return true;
     });
-    for (const [el, { spring, position, entering }] of detailFades) {
-      if (!el.isConnected || (settled(spring) && settled(position))) {
+    for (const [el, { opacity, position, entering }] of detailFades) {
+      if (!el.isConnected || (settled(opacity) && settled(position))) {
         if (!entering) el.remove();
         else { el.style.opacity = ''; el.style.transform = ''; }
         detailFades.delete(el);
-        engine.springs.delete(spring);
-        engine.springs.delete(position);
+        opacity.release();
+        position.release();
       } else {
-        el.style.opacity = String(clamp(spring.x, 0, 1));
+        el.style.opacity = String(clamp(opacity.x, 0, 1));
         el.style.transform = `translateY(${f2(position.x)}px)`;
       }
     }
@@ -368,7 +382,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         r.railArriving = false;
         if (!engine.reduceMotion) {
           const siblings = rows.filter(row => row.colType === r.colType && !row.exiting && row.homeY < r.homeY).sort((a, b) => b.homeY - a.homeY).slice(0, 3);
-          siblings.forEach((row, index) => { row.y.v -= 65 / (index + 1); });
+          siblings.forEach((row, index) => impulse(row.y, -65 / (index + 1)));
         }
       }
       if (r.railExiting && settled(r.y)) {
@@ -390,7 +404,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       const a = clamp(r.a.x, 0, 1);
       r.more.style.opacity = a.toFixed(3);
       r.more.style.transform = `translateX(${f2((1 - r.a.x) * 10)}px)`;
-      r.more.style.pointerEvents = a > 0.25 ? 'auto' : 'none';
+      r.more.style.pointerEvents = ui.focusedId === r.id && a > 0.25 ? 'auto' : 'none';
     });
     listContainers.forEach(c => {
       // 保留退场行的占位，避免后续分类在淡出期间整段跳动。
@@ -419,31 +433,24 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     return layer;
   }
 
+  // 取走分层运动记录供复用（句柄保持存活，由复用方重定目标或由调用方释放）
   function takeDetailMotion(el) {
     const motion = detailFades.get(el);
-    if (!motion) return null;
-    detailFades.delete(el);
-    engine.springs.delete(motion.spring);
-    engine.springs.delete(motion.position);
-    return motion;
+    if (motion) detailFades.delete(el);
+    return motion || null;
   }
 
   function startDetailMotion(el, entering, prior, key) {
-    const spring = mk(prior?.spring.x ?? (entering ? 0 : 1), TOKENS.fade);
-    const position = mk(prior?.position.x ?? (entering ? -10 : 0), TOKENS.fade);
-    spring.v = prior?.spring.v ?? 0;
-    position.v = prior?.position.v ?? 0;
-    spring.t = entering ? 1 : 0;
-    position.t = entering ? 0 : 10;
-    if (engine.reduceMotion) {
-      [spring, position].forEach(value => {
-        const limit = -Math.sqrt(value.k) * (value.x - value.t);
-        value.v = value.x === value.t ? 0 : value.x < value.t ? Math.min(value.v, limit) : Math.max(value.v, limit);
-      });
-    }
-    el.style.opacity = String(clamp(spring.x, 0, 1));
+    const opacity = prior?.opacity ?? engine.acquire({ value: entering ? 0 : 1, params: TOKENS.fade });
+    const position = prior?.position ?? engine.acquire({ value: entering ? -10 : 0, params: TOKENS.fade });
+    const opacityTarget = entering ? 1 : 0;
+    const positionTarget = entering ? 0 : 10;
+    const reduced = engine.reduceMotion;
+    opacity.retarget(opacityTarget, reduced ? { velocity: reducedVelocity(opacity, opacityTarget) } : undefined);
+    position.retarget(positionTarget, reduced ? { velocity: reducedVelocity(position, positionTarget) } : undefined);
+    el.style.opacity = String(clamp(opacity.x, 0, 1));
     el.style.transform = `translateY(${f2(position.x)}px)`;
-    detailFades.set(el, { spring, position, entering, key });
+    detailFades.set(el, { opacity, position, entering, key });
   }
 
   function switchColumns(col) {
@@ -453,7 +460,11 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const previousDetailLayers = [...detail.children].filter(child => child.classList.contains('column-fall-layer'));
     const children = detailContent(detail);
     const outgoing = takeDetailMotion(children[0]);
-    children.slice(1).forEach(takeDetailMotion);
+    children.slice(1).forEach(el => {
+      const motion = takeDetailMotion(el);
+      motion?.opacity.release();
+      motion?.position.release();
+    });
     const detailLayer = captureColumnFade(detail, children, outgoing?.position.x ?? 0);
     const returningLayer = previousDetailLayers.find(layer => detailFades.get(layer)?.key === col);
     const returning = returningLayer ? takeDetailMotion(returningLayer) : null;
@@ -480,8 +491,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       clone.removeAttribute('data-card-id');
       clone.style.cssText = `top:${top}px;height:${row.bh.x}px;opacity:${opacity};pointer-events:none;`;
       layer.appendChild(clone);
-      const fall = mk(0, TOKENS.columnFall);
-      after((railRows.length - 1 - idx) * 0.035, () => { fall.t = 1; });
+      const fall = engine.acquire({ value: 0, params: TOKENS.columnFall });
+      fall.after((railRows.length - 1 - idx) * 0.035, () => aim(fall, 1));
       departures.push({ el: clone, layer, fall, center, travel: height - top + row.bh.x });
     });
     ui.activeCol = col;
@@ -508,7 +519,13 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     entries.forEach(entry => entry.commit?.());
   }
 
-  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCards, switchColumns, hasPendingExits, flushPendingCommits };
+  // 只读运动观察：返回卡片各运动句柄（x/v/t/active 只读），供测试与展示环境查看当前值、速度与目标
+  const inspect = id => {
+    const row = rows.find(entry => entry.id === id);
+    return row ? { a: row.a, o: row.o, s: row.s, x: row.x, y: row.y, bh: row.bh, drop: row.drop } : null;
+  };
+
+  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCards, switchColumns, hasPendingExits, flushPendingCommits, inspect };
 
 }
 
@@ -519,7 +536,7 @@ function setActiveCol(col, keepFocus) {
   railPress.retarget(1, { velocity: railPress.v - 0.7 });
   focusDeck.switchColumns(col);
   if (keepFocus) viewState.activePane?.querySelector('.compressed')?.focus({ preventScroll: true });
-  engine.activeToken = 'column-fall(260,24)';
+  engine.setActiveToken('column-fall(260,24)');
   ui.lastAction = `focus-col:${col}`;
   renderInspectorOnly();
 }

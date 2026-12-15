@@ -1,0 +1,199 @@
+// Focus Card 行为测试的最小 DOM 替身：只实现 focus-card.js 公开路径实际触及的结构，
+// 供可控时间（engine.advance）驱动；不模拟渲染、像素或真实帧率。
+
+class ClassList {
+  constructor(el) { this.el = el; this.set = new Set(); }
+  add(...names) { names.forEach(name => this.set.add(name)); }
+  remove(...names) { names.forEach(name => this.set.delete(name)); }
+  contains(name) { return this.set.has(name); }
+  toggle(name, force) {
+    const want = force === undefined ? !this.set.has(name) : Boolean(force);
+    if (want) this.set.add(name); else this.set.delete(name);
+    return want;
+  }
+}
+
+const SELECTOR_CLASSES = sel => (sel.match(/\.[\w-]+/g) || []).map(token => token.slice(1));
+const SELECTOR_ATTRS = sel => (sel.match(/\[[\w-]+\]/g) || []).map(token => token.slice(1, -1));
+
+const matchesSelector = (el, sel) =>
+  SELECTOR_CLASSES(sel).every(name => el.classList.contains(name))
+  && SELECTOR_ATTRS(sel).every(name => name in el.attrs);
+
+export class StubElement {
+  constructor(tag = 'div') {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.parent = null;
+    this.classList = new ClassList(this);
+    this.dataset = {};
+    this.attrs = {};
+    this.style = { cssText: '', setProperty(name, value) { this[name] = value; } };
+    this.listeners = {};
+    this.clientHeight = 0;
+    this.clientWidth = 0;
+    this.scrollHeight = 0;
+    this.scrollTop = 0;
+    this.offsetHeight = 0;
+    this.offsetWidth = 0;
+    this.offsetTop = 0;
+    this.offsetLeft = 0;
+    this.inert = false;
+  }
+  get className() { return [...this.classList.set].join(' '); }
+  set className(value) { this.classList.set = new Set(String(value).split(/\s+/).filter(Boolean)); }
+  get isConnected() {
+    let node = this;
+    while (node.parent) node = node.parent;
+    return Boolean(node.isRoot);
+  }
+  appendChild(child) {
+    if (child.parent) child.parent.removeChild(child);
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+  removeChild(child) {
+    this.children = this.children.filter(entry => entry !== child);
+    child.parent = null;
+  }
+  remove() { if (this.parent) this.parent.removeChild(this); }
+  setAttribute(name, value) {
+    this.attrs[name] = String(value);
+    if (name.startsWith('data-')) {
+      this.dataset[name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())] = String(value);
+    }
+  }
+  getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; }
+  removeAttribute(name) {
+    delete this.attrs[name];
+    if (name.startsWith('data-')) {
+      delete this.dataset[name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())];
+    }
+  }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  closest(sel) {
+    let node = this;
+    while (node) {
+      if (matchesSelector(node, sel)) return node;
+      node = node.parent;
+    }
+    return null;
+  }
+  descendants(sel, out = []) {
+    this.children.forEach(child => {
+      if (matchesSelector(child, sel)) out.push(child);
+      child.descendants(sel, out);
+    });
+    return out;
+  }
+  querySelector(sel) { return this.descendants(sel)[0] || null; }
+  querySelectorAll(sel) { return this.descendants(sel); }
+  getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+  scrollTo() {}
+  focus() {}
+  cloneNode(deep) {
+    const clone = new StubElement(this.tagName.toLowerCase());
+    Object.assign(clone.attrs, this.attrs);
+    Object.assign(clone.dataset, this.dataset);
+    Object.assign(clone.style, this.style);
+    clone.classList.set = new Set(this.classList.set);
+    clone.clientHeight = this.clientHeight;
+    clone.clientWidth = this.clientWidth;
+    clone.scrollHeight = this.scrollHeight;
+    clone.scrollTop = this.scrollTop;
+    clone.offsetHeight = this.offsetHeight;
+    clone.offsetWidth = this.offsetWidth;
+    clone.offsetTop = this.offsetTop;
+    clone.offsetLeft = this.offsetLeft;
+    if (deep) this.children.forEach(child => clone.appendChild(child.cloneNode(true)));
+    return clone;
+  }
+}
+
+export function createDocRoot() {
+  const root = new StubElement('body');
+  root.isRoot = true;
+  return root;
+}
+
+// 概览列表结构：scroll.ex-list-scroll > list.ex-list[data-list] > card.ex-card > (head.ex-head + more.ex-more > actions)
+export function buildFocusList({ root, listKey = 'overview-pending', cardIds = ['e0', 'e1', 'e2'], scrollWidth = 400 }) {
+  const scroller = new StubElement('div');
+  scroller.classList.add('ex-list-scroll');
+  scroller.clientHeight = 600;
+  scroller.clientWidth = scrollWidth;
+  scroller.scrollHeight = 900;
+  const list = new StubElement('div');
+  list.classList.add('ex-list');
+  list.setAttribute('data-list', listKey);
+  list.clientWidth = scrollWidth;
+  const cards = cardIds.map(id => {
+    const card = new StubElement('div');
+    card.classList.add('ex-card');
+    card.setAttribute('data-card-id', id);
+    const head = new StubElement('div');
+    head.classList.add('ex-head');
+    head.offsetHeight = 44;
+    const more = new StubElement('div');
+    more.classList.add('ex-more');
+    const actions = new StubElement('div');
+    actions.classList.add('ex-actions');
+    const edit = new StubElement('button');
+    edit.setAttribute('data-edit-event', '');
+    actions.appendChild(edit);
+    more.appendChild(actions);
+    card.appendChild(head);
+    card.appendChild(more);
+    list.appendChild(card);
+    return { card, head, more, edit };
+  });
+    scroller.appendChild(list);
+  if (root) root.appendChild(scroller);
+  return { scroller, list, cards };
+}
+
+// 全局浏览器边界替身：必须在导入任何 WebUI 模块前安装。
+export function installBrowserStubs({ reduceMotion = false } = {}) {
+  const docRoot = createDocRoot();
+  const byId = new Map();
+  const inspectorPanel = new StubElement('div');
+  byId.set('stateInspector', inspectorPanel);
+  const chainable = () => chainable;
+  globalThis.window = {
+    GboardBridge: { isNative: false },
+    matchMedia: query => ({ matches: reduceMotion && String(query).includes('reduce'), addEventListener() {} }),
+    addEventListener() {},
+    markdownit: () => ({ render: source => String(source), enable: chainable, disable: chainable })
+  };
+  globalThis.document = {
+    documentElement: new StubElement('html'),
+    body: docRoot,
+    styleSheets: [],
+    addEventListener() {},
+    getElementById: id => {
+      if (!byId.has(id)) byId.set(id, new StubElement('div'));
+      return byId.get(id);
+    },
+    createElement: tag => new StubElement(tag)
+  };
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '16' });
+  globalThis.MutationObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  return { docRoot, byId };
+}
+
+export class StubResizeObserver {
+  static instances = [];
+  constructor(callback) {
+    this.callback = callback;
+    this.observations = new Set();
+    StubResizeObserver.instances.push(this);
+  }
+  observe(el) { this.observations.add(el); }
+  disconnect() { this.observations.clear(); }
+  flush() { this.observations.forEach(() => this.callback()); }
+}
