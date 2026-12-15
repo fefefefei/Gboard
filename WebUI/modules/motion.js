@@ -3,6 +3,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const f2 = n => n.toFixed(2);
 const S = (x, k = 400, c = 30) => ({ x, v: 0, t: x, k, c });
 
+// clockSlide：Analog Clock 读数全天↔时刻滑动（等值迁移原 180ms ease-in-out 数字滑动的手感；临界阻尼无过冲）
 const TOKENS = {
   tagOrb:         [360, 24],
   tagIcon:        [420, 32],
@@ -27,6 +28,7 @@ const TOKENS = {
   gooIn:          [520, 34],
   buttonPress:    [360, 24],
   holdConfirm:    [80, 18],
+  clockSlide:     [420, 41],
   selectOpen:     [360, 24],
   segAlign:       [600, 44],
   genieDuration:  0.42

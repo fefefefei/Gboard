@@ -1,6 +1,6 @@
 // 展示用例：全部通过生产组件的公开入口挂载（导出函数 / data-module / 公开回调），
 // 不复制组件实现；脚本化操作经 ctx.later（公共机制 after + 用例代守卫），受慢放与暂停控制。
-import { TOKENS, engine, f2, mk } from '../modules/motion.js';
+import { engine } from '../modules/motion.js';
 import { boardState, railPress, ui, viewState } from '../modules/state.js';
 import { EVENT_TYPES, ICONS } from '../modules/icons.js';
 import { getTag, getTagIconSvg, renderTagBadgeHtml } from '../modules/tag.js';
@@ -269,7 +269,7 @@ function mountClock(stage, ctx) {
   const clock = createAnalogClock('09:30', value => { out.textContent = value || '--:--'; }, { allowAllDay: true, minuteStep: 5 });
   host.innerHTML = renderAnalogClock(true);
   const dial = createNumberDial(stage);
-  const controls = mountAnalogClock(host, clock, dial, { TOKENS, engine, f2, mk });
+  const controls = mountAnalogClock(host, clock, dial, { engine });
   out.textContent = clock.snapshot().display;
   return {
     reset() {
