@@ -28,6 +28,7 @@ const TOKENS = {
   buttonPress:    [360, 24],
   holdConfirm:    [80, 18],
   selectOpen:     [360, 24],
+  segAlign:       [600, 44],
   genieDuration:  0.42
 };
 
@@ -130,6 +131,7 @@ function createMotionEngine({ reduceMotion = false } = {}) {
     return () => engine.frameHooks.delete(fn);
   };
   engine.setActiveToken = token => { engine.activeToken = String(token); };
+  engine.setReduceMotion = on => { engine.reduceMotion = Boolean(on); };
 
   engine.acquire = ({ value = 0, params = [400, 30], range = null } = {}) => {
     const [k, c] = params;

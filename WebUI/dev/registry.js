@@ -117,5 +117,14 @@ export const DEV_REGISTRY = [
     modules: ['WebUI/modules/button.js'],
     usages: [],
     variants: ['默认 / 主操作 / 警示', '禁用', '键盘 Space / Enter / Escape 取消', '按住移出即取消']
+  },
+  {
+    id: 'base-selection',
+    case: 'selection',
+    term: { en: 'Base Selection', zh: '基础选择控件' },
+    purpose: '分段选择与二态开关共用的基础选择实现：最新选择立即成为指示器目标，重复同步不重播，键盘与鼠标同规则。',
+    modules: ['WebUI/modules/segmented-control.js'],
+    usages: ['App Settings', 'Event Editor'],
+    variants: ['互斥选择（role=group）', '二态开关（role=switch）', '快速反向与跨目标连续切换', '相同状态同步不重播', '禁用项点击无效']
   }
 ];

@@ -1,4 +1,4 @@
-import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
+import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { resetGlassMotion } from './glass-edge.js';
 
 function runFlip(containerEl, selector, mutateFn, dur = 280) {
@@ -48,7 +48,7 @@ function cancelTopTransient() {
 const elasticControls = new WeakMap();
 function syncElastic(group, immediate = false) { elasticControls.get(group)?.sync(immediate); }
 
-function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockTrail, autoDispose = true } = {}) {
+function mountElasticSegmented(groupEl, { trail = TOKENS.dockTrail, autoDispose = true, engine: motion = engine } = {}) {
   if (!groupEl || groupEl.dataset.elasticMounted) return;
   const buttons = [...groupEl.querySelectorAll('.seg-pill')];
   if (buttons.length < 2) return;
@@ -76,41 +76,33 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
   groupEl.appendChild(track);
   groupEl.classList.add('elastic-mounted');
 
-  const L = mk(0, TOKENS.dockLead);
-  const R = mk(20, TOKENS.dockLead);
+  const left = motion.acquire({ value: 0, params: TOKENS.dockLead });
+  const right = motion.acquire({ value: 20, params: TOKENS.dockLead });
 
   function activeMetrics() {
     const idx = Math.max(0, buttons.findIndex(b => b.classList.contains('on')));
     const b = buttons[idx];
     const w = b ? b.offsetWidth : 0;
-    const left = b ? b.offsetLeft : 0;
+    const at = b ? b.offsetLeft : 0;
     const h = track.offsetHeight || 24;
     const tw = track.offsetWidth || 80;
-    return { idx, left, right: left + w, w, h, tw };
+    return { idx, left: at, right: at + w, w, h, tw };
   }
 
   function sync(immediate = false) {
     const m = activeMetrics();
     if (m.w <= 0) return;
     if (immediate) {
-      L.x = L.t = m.left;
-      R.x = R.t = m.right;
-      L.v = R.v = 0;
+      left.settle(m.left);
+      right.settle(m.right);
       return;
     }
-    const curCenter = (L.x + R.x) / 2;
-    const nextCenter = (m.left + m.right) / 2;
-    const dir = Math.sign(nextCenter - curCenter);
-    if (dir === 0) {
-      tune(L, 600, 44);
-      tune(R, 600, 44);
-    } else {
-      const [lTok, rTok] = dir > 0 ? [trail, TOKENS.dockLead] : [TOKENS.dockLead, trail];
-      tune(L, ...lTok);
-      tune(R, ...rTok);
-    }
-    L.t = m.left;
-    R.t = m.right;
+    if (left.target === m.left && right.target === m.right) return;
+    const dir = Math.sign((m.left + m.right) / 2 - (left.value + right.value) / 2);
+    const [lTok, rTok] = dir > 0 ? [trail, TOKENS.dockLead]
+      : dir < 0 ? [TOKENS.dockLead, trail] : [TOKENS.segAlign, TOKENS.segAlign];
+    left.retarget(m.left, { params: lTok });
+    right.retarget(m.right, { params: rTok });
   }
 
   sync(true);
@@ -118,7 +110,7 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
   const hook = () => {
     const m = activeMetrics();
     if (m.w <= 0) return;
-    let l = L.x, r = R.x;
+    let l = left.value, r = right.value;
     if (r < l) [l, r] = [r, l];
     const iw = Math.max(r - l, m.w * 0.75);
     const ih = m.h * clamp(1 / Math.sqrt(iw / m.w), 0.78, 1.04);
@@ -129,32 +121,31 @@ function mountElasticSegmented(groupEl, { autoClick = true, trail = TOKENS.dockT
     top.style.clipPath = `inset(${f2(topY)}px ${f2(Math.max(0, m.tw - l - iw))}px ${f2(Math.max(0, m.h - topY - ih))}px ${f2(Math.max(0, l))}px round 999px)`;
   };
 
-  engine.frameHooks.add(hook);
+  const offFrame = motion.onFrame(hook);
   hook();
 
   const isAt = idx => {
     const b = buttons[idx];
     if (!b || b.offsetWidth <= 0) return false;
-    const left = b.offsetLeft;
-    const right = left + b.offsetWidth;
-    if (Math.abs(L.t - left) > 0.5 || Math.abs(R.t - right) > 0.5) return false;
-    return L.x >= left - 4 && L.x <= left + 4 && R.x >= right - 2 && R.x <= right + 4;
+    const at = b.offsetLeft;
+    const edge = at + b.offsetWidth;
+    if (Math.abs(left.target - at) > 0.5 || Math.abs(right.target - edge) > 0.5) return false;
+    return left.value >= at - 4 && left.value <= at + 4 && right.value >= edge - 2 && right.value <= edge + 4;
   };
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    engine.springs.delete(L);
-    engine.springs.delete(R);
-    engine.frameHooks.delete(hook);
+    left.release();
+    right.release();
+    offFrame();
     if (ro) ro.disconnect();
     elasticControls.delete(groupEl);
   };
-  const controls = { sync, isAt, dispose };
+  const controls = { sync, isAt, dispose, motion: { left, right } };
   elasticControls.set(groupEl, controls);
-  if (autoClick) groupEl.addEventListener('click', () => requestAnimationFrame(() => sync(false)));
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-    if (Math.abs(L.v) < 0.5 && Math.abs(R.v) < 0.5) sync(true);
+    if (Math.abs(left.velocity) < 0.5 && Math.abs(right.velocity) < 0.5) sync(true);
   }) : null;
   if (ro) ro.observe(track);
 
