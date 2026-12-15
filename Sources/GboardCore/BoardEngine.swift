@@ -125,7 +125,8 @@ public final class BoardEngine {
             try database.write { db in
                 let id = try identifier(payload)
                 guard id != "default" else { throw failure("The default Tag is protected") }
-                guard try record(db, table: "tags", id: id) != nil else { throw failure("Tag not found") }
+                // ADR-0006：重复送达的删除按终态幂等——目标状态已达成即为成功，关联回迁仍是本事务的一部分
+                guard try record(db, table: "tags", id: id) != nil else { return }
                 try db.execute(sql: "UPDATE rules SET tag_id='default' WHERE tag_id=?", arguments: [id])
                 try db.execute(sql: "UPDATE events SET tag_id='default' WHERE tag_id=?", arguments: [id])
                 try db.execute(sql: "DELETE FROM tags WHERE id=?", arguments: [id])

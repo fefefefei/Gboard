@@ -40,6 +40,7 @@ modules/schedule-genie.js
 modules/segmented-control.js
 modules/state.js
 modules/tag-picker.js
+modules/tag-save.js
 modules/tag.js
 modules/view-effects.js
 palette.html

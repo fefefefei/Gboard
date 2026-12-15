@@ -75,6 +75,7 @@ JS_LAYER_RANK = {
     'WebUI/modules/event-draft.js': 2,
     'WebUI/modules/editor-save.js': 2,
     'WebUI/modules/save-commit.js': 2,
+    'WebUI/modules/tag-save.js': 2,
     'WebUI/GboardBridge.js': 2,
     'WebUI/modules/segmented-control.js': 3,
     'WebUI/modules/number-dial.js': 3,

@@ -583,6 +583,70 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertEqual(recorder.latest.filter { $0.eventID == "event-daily:2026-12-03" }.map(\.id), ["gboard.event.event-daily:2026-12-03.2026-12-03T07:30:00"])
     }
 
+    // ADR-0006：删除的重复送达以终态幂等——已删除即达成目标状态，不得误报失败
+    func testDuplicateDeleteTagDeliveryReassignsRulesAndEventsToDefaultAndStaysIdempotent() throws {
+        let engine = try makeEngine()
+        _ = try engine.execute(command: "upsertTag", payload: ["id": "reading", "color": "#34C759", "icon": "book"])
+        _ = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read", "tagId": "reading", "schedule": ["kind": "daily"]])
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "Note", "tagId": "reading"])
+        let first = try engine.execute(command: "deleteTag", payload: ["id": "reading"])
+        XCTAssertEqual(ids(first["tags"]), ["default"])
+        XCTAssertEqual((first["rules"] as? [[String: Any]])?.first?["tagId"] as? String, "default")
+        XCTAssertEqual((first["events"] as? [[String: Any]])?.first?["tagId"] as? String, "default")
+        let duplicate = try engine.execute(command: "deleteTag", payload: ["id": "reading"])
+        XCTAssertEqual(ids(duplicate["tags"]), ["default"])
+        XCTAssertEqual(ids(duplicate["rules"]), ["daily"])
+        let reboundEvents = try XCTUnwrap(duplicate["events"] as? [[String: Any]])
+        XCTAssertEqual(reboundEvents.count, 2)
+        XCTAssertTrue(reboundEvents.allSatisfy { $0["tagId"] as? String == "default" })
+        XCTAssertThrowsError(try engine.execute(command: "deleteTag", payload: ["id": "default"]))
+    }
+
+    // ADR-0006：Tag 创建/换色/换图标的重复送达只保留一条且为最终字段
+    func testDuplicateUpsertTagDeliveryKeepsOneTagWithFinalColorAndIcon() throws {
+        let engine = try makeEngine()
+        let payload: [String: Any] = ["tag": ["id": "reading", "color": "#34C759", "icon": "book"]]
+        _ = try engine.execute(command: "upsertTag", payload: payload)
+        let state = try engine.execute(command: "upsertTag", payload: payload)
+        let tags = try XCTUnwrap(state["tags"] as? [[String: Any]])
+        XCTAssertEqual(ids(tags), ["default", "reading"])
+        let reading = try XCTUnwrap(tags.first { $0["id"] as? String == "reading" })
+        XCTAssertEqual(reading["color"] as? String, "#34C759")
+        XCTAssertEqual(reading["icon"] as? String, "book")
+        let recolored = try engine.execute(command: "upsertTag", payload: ["tag": ["id": "reading", "color": "#FF9500", "icon": "bookmark"]])
+        let tagsAfter = try XCTUnwrap(recolored["tags"] as? [[String: Any]])
+        XCTAssertEqual(tagsAfter.count, 2)
+        let updated = try XCTUnwrap(tagsAfter.first { $0["id"] as? String == "reading" })
+        XCTAssertEqual(updated["color"] as? String, "#FF9500")
+        XCTAssertEqual(updated["icon"] as? String, "bookmark")
+    }
+
+    // ADR-0006：saveRule 重复送达不重复生成 Scheduled Event、不覆盖已单独编辑的实例，未编辑实例的提醒与最新规则一致
+    func testDuplicateSaveRuleDeliveryPreservesEditedInstanceAndRealignsUneditedReminder() throws {
+        let recorder = NotificationRecorder()
+        var now = try testDate("2026-12-03T06:00:00")
+        let engine = try makeEngine(clock: { now }, notifications: recorder)
+        _ = try engine.execute(command: "saveRule", payload: ["rule": ["id": "daily", "title": "Read", "tagId": "default", "schedule": ["kind": "daily", "remindTime": "06:30"], "reminderLevel": "alert"]])
+        let instanceID = "event-daily:2026-12-03"
+        _ = try engine.execute(command: "saveEvent", payload: ["event": ["id": instanceID, "title": "Edited by hand"]])
+        now = try testDate("2026-12-04T06:00:00")
+        let payload: [String: Any] = ["rule": ["id": "daily", "title": "Read again", "tagId": "default", "schedule": ["kind": "daily", "remindTime": "07:00"], "reminderLevel": "alert"]]
+        _ = try engine.execute(command: "saveRule", payload: payload)
+        let state = try engine.execute(command: "saveRule", payload: payload)
+        XCTAssertEqual(ids(state["rules"]), ["daily"])
+        let events = try XCTUnwrap(state["events"] as? [[String: Any]])
+        XCTAssertEqual(events.count, 2)
+        let edited = try XCTUnwrap(events.first { $0["id"] as? String == instanceID })
+        XCTAssertEqual(edited["title"] as? String, "Edited by hand")
+        XCTAssertEqual(edited["instanceEdited"] as? Bool, true)
+        XCTAssertEqual(edited["remindAt"] as? String, "2026-12-03T06:30:00")
+        let realigned = try XCTUnwrap(events.first { $0["id"] as? String == "event-daily:2026-12-04" })
+        XCTAssertEqual(realigned["title"] as? String, "Read again")
+        XCTAssertEqual(realigned["remindAt"] as? String, "2026-12-04T07:00:00")
+        // 已编辑实例保留自己的旧提醒时刻（其过去日期的提醒按既有规则移出队列），未编辑实例与最新规则一致
+        XCTAssertEqual(recorder.latest.map(\.id), ["gboard.event.event-daily:2026-12-04.2026-12-04T07:00:00"])
+    }
+
     func testDuplicateDeliveryWithConflictingPayloadsKeepsTheLastAuthoritativeWrite() throws {
         let engine = try makeEngine()
         _ = try engine.execute(command: "saveEvent", payload: ["event": ["id": "one", "title": "First"]])
