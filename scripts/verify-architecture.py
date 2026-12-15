@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""架构门禁检查器（Spec #88 阶段 1，Issue #90 AC2/AC3/AC4）。
+"""架构门禁检查器（Spec #88 阶段 1，Issue #90 AC2/AC3/AC4；阶段 3 扩展见 Issue #92）。
 
 扫描 WebUI ES Modules 与 Swift 源码，拦截新增的架构违规：
 - deps/js-layer-reverse       ES Module 导入边不得从低层指向高层（层映射见 JS_LAYER_RANK）。
 - motion/direct-spring-write  除 motion.js 外不得写入弹簧字段 .x/.v/.t，不得增删 engine.springs/frameHooks。
 - motion/engine-state-write   除 motion.js 外不得写 engine.reduceMotion/timeScale/activeToken 等状态。
-- motion/untokenized-spring   除 motion.js 外 mk/tune 不得使用数字字面量弹簧参数。
+- motion/untokenized-spring   除 motion.js 外 mk/tune/acquire 不得使用数字字面量弹簧参数。
 - deps/swift-framework-boundary  GboardCore 禁用 AppKit/WebKit/UIKit，GboardSystem 禁用 WebKit，
                               共享过渡/材质/帧动画文件不得引用 DesktopBoard。
 - bridge/execute-bypass       client.execute 仅允许传输层模块与非数据命令（webReady/reportRuntimeError）。
+- contracts/motion-contract-coverage  采用公共动效接口（acquire）的模块，共享动效契约测试套件必须存在。
+                              采用方集合由源码推导（非 motion.js 内的 .acquire( 调用），覆盖集合由
+                              Tests/WebUI/*.test.mjs 的导入推导；不手工维护组件平行清单。
 
 存量偏差记录在 scripts/architecture-baseline.json，键为 (rule, file, anchor)；
 anchor 使用函数名/导入目标/调用参数等稳定标识，行号只出现在失败信息里。
@@ -43,6 +46,7 @@ RULE_DESCRIPTIONS = {
     'motion/untokenized-spring': '在 motion.js 之外用数字字面量指定弹簧参数',
     'deps/swift-framework-boundary': 'Swift 模块导入了超出目录边界的框架或引用了越界符号',
     'bridge/execute-bypass': '业务模块绕过 nativeCommand 包装直接调用 client.execute',
+    'contracts/motion-contract-coverage': '采用公共动效接口的模块缺少共享动效契约测试套件',
 }
 
 # 候选层映射（盘点文档 §3.1），归属待维护者确认：数据/传输层置于公共机制之上、基础组件之下。
@@ -115,6 +119,7 @@ ENGINE_STATE_WRITE = re.compile(
 ENGINE_SET_OP = re.compile(r'\bengine\s*\.\s*(springs|frameHooks)\s*\.\s*(add|delete)\b')
 MK_CALL = re.compile(r'\bmk\s*\(')
 TUNE_CALL = re.compile(r'\btune\s*\(')
+ACQUIRE_CALL = re.compile(r'\.\s*acquire\s*\(')
 CLIENT_EXECUTE = re.compile(r'\bclient\s*\.\s*execute\s*\(')
 JS_IMPORT = re.compile(r'\bfrom\s*[\'"]([^\'"\n]+)[\'"]|\bimport\s*(?:\(\s*)?[\'"]([^\'"\n]+)[\'"]')
 NUMBER_LITERAL = re.compile(r'^-?\d+(?:\.\d+)?$')
@@ -332,7 +337,7 @@ def normalize_params(text: str) -> str:
 
 
 def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], starts: list[int],
-                   violations: list[Violation]) -> None:
+                   violations: list[Violation], adopters: list[tuple[str, int]]) -> None:
     stripped = strip_js_noise(source)
 
     def fn(line: int) -> str:
@@ -375,6 +380,19 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
                 violations.append(Violation(
                     'motion/untokenized-spring', rel, anchor, line,
                     f'{label} 调用使用未令牌化弹簧参数 {params}；请在 WebUI/modules/motion.js TOKENS 定义语义令牌后引用'))
+        for m in ACQUIRE_CALL.finditer(stripped):
+            line = line_of(starts, m.start())
+            adopters.append((rel, line))
+            args = split_call_args(stripped, m.end() - 1)
+            if not args:
+                continue
+            literal = re.search(r'params\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]', args[0])
+            if not literal:
+                continue
+            params = f"({normalize_params(literal.group(1))},{normalize_params(literal.group(2))})"
+            violations.append(Violation(
+                'motion/untokenized-spring', rel, f'{fn(line)}:{params}', line,
+                f'acquire 调用使用未令牌化弹簧参数 {params}；请在 WebUI/modules/motion.js TOKENS 定义语义令牌后引用'))
 
     for m in CLIENT_EXECUTE.finditer(stripped):
         line = line_of(starts, m.start())
@@ -427,6 +445,7 @@ def scan_swift_file(rel: str, source: str, violations: list[Violation]) -> None:
 def scan_tree(root: Path) -> tuple[list[Violation], list[str]]:
     violations: list[Violation] = []
     errors: list[str] = []
+    adopters: list[tuple[str, int]] = []
     webui_dir = root / 'WebUI'
     sources_dir = root / 'Sources'
     js_files = [p for p in sorted(webui_dir.rglob('*.js'))
@@ -442,12 +461,42 @@ def scan_tree(root: Path) -> tuple[list[Violation], list[str]]:
         stripped = strip_js_noise(source)
         starts = line_starts(stripped)
         frames = collect_function_frames(stripped)
-        scan_js_module(rel, source, frames, starts, violations)
+        scan_js_module(rel, source, frames, starts, violations, adopters)
     if sources_dir.is_dir():
         for path in sorted(sources_dir.rglob('*.swift')):
             rel = path.relative_to(root).as_posix()
             scan_swift_file(rel, path.read_text(), violations)
+    covered = test_imported_modules(root)
+    for rel, line in adopters:
+        if MOTION_OWNER in covered:
+            continue
+        violations.append(Violation(
+            'contracts/motion-contract-coverage', rel, 'shared-motion-contract-suite', line,
+            f'{rel} 采用公共动效接口，但共享动效契约测试套件缺失：'
+            'Tests/WebUI/*.test.mjs 需有测试导入 WebUI/modules/motion.js 并覆盖重定目标与生命周期契约'))
     return violations, errors
+
+
+def test_imported_modules(root: Path) -> set[str]:
+    """推导契约覆盖集合：Tests/WebUI/*.test.mjs 直接导入的 WebUI 模块。"""
+    covered: set[str] = set()
+    tests_dir = root / 'Tests' / 'WebUI'
+    if not tests_dir.is_dir():
+        return covered
+    for path in sorted(tests_dir.glob('*.test.mjs')):
+        source = path.read_text()
+        for m in JS_IMPORT.finditer(source):
+            target = m.group(1) or m.group(2)
+            if not target.startswith('.'):
+                continue
+            resolved = Path(os.path.normpath(path.parent.joinpath(target)))
+            try:
+                rel_resolved = resolved.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if rel_resolved.startswith('WebUI/'):
+                covered.add(rel_resolved)
+    return covered
 
 
 def load_baseline(path: Path) -> tuple[dict[tuple[str, str, str], dict], list[str]]:
@@ -579,6 +628,16 @@ def self_test() -> bool:
         'WebUI/modules/motion.js': 'export const TOKENS = { cardPosition: [300, 30] };\nexport const mk = (x, params) => x;\nexport const tune = (s, k, c) => s;\n',
         'WebUI/modules/focus-card.js': "import { TOKENS, mk, tune } from './motion.js';\nconst a = mk(1, TOKENS.cardPosition);\nconst b = tune(a, ...TOKENS.cardPosition);\n",
     }, None, [], 'untokenized valid')
+    expect({
+        'WebUI/modules/motion.js': 'export const TOKENS = { soft: [260, 24] };\nexport const engine = { acquire: s => s };\n',
+        'WebUI/modules/state.js': "import { TOKENS, engine } from './motion.js';\nconst rail = engine.acquire({ value: 1, params: [360, 24] });\n",
+    }, None, ['new violation: [motion/untokenized-spring] WebUI/modules/state.js', '(360,24)'],
+       'untokenized acquire invalid')
+    expect({
+        'WebUI/modules/motion.js': 'export const TOKENS = { soft: [260, 24] };\nexport const engine = { acquire: s => s };\n',
+        'WebUI/modules/state.js': "import { TOKENS, engine } from './motion.js';\nconst rail = engine.acquire({ value: 1, params: TOKENS.soft });\n",
+        'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
+    }, None, [], 'untokenized acquire valid (TOKENS)')
 
     # deps/swift-framework-boundary
     expect({
@@ -607,6 +666,18 @@ def self_test() -> bool:
         'WebUI/modules/native-state.js': "client.execute(command);\n",
         'WebUI/modules/app.js': "client.execute('webReady', {});\n",
     }, None, [], 'bridge valid')
+
+    # contracts/motion-contract-coverage：采用公共动效接口的模块要求共享契约套件存在（由测试导入推导）。
+    adopter_files = {
+        'WebUI/modules/motion.js': 'export const TOKENS = { soft: [260, 24] };\nexport const engine = { acquire: s => s };\n',
+        'WebUI/modules/state.js': "import { TOKENS, engine } from './motion.js';\nconst rail = engine.acquire({ value: 1, params: TOKENS.soft });\n",
+    }
+    expect(dict(adopter_files), None,
+           ['new violation: [contracts/motion-contract-coverage] WebUI/modules/state.js',
+            'shared-motion-contract-suite'], 'contract coverage invalid (no suite)')
+    expect({**adopter_files,
+            'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
+           }, None, [], 'contract coverage valid (suite imports motion)')
 
     # 基线元数据校验：空 reason/issue、未知规则、重复条目都必须失败。
     expect({

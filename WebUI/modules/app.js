@@ -164,7 +164,7 @@ document.getElementById('btnReset').addEventListener('click', async () => {
   setTheme(boardState.store.prefs.theme);
   resetBoardFrame();
   refreshCalendar();
-  railPress.x = railPress.t = 1; railPress.v = 0;
+  railPress.settle(1);
 
   ui.editorDraft = null;
   ui.lastAction = 'reset-seed';
