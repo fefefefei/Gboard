@@ -270,27 +270,6 @@
     },
     {
       "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/app.js",
-      "anchor": "top-level:railPress.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#92"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/app.js",
-      "anchor": "top-level:railPress.v",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#92"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/app.js",
-      "anchor": "top-level:railPress.x",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#92"
-    },
-    {
-      "rule": "motion/direct-spring-write",
       "file": "WebUI/modules/desktop-board.js",
       "anchor": "renderViewMotion:engine.springs.delete",
       "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
@@ -307,13 +286,6 @@
       "rule": "motion/direct-spring-write",
       "file": "WebUI/modules/desktop-board.js",
       "anchor": "switchWindowView:outgoing.spring.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#101"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/desktop-board.js",
-      "anchor": "switchWindowView:railPress.t",
       "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
       "issue": "#101"
     },
@@ -426,20 +398,6 @@
       "rule": "motion/direct-spring-write",
       "file": "WebUI/modules/focus-card.js",
       "anchor": "reset:engine.springs.delete",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#102"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/focus-card.js",
-      "anchor": "setActiveCol:railPress.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#102"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/focus-card.js",
-      "anchor": "setActiveCol:railPress.v",
       "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
       "issue": "#102"
     },
@@ -596,13 +554,6 @@
       "anchor": "step:scroll.x",
       "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
       "issue": "#105"
-    },
-    {
-      "rule": "motion/direct-spring-write",
-      "file": "WebUI/modules/overview.js",
-      "anchor": "renderOverview:railPress.t",
-      "reason": "存量：业务/领域模块直接写弹簧字段或增删 engine.springs/frameHooks（盘点 §2.2），待公共动效接口落地后随迁移票删除",
-      "issue": "#92"
     },
     {
       "rule": "motion/direct-spring-write",

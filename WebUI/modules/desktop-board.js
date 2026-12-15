@@ -50,7 +50,7 @@ function renderCurrentView() {
 }
 
 function switchWindowView(nextView) {
-  railPress.t = 1;
+  railPress.retarget(1);
   if (viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
   if (nextView === ui.view) return;
   const prevView = ui.view;

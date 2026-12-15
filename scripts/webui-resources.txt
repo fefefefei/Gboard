@@ -9,6 +9,7 @@ modules/bell-button.js
 modules/board-calendar.js
 modules/board-client.js
 modules/calendar.js
+modules/design-tokens.js
 modules/desktop-board.js
 modules/environment.js
 modules/editor-save.js
@@ -59,3 +60,4 @@ styles/tokens.css
 vendor/markdown-it-14.1.0.min.js
 vendor/markdown-it-LICENSE
 vendor/useanimations-calendar-LICENSE
+styles/tokens.generated.css
