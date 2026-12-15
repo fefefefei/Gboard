@@ -51,17 +51,11 @@ const freshArchive = ({ execute }) => {
   };
   const container = new StubElement('div');
   root.appendChild(container);
-  // StubElement 不解析 innerHTML：清理按钮作为真实子元素预先挂载，供 renderArchiveView 绑定
-  const purge = new StubElement('button');
-  purge.setAttribute('data-purge-archive', '');
-  const prog = new StubElement('circle');
-  prog.classList.add('hold-ring-prog');
-  prog.setAttribute('r', '16.5');
-  purge.appendChild(prog);
-  container.appendChild(purge);
+  // 替身已支持 innerHTML 解析：清理按钮由 renderArchiveView 渲染后从解析树中获取。
   viewState.activePane = container;
   ui.view = 'archive';
   renderArchiveView(container, { execute });
+  const purge = container.querySelector('[data-purge-archive]');
   return { container, purge };
 };
 
@@ -86,7 +80,8 @@ test('归档箱清理确认即提交：阈值瞬间执行命令，反馈窗口�
     assert.equal(viewState.confirmFeedbacks, 1, '反馈窗口走完但提交未终结时反馈保持');
     resolvePurge();
     await new Promise(resolve => setImmediate(resolve));
-    tick(0.1);
+    // 替身已解析 innerHTML：整箱补位退场真实播放，给足弹簧收敛时间。
+    tick(0.6);
     assert.equal(viewState.confirmFeedbacks, 0, '提交与退场都完成后确认反馈计数归零');
   } finally {
     viewState.confirmFeedbacks = 0;

@@ -2,7 +2,7 @@
 // 不复制组件实现；脚本化操作经 ctx.later（公共机制 after + 用例代守卫），受慢放与暂停控制。
 import { TOKENS, engine, f2, mk } from '../modules/motion.js';
 import { boardState, railPress, ui, viewState } from '../modules/state.js';
-import { ICONS } from '../modules/icons.js';
+import { EVENT_TYPES, ICONS } from '../modules/icons.js';
 import { getTag, getTagIconSvg, renderTagBadgeHtml } from '../modules/tag.js';
 import { escapeHtml } from '../modules/event-note.js';
 import { renderOverview } from '../modules/overview.js';
@@ -19,6 +19,7 @@ import { disposeViewEffects } from '../modules/view-effects.js';
 import { nativeCommand } from '../modules/native-state.js';
 import { simNow } from '../modules/environment.js';
 import { buttonHtml, mountButton } from '../modules/button.js';
+import { mountSegmented, mountToggleSwitch, renderToggleSwitchHtml } from '../modules/segmented-control.js';
 
 const pointer = (type, target) => target.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true }));
 
@@ -322,6 +323,50 @@ function mountBaseButton(stage, ctx) {
   return { reset() { mounts.forEach(mount => mount.destroy()); } };
 }
 
+function mountSelection(stage, ctx) {
+  stage.innerHTML = `
+    <div class="sc-demo-grid">
+      <div class="sc-demo-cell sc-demo-wide">
+        <div class="seg-pills" role="group" aria-label="外观（互斥选择）"></div>
+        <span class="sc-demo-label">互斥选择：点击已选中项为无操作</span>
+      </div>
+      <div class="sc-demo-cell">
+        ${renderToggleSwitchHtml(EVENT_TYPES, { label: '事件类型（二态开关）' })}
+        <span class="sc-demo-label">二态开关：任意点击切换状态</span>
+      </div>
+    </div>
+    <p class="sc-log-note">最新选择立即成为指示器目标；重复同步相同状态不重播；键盘 Tab + Space/Enter 与鼠标同规则。快速反向脚本见下方用例。</p>`;
+  const group = stage.querySelector('[aria-label="外观（互斥选择）"]');
+  group.innerHTML = [['深色', 'dark'], ['浅色', 'light'], ['跟随系统', 'system']].map(([text, value]) =>
+    `<button type="button" class="seg-pill" data-value="${value}" aria-pressed="false">${text}</button>`).join('');
+  group.querySelector('[data-value="dark"]').classList.add('on');
+  let switchValue = 'once';
+  const switchEl = stage.querySelector('[role="switch"]');
+  const selection = mountSegmented(group, {
+    onSelect: key => ctx.log('select', `互斥选择 → ${key}`)
+  });
+  const toggle = mountToggleSwitch(switchEl, EVENT_TYPES, () => switchValue, next => {
+    switchValue = next;
+    ctx.log('toggle', `二态开关 → ${next}（${EVENT_TYPES[next].label}）`);
+  });
+  ctx.script('快速反向：深色→浅色途中返回深色', () => {
+    const light = group.querySelector('[data-value="light"]');
+    ctx.later(0.08, () => light.click());
+    ctx.later(0.2, () => group.querySelector('[data-value="dark"]').click());
+  });
+  ctx.script('跨目标连续切换：深色→浅色→跟随系统', () => {
+    ctx.later(0.08, () => group.querySelector('[data-value="light"]').click());
+    ctx.later(0.16, () => group.querySelector('[data-value="system"]').click());
+    ctx.later(0.24, () => group.querySelector('[data-value="dark"]').click());
+  });
+  ctx.script('二态开关快速连打', () => {
+    ctx.later(0.08, () => switchEl.click());
+    ctx.later(0.16, () => switchEl.click());
+    ctx.later(0.24, () => switchEl.click());
+  });
+  return { reset() { selection.dispose(); toggle.dispose(); group.querySelector('[data-value="dark"]').classList.add('on'); group.querySelectorAll('.seg-pill').forEach(o => o.setAttribute('aria-pressed', String(o.dataset.value === 'dark'))); switchValue = 'once'; toggle.sync(); } };
+}
+
 const CASES = {
   overview: mountOverview,
   hold: mountHold,
@@ -332,7 +377,8 @@ const CASES = {
   dial: mountDial,
   clock: mountClock,
   'tag-orb': mountTagOrb,
-  'base-button': mountBaseButton
+  'base-button': mountBaseButton,
+  selection: mountSelection
 };
 
 export function mountCase(id, stage, ctx) {

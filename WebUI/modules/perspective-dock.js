@@ -1,10 +1,11 @@
 import { ICONS } from './icons.js';
-import { TOKENS, clamp, engine, f2, mk, tune } from './motion.js';
+import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { renderInspectorOnly } from './inspector.js';
 import { ui } from './state.js';
 
 let perspectiveDock;
 function mountPerspectiveDock({ switchWindowView }) {
+  if (perspectiveDock) perspectiveDock.dispose();
   const VIEWS = [
     { key: 'overview', label: '今日', icon: ICONS.overview },
     { key: 'plans', label: '计划', icon: ICONS.calendar },
@@ -37,60 +38,60 @@ function mountPerspectiveDock({ switchWindowView }) {
   const btns = [...baseIcons.children];
   const tops = [...topIcons.children];
 
-  const L = mk(cx(0) - TAB / 2, TOKENS.dockLead);
-  const R = mk(cx(0) + TAB / 2, TOKENS.dockLead);
-  const W = mk(COL_W, TOKENS.dockOpenW);
-  const stripX = mk(0, TOKENS.dockOpenW);
-  const pops = btns.map(() => mk(1, TOKENS.dockPop));
+  const L = engine.acquire({ value: cx(0) - TAB / 2, params: TOKENS.dockLead });
+  const R = engine.acquire({ value: cx(0) + TAB / 2, params: TOKENS.dockLead });
+  const W = engine.acquire({ value: COL_W, params: TOKENS.dockOpenW });
+  const stripX = engine.acquire({ value: 0, params: TOKENS.dockOpenW });
+  const pops = btns.map(() => engine.acquire({ value: 1, params: TOKENS.dockPop }));
+  const idle = engine.acquire({ value: 0, params: TOKENS.dockClose });
 
   let active = 0;
   let expanded = false;
   let hoverIdx = -1;
-  let idleTimer = null;
   let layoutW = COL_W;
   btns[active].setAttribute('aria-selected', 'true');
 
+  const impulse = (handle, delta) => {
+    if (!delta) return;
+    handle.cancel();
+    handle.retarget(handle.t, { velocity: handle.v + delta });
+  };
+
+  // 空闲收起是转换作用域会话：重新计时即作废上一次会话，其延迟回调随之失效
   function resetIdleTimer() {
-    if (idleTimer) clearTimeout(idleTimer);
+    idle.cancel();
     if (!expanded) return;
-    idleTimer = setTimeout(() => {
-      setExpanded(false);
-    }, 3000 / engine.timeScale);
+    idle.retarget(1);
+    idle.after(TOKENS.dockIdle, () => setExpanded(false));
   }
 
   function moveIndicator(i) {
     const center = cx(i);
     const dir = Math.sign(center - (L.x + R.x) / 2);
-    if (dir === 0) { tune(L, 600, 44); tune(R, 600, 44); }
-    else {
-      const [l, r] = dir > 0 ? [TOKENS.dockTrail, TOKENS.dockLead] : [TOKENS.dockLead, TOKENS.dockTrail];
-      tune(L, ...l); tune(R, ...r);
-    }
-    L.t = center - TAB / 2;
-    R.t = center + TAB / 2;
+    const [leftParams, rightParams] = dir === 0
+      ? [TOKENS.dockSnap, TOKENS.dockSnap]
+      : dir > 0 ? [TOKENS.dockTrail, TOKENS.dockLead] : [TOKENS.dockLead, TOKENS.dockTrail];
+    L.retarget(center - TAB / 2, { params: leftParams });
+    R.retarget(center + TAB / 2, { params: rightParams });
   }
 
   function setExpanded(v) {
-    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    idle.cancel();
     if (v === expanded) return;
     expanded = v;
     dock.classList.toggle('expanded', v);
     if (!v) hoverIdx = -1;
     if (v) {
-      tune(W, ...TOKENS.dockOpenW);
-      tune(stripX, ...TOKENS.dockOpenW);
-      W.t = EXP_W;
-      stripX.t = 0;
-      engine.activeToken = '--dock-open-w(340,21)';
+      W.retarget(EXP_W, { params: TOKENS.dockOpenW });
+      stripX.retarget(0, { params: TOKENS.dockOpenW });
+      engine.setActiveToken('--dock-open-w(340,21)');
       resetIdleTimer();
     } else {
-      tune(W, ...TOKENS.dockClose);
-      tune(stripX, ...TOKENS.dockStripClose);
-      W.t = COL_W;
-      stripX.t = -active * (TAB + GAP);
-      engine.activeToken = '--dock-close(340,21)';
+      W.retarget(COL_W, { params: TOKENS.dockClose });
+      stripX.retarget(-active * (TAB + GAP), { params: TOKENS.dockStripClose });
+      engine.setActiveToken('--dock-close(340,21)');
     }
-    pops[active].v -= 2.2;
+    impulse(pops[active], -2.2);
     renderInspectorOnly();
   }
 
@@ -98,13 +99,13 @@ function mountPerspectiveDock({ switchWindowView }) {
     i = clamp(i, 0, N - 1);
     active = i;
     moveIndicator(i);
-    pops[i].v -= 3.2;
+    impulse(pops[i], -3.2);
     btns.forEach((b, j) => b.setAttribute('aria-selected', j === i));
     switchWindowView(VIEWS[i].key);
     if (expanded && keepOpen) {
       resetIdleTimer();
     } else if (!expanded) {
-      stripX.t = -active * (TAB + GAP);
+      stripX.retarget(-active * (TAB + GAP));
     }
   }
 
@@ -185,6 +186,11 @@ function mountPerspectiveDock({ switchWindowView }) {
       if (idx >= 0) selectIndex(idx, keepOpen);
     },
     frameRender,
+    dispose() {
+      [L, R, W, stripX, idle, ...pops].forEach(handle => handle.release());
+    },
+    // 只读运动观察：供行为测试与展示环境查看当前值、速度、目标与转换状态
+    inspect: () => ({ L, R, W, stripX, pops, idle }),
     telemetry: () => ({ w: W.x, stripX: stripX.x, expanded })
   };
 
