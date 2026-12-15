@@ -4,6 +4,7 @@ import { createEventDraft } from './event-draft.js';
 import { simNow } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
+import { startEditorSave } from './editor-save.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { EVENT_TYPES, ICONS } from './icons.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
@@ -25,19 +26,6 @@ function openUnifiedEditor({ ruleId, eventId } = {}) {
   const event = boardState.store.events.find(item => item.id === eventId);
   ui.editorDraft = createEventDraft({ rule, event, tagId: getTag(rule?.tagId || event?.tagId).id, now: simNow });
   onSwitchView('editor');
-}
-
-const savingDrafts = new WeakSet();
-async function saveEditor(draft, prepared) {
-  if (savingDrafts.has(draft)) return;
-  savingDrafts.add(draft);
-  try { await nativeCommand(prepared.command, prepared.payload); }
-  catch (error) { savingDrafts.delete(draft); reportNativeError(error); return; }
-  if (ui.editorDraft !== draft) return;
-  ui.activeCol = 'pending';
-  ui.editorDraft = null;
-  if (prepared.target === 'overdue') onSwitchView(prepared.target);
-  else perspectiveDock.selectKey(prepared.target);
 }
 
 function renderEditorView(container) {
@@ -90,6 +78,45 @@ function renderEditorView(container) {
     container.querySelector('[aria-invalid]')?.removeAttribute('aria-invalid');
   }
 
+  function setSaveBusy(busy) {
+    const button = container.querySelector('#btnEditorSave');
+    button.disabled = busy;
+    if (busy) button.setAttribute('aria-busy', 'true');
+    else button.removeAttribute('aria-busy');
+  }
+
+  function showSaveError(message) {
+    ui.lastAction = `error:${message}`;
+    if (!error.isConnected) return reportNativeError(new Error(message));
+    error.textContent = message;
+    error.hidden = false;
+  }
+
+  // 保存经写入契约（save-commit）：失败/结果未知时保留草稿与操作身份，可去重重试
+  function saveEditor(prepared) {
+    clearError();
+    const saved = prepared.command === 'saveRule' ? prepared.payload.rule : prepared.payload.event;
+    startEditorSave({
+      draft,
+      prepared,
+      send: () => nativeCommand(prepared.command, prepared.payload),
+      verify: async () => {
+        const state = await nativeCommand('syncCalendar');
+        const records = prepared.command === 'saveRule' ? state.rules : state.events;
+        return records.some(record => record.id === saved.id);
+      },
+      editorOpen: () => ui.editorDraft === draft,
+      onNavigate: target => {
+        ui.activeCol = 'pending';
+        ui.editorDraft = null;
+        if (target === 'overdue') onSwitchView(target);
+        else perspectiveDock.selectKey(target);
+      },
+      onError: showSaveError,
+      onBusyChange: setSaveBusy
+    });
+  }
+
   function editNote() {
     notePreview.hidden = true;
     noteEl.hidden = false;
@@ -134,7 +161,7 @@ function renderEditorView(container) {
       field?.focus();
       return;
     }
-    saveEditor(draft, prepared);
+    saveEditor(prepared);
   });
 
   renderTagPickerSection(draft);

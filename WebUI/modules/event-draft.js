@@ -43,6 +43,9 @@ function createEventDraft({ rule, event, tagId = rule?.tagId || event?.tagId || 
     if (state.notifyRecurring && !state.recurringRemindTime) state.recurringRemindTime = state.scheduleTime || '09:00';
   }
   const error = (field, message) => ({ error: { field, message } });
+  // 重试沿用首次生成的记录 id，保证同一意图的可去重重试（ADR-0006）
+  const operationIds = {};
+  const operationId = slot => operationIds[slot] ||= id();
   const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   const validDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(new Date(value + 'T00:00:00').getTime()) && formatYMD(new Date(value + 'T00:00:00')) === value;
   function prepareSave() {
@@ -60,9 +63,9 @@ function createEventDraft({ rule, event, tagId = rule?.tagId || event?.tagId || 
     if (d.type === 'rule') {
       const schedule = { kind: d.scheduleKind, weekdays: d.scheduleKind === 'weekly' ? [...d.scheduleWeekdays] : [], time: d.scheduleTime };
       if (d.notifyRecurring) schedule.remindTime = d.recurringRemindTime;
-      return { command: 'saveRule', payload: { rule: { id: d.ruleId || id(), title: common.title, defaultNote: common.note, tagId: common.tagId, schedule, reminderLevel: d.notifyRecurring ? 'alert' : 'silent' } }, target: 'plans' };
+      return { command: 'saveRule', payload: { rule: { id: d.ruleId || operationId('rule'), title: common.title, defaultNote: common.note, tagId: common.tagId, schedule, reminderLevel: d.notifyRecurring ? 'alert' : 'silent' } }, target: 'plans' };
     }
-    const output = { ...common, id: d.eventId || id() };
+    const output = { ...common, id: d.eventId || operationId('event') };
     if (d.type === 'instance') {
       const day = original.scheduledAt.slice(0, 10);
       output.scheduledAt = d.scheduleTime ? `${day}T${d.scheduleTime}:00` : day;

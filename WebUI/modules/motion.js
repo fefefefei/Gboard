@@ -120,6 +120,7 @@ function createMotionEngine({ reduceMotion = false } = {}) {
     engine.frameHooks.add(fn);
     return () => engine.frameHooks.delete(fn);
   };
+  engine.setActiveToken = token => { engine.activeToken = String(token); };
 
   engine.acquire = ({ value = 0, params = [400, 30], range = null } = {}) => {
     const [k, c] = params;

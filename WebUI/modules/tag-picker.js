@@ -6,7 +6,13 @@ import { syncTransient, viewDisposers } from './view-effects.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
+import { createTagWrites, tagRemovedFrom, tagWrittenIn } from './tag-save.js';
 import { TOKENS, clamp, engine, f2, mk } from './motion.js';
+
+// 提交中同一 Tag 的再次写入（重复提交或删除冲突）按 ADR-0006 拦截并反馈
+const TAG_WRITE_BUSY_MESSAGE = '该 Tag 正在保存中，请稍后再试';
+// 登记 Tag 写入的身份与互斥：跨 Picker 实例按记录 id 生效（写入独立于组件生命周期）
+const tagWrites = createTagWrites();
 
 const TAG_PICKER = {
   size: 32, gap: 8, padY: 8, scale: 1.3, radius: 46, lightness: 58,
@@ -161,18 +167,33 @@ function renderTagPickerSection(draft) {
     }
   }
 
-  async function commit(tag) {
-    if (!root.isConnected) return;
-    await nativeCommand('upsertTag', { tag });
-    draft.change({ field: 'tagId', value: tag.id });
-    ui.syncTagPicker?.();
-    renderInspectorOnly();
+  // 写入契约（save-commit）：成功才选中新 Tag；飞行中保留用户更新过的选择；卸载不丢弃已确认写入
+  function commit(tag) {
+    const selectedBefore = draft.snapshot().tagId;
+    const proceed = tagWrites.start({
+      id: tag.id,
+      send: () => nativeCommand('upsertTag', { tag }),
+      verify: async () => tagWrittenIn(await nativeCommand('syncCalendar'), tag),
+      onCommitted: () => {
+        if (draft.snapshot().tagId === selectedBefore) draft.change({ field: 'tagId', value: tag.id });
+        ui.syncTagPicker?.();
+        renderInspectorOnly();
+      },
+      onError: message => reportNativeError(new Error(message))
+    });
+    if (!proceed) reportNativeError(new Error(TAG_WRITE_BUSY_MESSAGE));
   }
 
-  async function deleteTag(el) {
+  function deleteTag(el) {
     const id = el.dataset.tagId;
-    try { await nativeCommand('deleteTag', { id }); ui.syncTagPicker?.(); renderInspectorOnly(); }
-    catch (error) { el.classList.remove('dragging-origin'); reportNativeError(error); }
+    const proceed = tagWrites.start({
+      id,
+      send: () => nativeCommand('deleteTag', { id }),
+      verify: async () => tagRemovedFrom(await nativeCommand('syncCalendar'), id),
+      onCommitted: () => { ui.syncTagPicker?.(); renderInspectorOnly(); },
+      onError: message => { el.classList.remove('dragging-origin'); reportNativeError(new Error(message)); }
+    });
+    if (!proceed) { el.classList.remove('dragging-origin'); reportNativeError(new Error(TAG_WRITE_BUSY_MESSAGE)); }
   }
 
   const onWheel = e => {
