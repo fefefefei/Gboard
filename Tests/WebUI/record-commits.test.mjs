@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, archiveClearedIn } from '../../WebUI/modules/record-commits.js';
+import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, recordRestoredIn, archiveClearedIn } from '../../WebUI/modules/record-commits.js';
 
 // Record 提交写入契约测试：Seam 为 createRecordCommits 公开接口（注入 execute/schedule 替身，
 // 时钟为外部边界）。观察确认即提交、同记录重复拦截、无关记录并行、明确失败/结果未知与核对重发。
@@ -151,7 +151,26 @@ test('核对纯函数：打卡看 completedAt，归档看 status，清理看消�
   assert.equal(recordArchivedIn(state, 'open'), false);
   assert.equal(recordPurgedFrom(state, 'gone'), true);
   assert.equal(recordPurgedFrom(state, 'done'), false);
+  assert.equal(recordRestoredIn(state, 'open'), true);
+  assert.equal(recordRestoredIn(state, 'gone'), false);
+  assert.equal(recordRestoredIn(state, 'done'), false, '已完成的记录尚未恢复');
+  assert.equal(recordRestoredIn(state, 'archived'), false, '已归档的记录尚未恢复');
   assert.equal(archiveClearedIn(state), false);
   assert.equal(archiveClearedIn({ buckets: { archiveRecords: [], archiveCompleted: [] } }), true);
   assert.equal(archiveClearedIn(undefined), true, '无归档数据视作已清空');
+});
+
+test('核对纯函数：恢复看 Event 回到 open、Rule 回到 active', () => {
+  const state = {
+    events: [
+      { id: 'undone', status: 'open', completedAt: null },
+      { id: 'done', status: 'completed', completedAt: '2026-12-03T10:00:00' },
+      { id: 'archived', status: 'archived', completedAt: null }
+    ],
+    rules: [{ id: 'active-rule', status: 'active' }, { id: 'archived-rule', status: 'archived' }]
+  };
+  assert.equal(recordRestoredIn(state, 'undone'), true, '恢复后的 Event 以 open 状态落库');
+  assert.equal(recordRestoredIn(state, 'active-rule'), true, '恢复后的 Rule 以 active 状态落库');
+  assert.equal(recordRestoredIn(state, 'done'), false);
+  assert.equal(recordRestoredIn(state, 'archived-rule'), false);
 });

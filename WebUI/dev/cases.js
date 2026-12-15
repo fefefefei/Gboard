@@ -104,16 +104,17 @@ function mountHold(stage, ctx) {
       <div class="sc-demo-cell">${renderHoldConfirmBtnHtml({ variant: 'complete', label: '长按确认（禁用）' })}
         <span class="sc-demo-label">disabled</span></div>
     </div>
-    <p class="sc-log-note">按住观察环形进度：阈值（0.8s）前松开即取消，达到阈值立即发起提交，反馈窗口结束后才收尾。提交为演示桩，不写任何数据。</p>`;
+    <p class="sc-log-note">对照三类领域反馈：打卡播放 Tag 色礼花（反馈窗口 540ms），归档/停用与永久清理保持中性/警示反馈（120ms）。阈值（0.8s）前松开即取消，达到阈值立即按操作身份提交，反馈窗口结束后才退场收尾。提交为演示桩，不写任何数据。</p>`;
   const buttons = [...stage.querySelectorAll('.hold-done-btn')];
-  const variantOf = btn => btn.classList.contains('archive') ? 'Hold-to-Archive' : btn.classList.contains('danger') ? '永久清理' : 'Hold-to-Complete';
+  // 变体与提交命令都读生产属性 data-hold-usage，不再按样式类分叉识别
+  const commandOf = btn => ({ complete: 'completeEvent', archive: 'archiveRecord', danger: 'purgeRecord / purgeArchive' })[btn.dataset.holdUsage] || 'unknown';
   buttons.forEach(btn => {
-    const variant = variantOf(btn);
+    const command = commandOf(btn);
     bindHoldConfirmBtn(btn, {
-      withConfetti: variant === 'Hold-to-Complete',
+      withConfetti: btn.dataset.holdUsage === 'complete',
       confettiColor,
-      onConfirm: () => ctx.log('completed', `确认即提交：${variant}（演示桩，提交已发起）`),
-      onFeedbackEnd: () => ctx.log('', `${variant}：确认反馈窗口结束，此处才是退场与收尾起点`)
+      onConfirm: () => ctx.log('completed', `确认即提交：${command}（演示桩，提交已发起）`),
+      onFeedbackEnd: () => ctx.log('', `${command}：反馈窗口结束=退场与收尾起点`)
     });
   });
   buttons.at(-1).disabled = true;

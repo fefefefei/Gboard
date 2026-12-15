@@ -678,6 +678,31 @@ final class BoardEngineTests: XCTestCase {
         XCTAssertFalse(ids(try engine.snapshot()["events"]).contains("two"))
     }
 
+    // ADR-0006：恢复/停用的重复送达报显式失败且不改写首次结果——已恢复的记录保持 open 且无 completedAt，
+    // 已停用的 Rule 保持 archived 且关联实例级联不变。WebUI 侧因此必须先核对权威数据再重发。
+    func testDuplicateRestoreAndArchiveDeliveriesReportExplicitFailureAndPreserveFirstOutcome() throws {
+        let engine = try makeEngine()
+        _ = try engine.execute(command: "saveEvent", payload: ["id": "one", "title": "One"])
+        _ = try engine.execute(command: "completeEvent", payload: ["id": "one"])
+        let restored = try engine.execute(command: "restoreRecord", payload: ["id": "one", "kind": "event"])
+        XCTAssertEqual(try XCTUnwrap((restored["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })["status"] as? String, "open")
+        XCTAssertThrowsError(try engine.execute(command: "restoreRecord", payload: ["id": "one", "kind": "event"]))
+        let afterDuplicate = try XCTUnwrap((try engine.snapshot()["events"] as? [[String: Any]])?.first { $0["id"] as? String == "one" })
+        XCTAssertEqual(afterDuplicate["status"] as? String, "open")
+        XCTAssertNil(afterDuplicate["completedAt"] as? String)
+
+        _ = try engine.execute(command: "saveRule", payload: ["id": "daily", "title": "Read", "schedule": ["kind": "daily", "time": "08:00"]])
+        let archived = try engine.execute(command: "archiveRecord", payload: ["id": "daily", "kind": "rule"])
+        XCTAssertEqual(try XCTUnwrap((archived["rules"] as? [[String: Any]])?.first { $0["id"] as? String == "daily" })["status"] as? String, "archived")
+        XCTAssertThrowsError(try engine.execute(command: "archiveRecord", payload: ["id": "daily", "kind": "rule"]))
+        let snapshot = try engine.snapshot()
+        let daily = try XCTUnwrap((snapshot["rules"] as? [[String: Any]])?.first { $0["id"] as? String == "daily" })
+        XCTAssertEqual(daily["status"] as? String, "archived")
+        let cascaded = try XCTUnwrap((snapshot["events"] as? [[String: Any]])?.filter { ($0["ruleId"] as? String) == "daily" })
+        XCTAssertEqual(cascaded.count, 1)
+        XCTAssertTrue(cascaded.allSatisfy { ($0["status"] as? String) == "archived" })
+    }
+
     private func testDate(_ value: String) throws -> Date {
         try XCTUnwrap(ISO8601DateFormatter().date(from: value + "Z"))
     }

@@ -35,6 +35,11 @@ const recordArchivedIn = (state, id) =>
 const recordPurgedFrom = (state, id) =>
   !(state?.events || []).some(event => event.id === id) && !(state?.rules || []).some(rule => rule.id === id);
 
+// 恢复/撤销完成以原生终态为准：Event 回到 open，Rule 回到 active
+const recordRestoredIn = (state, id) =>
+  (state?.events || []).some(event => event.id === id && event.status === 'open') ||
+  (state?.rules || []).some(rule => rule.id === id && rule.status === 'active');
+
 const archiveClearedIn = state => !(state?.buckets?.archiveRecords || []).length && !(state?.buckets?.archiveCompleted || []).length;
 
-export { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, archiveClearedIn };
+export { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, recordRestoredIn, archiveClearedIn };
