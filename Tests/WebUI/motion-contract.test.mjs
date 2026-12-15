@@ -391,3 +391,14 @@ test('setDebugClock 未提供的字段保持不变，默认不暂停', () => {
   assert.equal(motion.timeScale, 0.5, '空配置不改 timeScale');
   assert.equal(motion.paused, true, '空配置不改暂停状态');
 });
+
+test('onFrame 订阅每帧回调，退订后不再收到', () => {
+  const motion = engine0();
+  let frames = 0;
+  const off = motion.onFrame(() => { frames += 1; });
+  motion.advance(1 / 30);
+  assert.equal(frames, 1, '每帧恰好一次回调');
+  off();
+  motion.advance(1 / 30);
+  assert.equal(frames, 1, '退订后不再收到回调');
+});

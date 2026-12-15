@@ -18,11 +18,27 @@ import { createEventDraft } from '../modules/event-draft.js';
 import { disposeViewEffects } from '../modules/view-effects.js';
 import { nativeCommand } from '../modules/native-state.js';
 import { simNow } from '../modules/environment.js';
+import { buttonHtml, mountButton } from '../modules/button.js';
 
 const pointer = (type, target) => target.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true }));
 
 function mountOverview(stage, ctx) {
-  stage.innerHTML = '<div class="sc-board-frame"><div class="window-viewport"></div></div>';
+  stage.innerHTML = `
+    <div class="sc-board-frame">
+      <header class="sc-overview-topbar">
+        <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
+          <div id="viewDockBg" class="view-dock-bg"></div>
+          <div id="viewDockMask" class="view-dock-mask">
+            <div id="viewDockTrack" class="view-dock-track">
+              <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
+              <div id="viewInd" class="view-indicator"></div>
+              <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div class="window-viewport"></div>
+    </div>`;
   const viewport = stage.querySelector('.window-viewport');
   const pane = document.createElement('div');
   pane.className = 'view-pane';
@@ -31,6 +47,8 @@ function mountOverview(stage, ctx) {
   ui.focusedId = null;
   ui.activeCol = 'pending';
   viewState.columnEntering = false;
+  // 看板组合里 Focus Card 与 Perspective Dock 共生：点击卡片与 rail 切换都会查询 dock 展开态。
+  mountPerspectiveDock({ switchWindowView: key => ctx.log('', `switchWindowView→${key}（演示桩）`) });
   mountFocusCard({
     renderCurrentView: () => renderOverview(viewState.activePane),
     switchWindowView: key => ctx.log('', `switchWindowView→${key}（演示桩：展示环境不切换整窗视角）`),
@@ -60,7 +78,10 @@ function mountOverview(stage, ctx) {
     ctx.later(0.12, () => heads[1]?.click());
   });
   return {
-    frame: () => focusDeck.frameRender(),
+    frame: () => {
+      perspectiveDock.frameRender();
+      focusDeck.frameRender();
+    },
     reset() {
       document.removeEventListener('click', collapse);
       focusDeck.reset();
@@ -269,6 +290,35 @@ function mountTagOrb(stage, ctx) {
   return { reset() {} };
 }
 
+function mountBaseButton(stage, ctx) {
+  stage.innerHTML = `
+    <div class="sc-demo-grid">
+      ${[['默认', ''], ['主操作', 'primary'], ['警示', 'danger']].map(([label, cls]) => `
+        <div class="sc-demo-cell">${buttonHtml({ id: `scBtn${cls || 'Default'}`, className: cls, label: `${label}按钮`, icon: ICONS.check })}
+          <span class="sc-demo-label">${label}</span></div>`).join('')}
+      <div class="sc-demo-cell">${buttonHtml({ id: 'scBtnDisabled', label: '禁用按钮', icon: ICONS.check })}
+        <span class="sc-demo-label">disabled</span></div>
+    </div>
+    <p class="sc-log-note">按压缩放由公共动效机制驱动（遥测见表）。按住拖出即取消；Escape 取消按住的空格；激活仍由原生 click 触发。</p>`;
+  const mounts = [...stage.querySelectorAll('button')].map(el => mountButton(el, {
+    onActivate: () => ctx.log('completed', `激活：${el.getAttribute('aria-label')}（演示桩）`)
+  }));
+  mounts.at(-1).core.setEnabled(false);
+  ctx.script('按住 0.25s 后中途取消', () => {
+    const el = stage.querySelector('#scBtnDefault');
+    el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    ctx.later(0.25, () => el.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true })));
+  });
+  ctx.script('连续打断：按下→取消→按下→激活', () => {
+    const el = stage.querySelector('#scBtnDefault');
+    el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    ctx.later(0.12, () => el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })));
+    ctx.later(0.24, () => el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })));
+    ctx.later(0.36, () => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
+  });
+  return { reset() { mounts.forEach(mount => mount.destroy()); } };
+}
+
 const CASES = {
   overview: mountOverview,
   hold: mountHold,
@@ -278,7 +328,8 @@ const CASES = {
   'alert-switch': mountAlertSwitch,
   dial: mountDial,
   clock: mountClock,
-  'tag-orb': mountTagOrb
+  'tag-orb': mountTagOrb,
+  'base-button': mountBaseButton
 };
 
 export function mountCase(id, stage, ctx) {

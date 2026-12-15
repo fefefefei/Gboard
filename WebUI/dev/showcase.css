@@ -107,3 +107,6 @@ body {
 .sc-tag-host { height: 300px; display: flex; }
 .sc-clock-out { font-size: 22px; font-weight: 620; }
 .sc-more td { color: var(--muted); }
+
+.sc-overview-topbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px 0; min-height: 48px; }
+.sc-board-frame { display: flex; flex-direction: column; }

@@ -8,6 +8,7 @@ import { TOKENS, clamp, engine, mk } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewLayers, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
+import { mountButton } from './button.js';
 import { ICONS } from './icons.js';
 import { formatYMD, getBuckets, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
@@ -96,6 +97,8 @@ const toolSet = document.getElementById('btnToolSettings');
 const overdueBtn = document.getElementById('btnOverdueToggle');
 toolNew.innerHTML = ICONS.plus;
 toolSet.innerHTML = ICONS.settings;
+mountButton(toolNew);
+mountButton(toolSet);
 
 const secondaryViewTriggers = { editor: toolNew, settings: toolSet, overdue: overdueBtn };
 document.addEventListener('keydown', e => {

@@ -108,5 +108,14 @@ export const DEV_REGISTRY = [
     modules: ['WebUI/modules/tag.js'],
     usages: [],
     variants: ['内置默认 Tag', '自定义色 / 图标', '中性色球']
+  },
+  {
+    id: 'base-button',
+    case: 'base-button',
+    term: { en: 'Base Button', zh: '基础按钮' },
+    purpose: '顶栏入口与 Event Editor 保存等按钮类控件共享的基础交互实现；缩放运动由公共动效机制驱动，语义变体只声明操作名称与外观差异。',
+    modules: ['WebUI/modules/button.js'],
+    usages: [],
+    variants: ['默认 / 主操作 / 警示', '禁用', '键盘 Space / Enter / Escape 取消', '按住移出即取消']
   }
 ];
