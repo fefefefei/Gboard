@@ -78,3 +78,37 @@ test('new Event can be saved when the host does not expose crypto.randomUUID', (
     else delete globalThis.crypto;
   }
 });
+
+test('retries of a new Event keep the same operation identity', () => {
+  let issued = 0;
+  const draft = createEventDraft({ now, id: () => `generated-${++issued}` });
+  draft.change({ field: 'title', value: 'Read' });
+  const first = draft.prepareSave();
+  const retry = draft.prepareSave();
+  assert.equal(first.payload.event.id, 'generated-1');
+  assert.equal(retry.payload.event.id, 'generated-1');
+  assert.equal(issued, 1);
+});
+
+test('retries of a new Rule keep the same operation identity even after further edits', () => {
+  let issued = 0;
+  const draft = createEventDraft({ now, id: () => `generated-${++issued}` });
+  draft.change({ field: 'title', value: 'Write' });
+  draft.change({ field: 'type', value: 'rule' });
+  const first = draft.prepareSave();
+  assert.equal(first.payload.rule.id, 'generated-1');
+  draft.change({ field: 'title', value: 'Write daily' });
+  draft.change({ field: 'scheduleKind', value: 'weekly' });
+  draft.change({ field: 'weekday', value: 2 });
+  const retry = draft.prepareSave();
+  assert.equal(retry.payload.rule.id, 'generated-1');
+  assert.equal(retry.payload.rule.title, 'Write daily');
+  assert.equal(issued, 1);
+});
+
+test('editing an existing Event reuses its recorded id on every save', () => {
+  const draft = createEventDraft({ event: { id: 'existing', kind: 'adhoc', title: 'Old', note: '', tagId: 'default', status: 'open' }, now });
+  draft.change({ field: 'title', value: 'New' });
+  assert.equal(draft.prepareSave().payload.event.id, 'existing');
+  assert.equal(draft.prepareSave().payload.event.id, 'existing');
+});
