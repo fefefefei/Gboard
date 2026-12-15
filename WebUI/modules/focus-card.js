@@ -4,9 +4,9 @@ import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { renderInspectorOnly } from './inspector.js';
 import { getBuckets } from './calendar.js';
-import { nativeCommand, reportNativeError } from './native-state.js';
+import { nativeCommand } from './native-state.js';
 import { bindHoldConfirmBtn } from './hold-confirm.js';
-import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom } from './record-commits.js';
+import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, recordRestoredIn } from './record-commits.js';
 
 const CARD_GAP = 8;
 const TWO_COLUMN_MIN = 570;
@@ -18,8 +18,8 @@ const listItems = (el, rowsByCard) => [...el.children].flatMap(child =>
 const liveRows = container => container.items.flatMap(item => item.row && !item.row.exiting ? [item.row] : []);
 
 let focusDeck;
-function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview, execute = nativeCommand }) {
-  const recordCommits = createRecordCommits({ execute });
+function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview, execute = nativeCommand, schedule } = {}) {
+  const recordCommits = createRecordCommits({ execute, schedule });
   let rows = [];
   let listContainers = [];
   // 视觉身份映射：容器键 → { railKey, cw, rows: 卡 id → 各句柄运动快照 }，跨重渲染迁移运动与交互状态
@@ -326,12 +326,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         renderCurrentView();
       }
     };
-    const mutate = command => exitCards([card], () => {
-      nativeCommand(command, { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) }).then(() => {
-        ui.lastAction = `${command}:${row.id}`;
-        finish();
-      }).catch(error => { reportNativeError(error); renderCurrentView(); });
-    });
+    const recordId = rule?.id || ev.id;
+    const kind = rule ? 'rule' : 'event';
 
     // Hold 确认动作（打卡/归档/清理）：确认即提交，独立于组件生命周期；提交成功后反馈窗口走完
     // 再补位退场，提交终态与退场都完成才收尾渲染；明确失败立即恢复并放弃退场。
@@ -356,10 +352,10 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         onConfirm: () => {
           viewState.confirmFeedbacks += 1;
           session.ownsExit = recordCommits.start({
-            id: `${command}:${rule?.id || ev.id}`,
+            id: `${command}:${recordId}`,
             command,
-            payload: { id: rule?.id || ev.id, ...(command === 'completeEvent' ? {} : { kind: rule ? 'rule' : 'event' }) },
-            verify: verify ? async () => verify(await execute('syncCalendar', {}), rule?.id || ev.id) : null,
+            payload: { id: recordId, ...(command === 'completeEvent' ? {} : { kind }) },
+            verify: verify ? async () => verify(await execute('syncCalendar', {}), recordId) : null,
             onCommitted: () => { ui.lastAction = `${command}:${row.id}`; session.commitSettled = true; conclude(); },
             onFailed: error => giveUp(error?.message || '操作失败'),
             onUnknown: () => giveUp('操作结果未确认')
@@ -372,20 +368,58 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       });
     };
 
+    // 恢复/撤销完成走同一写入契约：点击即确认并立即提交，与补位退场并行，两路都结束才收尾。
+    // 失败或结果未确认时终态化会话并恢复原状，已在途的退场残项不得再触发收尾或重复扣减反馈。
+    const restoreCommit = btnEl => {
+      if (!btnEl) return;
+      const session = { commitSettled: false, exitSettled: false, done: false };
+      const settle = () => {
+        if (!session.commitSettled || !session.exitSettled || session.done) return;
+        session.done = true;
+        viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
+        finish();
+      };
+      const giveUp = message => {
+        if (session.done) return;
+        session.done = true;
+        viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
+        ui.lastAction = `error:${message}`;
+        renderCurrentView();
+      };
+      btnEl.addEventListener('click', event => {
+        event.stopPropagation();
+        if (session.done || recordCommits.pending(`restoreRecord:${recordId}`) || row.exiting) return;
+        viewState.confirmFeedbacks += 1;
+        session.commitSettled = false;
+        session.exitSettled = false;
+        session.done = false;
+        recordCommits.start({
+          id: `restoreRecord:${recordId}`,
+          command: 'restoreRecord',
+          payload: { id: recordId, kind },
+          verify: async () => recordRestoredIn(await execute('syncCalendar', {}), recordId),
+          onCommitted: () => { ui.lastAction = `restoreRecord:${row.id}`; session.commitSettled = true; settle(); },
+          onFailed: error => giveUp(error?.message || '恢复失败'),
+          onUnknown: () => giveUp('恢复结果未确认')
+        });
+        exitCards([card], () => { session.exitSettled = true; settle(); });
+      });
+    };
+
     const complete = card.querySelector('[data-hold-complete]');
-    holdCommit(complete, {
+    if (complete) holdCommit(complete, {
       command: 'completeEvent',
       verify: eventCompletedIn,
-      confettiColor: getTag(ev.tagId).color,
+      confettiColor: ev ? getTag(ev.tagId).color : null,
       withConfetti: true
     });
     const archive = card.querySelector('[data-hold-archive]');
-    holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
+    if (archive) holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
     card.querySelector('[data-edit-event]')?.addEventListener('click', event => {
       event.stopPropagation();
       openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
     });
-    card.querySelector('[data-restore-record]')?.addEventListener('click', event => { event.stopPropagation(); mutate('restoreRecord'); });
+    restoreCommit(card.querySelector('[data-restore-record]'));
     const purge = card.querySelector('[data-purge-record]');
     holdCommit(purge, { command: 'purgeRecord', verify: recordPurgedFrom, withConfetti: false });
   }

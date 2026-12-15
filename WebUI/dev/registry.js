@@ -26,7 +26,7 @@ export const DEV_REGISTRY = [
     purpose: '打卡、归档、停用与永久清理共用的确认手势；阈值前松开即取消，达到阈值立即提交。',
     modules: ['WebUI/modules/hold-confirm.js', 'WebUI/modules/record-components.js'],
     usages: ['Hold-to-Complete', 'Hold-to-Archive'],
-    variants: ['complete / archive / danger 变体', 'sm / lg 尺寸', '禁用态', '阈值前松手取消', '确认即提交与反馈窗口日志']
+    variants: ['complete / archive / danger 变体', '对照打卡礼花 / 归档中性 / 清理警示反馈', 'sm / lg 尺寸', '禁用态', '阈值前松手取消', '确认即提交与反馈窗口日志']
   },
   {
     id: 'hold-to-complete',
@@ -117,5 +117,14 @@ export const DEV_REGISTRY = [
     modules: ['WebUI/modules/button.js'],
     usages: [],
     variants: ['默认 / 主操作 / 警示', '禁用', '键盘 Space / Enter / Escape 取消', '按住移出即取消']
+  },
+  {
+    id: 'base-selection',
+    case: 'selection',
+    term: { en: 'Base Selection', zh: '基础选择控件' },
+    purpose: '分段选择与二态开关共用的基础选择实现：最新选择立即成为指示器目标，重复同步不重播，键盘与鼠标同规则。',
+    modules: ['WebUI/modules/segmented-control.js'],
+    usages: ['App Settings', 'Event Editor'],
+    variants: ['互斥选择（role=group）', '二态开关（role=switch）', '快速反向与跨目标连续切换', '相同状态同步不重播', '禁用项点击无效']
   }
 ];

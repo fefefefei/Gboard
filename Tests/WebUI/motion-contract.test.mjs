@@ -360,6 +360,88 @@ test('retarget 显式 velocity 覆盖是已声明的特殊能力，仅在新转�
   assert.equal(handle.v, -2, '同目标幂等调用不重复施加 velocity');
 });
 
+test('retarget 携带 params 更换弹簧参数：C⁰/C¹ 连续，新参数即时生效，同目标幂等调用忽略', () => {
+  const motion = engine0();
+  const withChange = motion.acquire({ value: 1, params: TOKENS.soft });
+  const withoutChange = motion.acquire({ value: 1, params: TOKENS.soft });
+  withChange.retarget(0.5);
+  withoutChange.retarget(0.5);
+  motion.advance(0.05);
+  assert.equal(withChange.v, withoutChange.v, '前置条件：两句柄处于同一运动状态');
+  const x0 = withChange.x;
+  const v0 = withChange.v;
+  withChange.retarget(0, { params: [150, 16] });
+  withoutChange.retarget(0);
+  assert.equal(withChange.x, x0, '换参数重定目标瞬间值连续');
+  assert.equal(withChange.v, v0, '换参数重定目标瞬间速度连续');
+  motion.advance(0.05);
+  assert.notEqual(withChange.x, withoutChange.x, '新参数立即改变后续轨迹（加速度允许改变）');
+  motion.advance(4);
+  assert.equal(withChange.x, 0, '换参数后仍稳定收敛');
+
+  const idempotent = motion.acquire({ value: 1, params: TOKENS.soft });
+  const plain = motion.acquire({ value: 1, params: TOKENS.soft });
+  idempotent.retarget(0.5);
+  plain.retarget(0.5);
+  motion.advance(0.02);
+  plain.retarget(0.5);
+  const x1 = plain.x;
+  const v1 = plain.v;
+  idempotent.retarget(0.5, { params: [150, 16] });
+  assert.equal(idempotent.x, x1, '同目标幂等调用不重启：值不变');
+  assert.equal(idempotent.v, v1, '同目标幂等调用不重启：速度不变');
+  motion.advance(4);
+  assert.equal(idempotent.x, plain.x, '幂等调用忽略 params，两句柄轨迹保持一致');
+});
+
+test('retarget params 为新转换显式声明动力学参数，同目标幂等调用不重复施加', () => {
+  const motion = engine0();
+  const overdamped = motion.acquire({ value: 0, params: TOKENS.soft });
+  overdamped.retarget(1, { params: [400, 80] });
+  for (let i = 0; i < 60; i++) {
+    motion.advance(1 / 30);
+    assert.ok(overdamped.x <= 1 + 1e-9, `声明的过阻尼参数生效后不得越过目标（x=${overdamped.x}）`);
+  }
+  assert.equal(overdamped.x, 1);
+  const soft = motion.acquire({ value: 0, params: TOKENS.soft });
+  soft.retarget(1);
+  motion.advance(0.03);
+  assert.ok(soft.active, '前置条件：软弹簧转换进行中');
+  soft.retarget(1, { params: [400, 80] });
+  const saw = [];
+  for (let i = 0; i < 60; i++) {
+    motion.advance(1 / 30);
+    saw.push(soft.x);
+  }
+  assert.ok(saw.some(x => x > 1 + 1e-9), '同目标幂等调用保留原转换与其原参数（软弹簧仍按原动力学过冲）');
+  assert.equal(soft.x, 1);
+});
+
+test('setReduceMotion 是运行中切换衰减模式的公共设置接口', () => {
+  const motion = engine0();
+  const handle = motion.acquire({ value: 0, params: TOKENS.soft });
+  handle.retarget(1.4);
+  motion.advance(0.03);
+  motion.setReduceMotion(true);
+  assert.equal(motion.reduceMotion, true, '设置接口更新减弱动态效果状态');
+  const x0 = handle.x;
+  const v0 = handle.v;
+  for (let i = 0; i < 60; i++) {
+    motion.advance(1 / 30);
+    assert.ok(handle.x <= 1.4 + 1e-9, `切换后进行中的运动不得越过目标（x=${handle.x}）`);
+  }
+  assert.equal(handle.x, 1.4);
+  assert.equal(handle.v, 0);
+  assert.ok(x0 < 1.4 && v0 !== 0, '前置条件：切换时刻运动未落位');
+  motion.setReduceMotion(false);
+  assert.equal(motion.reduceMotion, false, '可恢复常规阻尼');
+  const results = [];
+  handle.retarget(0.6, r => results.push(r));
+  motion.advance(4);
+  assert.deepEqual(results, ['completed']);
+  assert.equal(handle.x, 0.6);
+});
+
 // 开发专用可控时间（组件展示环境）：setDebugClock 是公共机制内的唯一时间控制入口。
 test('setDebugClock 调整 timeScale，advance 按比例推进模拟时间', () => {
   const motion = engine0();

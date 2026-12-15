@@ -526,28 +526,42 @@ const holdStore = {
   prefs: { theme: 'system' },
   buckets: { overviewPending: [], overviewCompleted: [], archiveRecords: [], archiveCompleted: [], overdue: [] }
 };
+const completedStore = {
+  ...holdStore,
+  events: [{ id: 'e0', title: 'A', status: 'completed', completedAt: '2026-12-03T10:00:00' }, { id: 'e1', title: 'B', status: 'completed', completedAt: '2026-12-03T10:00:00' }]
+};
+const ruleStore = {
+  ...holdStore,
+  events: [],
+  rules: [{ id: 'r1', title: 'Read', tagId: 'default', status: 'active', schedule: { kind: 'daily' } }]
+};
 const storeBackup = { ...boardState.store };
 
-const freshHoldList = ({ execute }) => {
+const freshHoldList = ({ execute, actionAttrs = ['data-hold-complete'], cardIds, store = holdStore, schedule } = {}) => {
   docRoot = installBrowserStubs().docRoot;
-  const built = buildFocusList({ root: docRoot });
+  const built = buildFocusList({ root: docRoot, cardIds });
   built.cards.forEach((entry, index) => {
-    const complete = new StubElement('button');
-    complete.setAttribute('data-hold-complete', '');
-    const prog = new StubElement('circle');
-    prog.classList.add('hold-ring-prog');
-    prog.setAttribute('r', '16.5');
-    complete.appendChild(prog);
-    entry.more.querySelector('.ex-actions').appendChild(complete);
-    entry.complete = complete;
+    entry.actions = {};
+    actionAttrs.forEach(attr => {
+      const btn = new StubElement('button');
+      btn.setAttribute(attr, '');
+      const prog = new StubElement('circle');
+      prog.classList.add('hold-ring-prog');
+      prog.setAttribute('r', '16.5');
+      btn.appendChild(prog);
+      entry.more.querySelector('.ex-actions').appendChild(btn);
+      entry.actions[attr] = btn;
+    });
+    entry.complete = entry.actions['data-hold-complete'];
   });
-  boardState.store = { ...holdStore };
+  boardState.store = { ...store };
   focusCard.mountFocusCard({
     renderCurrentView: () => built.renders.push('render'),
     switchWindowView: next => built.switches.push(next),
     openUnifiedEditor() {},
     renderOverview() {},
-    execute
+    execute,
+    schedule
   });
   built.renders = [];
   built.switches = [];
@@ -556,6 +570,18 @@ const freshHoldList = ({ execute }) => {
   focusDeck().registerContainer(built.list, built.list.dataset.list);
   return built;
 };
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+function fakeClock() {
+  const timers = [];
+  const schedule = (callback, delay) => {
+    const timer = { callback, delay, cancelled: false };
+    timers.push(timer);
+    return () => { timer.cancelled = true; };
+  };
+  return { schedule, timers };
+}
 
 test('打卡确认立即提交：阈值瞬间执行命令，反馈窗口后补位退场，提交与退场都完成才收尾渲染', async () => {
   const commands = [];
@@ -663,4 +689,150 @@ test('确认反馈播放中允许列切换：confirmFeedbacks 不再阻塞 setAc
     ui.activeCol = 'pending';
     focusDeck().reset();
   }
+});
+
+// —— 恢复/撤销完成（点击确认）与归档确认：同一 record-commits 写入契约 ——
+
+test('撤销完成点击即提交：restoreRecord 瞬间发出，提交与补位退场并行，重复点击恰一次，两路完成才收尾', async () => {
+  const commands = [];
+  let resolveRestore;
+  const built = freshHoldList({
+    actionAttrs: ['data-restore-record'],
+    store: completedStore,
+    execute: (command, payload) => {
+      commands.push({ command, payload });
+      if (command === 'restoreRecord') return new Promise(resolve => { resolveRestore = resolve; });
+      return Promise.resolve();
+    }
+  });
+  const restore = built.cards[0].actions['data-restore-record'];
+  fire(restore, 'click');
+  assert.deepEqual(commands, [{ command: 'restoreRecord', payload: { id: 'e0', kind: 'event' } }], '点击即确认即提交，不等退场');
+  assert.equal(viewState.confirmFeedbacks, 1, '点击确认反馈入账');
+
+  fire(restore, 'click');
+  assert.equal(commands.length, 1, '提交中重复点击不再发送');
+
+  tick(3);
+  assert.equal(focusDeck().hasPendingExits(), false, '退场独立稳定');
+  assert.deepEqual(built.renders, [], '退场稳定但提交未终态时不收尾');
+  resolveRestore();
+  await flush();
+  assert.deepEqual(built.renders, ['render'], '提交与退场都完成后恰一次收尾渲染');
+  assert.equal(viewState.confirmFeedbacks, 0, '确认反馈计数归零');
+  assert.equal(ui.lastAction, 'restoreRecord:e0');
+  boardState.store = { ...storeBackup };
+});
+
+test('归档箱恢复 Rule：restoreRecord 载荷携带 kind rule 并按成功收尾', async () => {
+  const commands = [];
+  const built = freshHoldList({
+    actionAttrs: ['data-restore-record'],
+    cardIds: ['rule:r1'],
+    store: ruleStore,
+    execute: (command, payload) => {
+      commands.push({ command, payload });
+      return Promise.resolve();
+    }
+  });
+  fire(built.cards[0].actions['data-restore-record'], 'click');
+  await flush();
+  tick(3);
+  assert.deepEqual(commands, [{ command: 'restoreRecord', payload: { id: 'r1', kind: 'rule' } }]);
+  assert.deepEqual(built.renders, ['render']);
+  boardState.store = { ...storeBackup };
+});
+
+test('恢复明确失败立即恢复原状：错误上报且不等待退场，残项清理后不二次收尾或重复扣减反馈', async () => {
+  const built = freshHoldList({
+    actionAttrs: ['data-restore-record'],
+    store: completedStore,
+    execute: () => Promise.reject(new Error('restore denied'))
+  });
+  fire(built.cards[0].actions['data-restore-record'], 'click');
+  await flush();
+  assert.deepEqual(built.renders, ['render'], '明确未写入立即重渲染恢复原状');
+  assert.match(ui.lastAction, /error:restore denied/);
+  assert.equal(viewState.confirmFeedbacks, 0, '失败终态化确认反馈计数');
+  tick(3);
+  assert.deepEqual(built.renders, ['render'], '退场残项不得触发第二次收尾');
+  assert.equal(viewState.confirmFeedbacks, 0, '残项清理不得重复扣减反馈');
+  boardState.store = { ...storeBackup };
+});
+
+test('恢复结果未知：超时先核对权威数据，已写入则不重发并按成功收尾', async () => {
+  const clock = fakeClock();
+  const commands = [];
+  const built = freshHoldList({
+    actionAttrs: ['data-restore-record'],
+    store: completedStore,
+    schedule: clock.schedule,
+    execute: (command, payload) => {
+      commands.push(command);
+      if (command === 'restoreRecord') return new Promise(() => {});
+      return Promise.resolve({ events: [{ id: 'e0', status: 'open', completedAt: null }], rules: [] });
+    }
+  });
+  fire(built.cards[0].actions['data-restore-record'], 'click');
+  tick(3);
+  assert.deepEqual(built.renders, [], '提交未知期间退场稳定也不收尾');
+  clock.timers[0].callback();
+  await flush();
+  tick(3);
+  assert.deepEqual(commands, ['restoreRecord', 'syncCalendar'], '核对确认已写入则不重发');
+  assert.deepEqual(built.renders, ['render'], '核对成功后收尾恰一次');
+  assert.equal(viewState.confirmFeedbacks, 0);
+  boardState.store = { ...storeBackup };
+});
+
+test('归档与打卡反馈对照：归档中性无礼花且短窗即退场，打卡礼花且反馈窗口更长', async () => {
+  const commands = [];
+  const built = freshHoldList({
+    actionAttrs: ['data-hold-complete', 'data-hold-archive'],
+    execute: (command, payload) => {
+      commands.push({ command, payload });
+      return Promise.resolve();
+    }
+  });
+  const bodyChildren = () => document.body.children.length;
+  const before = bodyChildren();
+
+  fire(built.cards[0].actions['data-hold-archive'], 'pointerdown');
+  tick(0.95);
+  assert.deepEqual(commands, [{ command: 'archiveRecord', payload: { id: 'e0', kind: 'event' } }]);
+  assert.equal(bodyChildren(), before, '归档确认不产生礼花元素');
+  tick(0.2);
+  assert.equal(focusDeck().inspect('e0').o.t, 0, '归档中性反馈窗口（120ms）结束后即补位退场');
+
+  fire(built.cards[1].actions['data-hold-complete'], 'pointerdown');
+  tick(0.95);
+  assert.deepEqual(commands[1], { command: 'completeEvent', payload: { id: 'e1' } });
+  assert.ok(bodyChildren() > before, '打卡确认播放所属 Tag 色礼花');
+  tick(0.2);
+  assert.equal(focusDeck().inspect('e1').o.t, 1, '打卡礼花反馈窗口（540ms）未走完不退场');
+
+  await flush();
+  tick(3);
+  assert.deepEqual(built.renders, ['render', 'render'], '两卡各自提交退场后各自收尾');
+  boardState.store = { ...storeBackup };
+});
+
+test('Plans 停用整条 Rule：Rule 卡归档命令携带 kind rule，身份为 rule 前缀', async () => {
+  const commands = [];
+  const built = freshHoldList({
+    actionAttrs: ['data-hold-archive'],
+    cardIds: ['rule:r1'],
+    store: ruleStore,
+    execute: (command, payload) => {
+      commands.push({ command, payload });
+      return Promise.resolve();
+    }
+  });
+  fire(built.cards[0].actions['data-hold-archive'], 'pointerdown');
+  tick(0.95);
+  assert.deepEqual(commands, [{ command: 'archiveRecord', payload: { id: 'r1', kind: 'rule' } }]);
+  await flush();
+  tick(3);
+  assert.deepEqual(built.renders, ['render'], 'Rule 停用提交与退场完成后收尾');
+  boardState.store = { ...storeBackup };
 });
