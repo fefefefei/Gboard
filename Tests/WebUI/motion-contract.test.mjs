@@ -394,6 +394,38 @@ test('retarget 携带 params 更换弹簧参数：C⁰/C¹ 连续，新参数即
   assert.equal(idempotent.x, plain.x, '幂等调用忽略 params，两句柄轨迹保持一致');
 });
 
+// 开发专用可控时间（组件展示环境）：setDebugClock 是公共机制内的唯一时间控制入口。
+test('setDebugClock 调整 timeScale，advance 按比例推进模拟时间', () => {
+  const motion = engine0();
+  motion.setDebugClock({ timeScale: 0.25 });
+  motion.advance(1);
+  assert.ok(Math.abs(motion.clock - 0.25) < 1e-9, 'advance(1) 在 0.25× 慢放下恰好推进 0.25 秒');
+  motion.setDebugClock({ timeScale: 1 });
+  motion.advance(1);
+  assert.ok(Math.abs(motion.clock - 1.25) < 1e-9, '恢复 1× 后按原速推进');
+});
+
+test('setDebugClock 暂停只拦截驱动 tick，逐步推进仍按可控时间前进', () => {
+  const motion = engine0();
+  motion.advance(1);
+  const before = motion.clock;
+  motion.setDebugClock({ paused: true });
+  assert.equal(motion.paused, true, '暂停状态经公共接口设置并可读');
+  motion.advance(1 / 30);
+  assert.ok(Math.abs((motion.clock - before) - 1 / 30) < 1e-9, '暂停下手动逐步推进一次推进一个完整步长');
+  motion.setDebugClock({ paused: false });
+  assert.equal(motion.paused, false);
+});
+
+test('setDebugClock 未提供的字段保持不变，默认不暂停', () => {
+  const motion = engine0();
+  assert.equal(motion.paused, false, '新引擎默认不暂停');
+  motion.setDebugClock({ timeScale: 0.5, paused: true });
+  motion.setDebugClock({});
+  assert.equal(motion.timeScale, 0.5, '空配置不改 timeScale');
+  assert.equal(motion.paused, true, '空配置不改暂停状态');
+});
+
 test('onFrame 订阅每帧回调，退订后不再收到', () => {
   const motion = engine0();
   let frames = 0;

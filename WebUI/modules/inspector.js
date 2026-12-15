@@ -10,13 +10,17 @@ function connectInspector({ dockTelemetry }) {
 
 function updateTelemetryLive() {
   if (!ui.inspectorOpen) return;
-  document.getElementById('telemetryToken').textContent = engine.activeToken;
+  const token = document.getElementById('telemetryToken');
+  const switcher = document.getElementById('telSwitcher');
+  if (!token || !switcher) return;
+  token.textContent = engine.activeToken;
   const st = getDockTelemetry();
-  document.getElementById('telSwitcher').textContent = `${st.w.toFixed(0)} / ${st.stripX.toFixed(0)} (${st.expanded ? 'open' : '1-icon'})`;
+  switcher.textContent = `${st.w.toFixed(0)} / ${st.stripX.toFixed(0)} (${st.expanded ? 'open' : '1-icon'})`;
 }
 
 function renderInspectorOnly() {
   const panel = document.getElementById('stateInspector');
+  if (!panel) return;
   panel.classList.toggle('open', ui.inspectorOpen);
   if (!ui.inspectorOpen) return;
   const b = getBuckets();

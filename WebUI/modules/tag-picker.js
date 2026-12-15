@@ -7,21 +7,142 @@ import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
 import { createTagWrites, tagRemovedFrom, tagWrittenIn } from './tag-save.js';
-import { TOKENS, clamp, engine, f2, mk } from './motion.js';
+import { TOKENS, clamp, engine, f2 } from './motion.js';
 
 // 提交中同一 Tag 的再次写入（重复提交或删除冲突）按 ADR-0006 拦截并反馈
 const TAG_WRITE_BUSY_MESSAGE = '该 Tag 正在保存中，请稍后再试';
 // 登记 Tag 写入的身份与互斥：跨 Picker 实例按记录 id 生效（写入独立于组件生命周期）
 const tagWrites = createTagWrites();
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const TAG_PICKER = {
   size: 32, gap: 8, padY: 8, scale: 1.3, radius: 46, lightness: 58,
   huePerPoint: 1, saturationPerPoint: 0.4, snap: 10, release: 20,
   openGuard: 0.24, phaseGuard: 0.22, iconColumns: 5, iconStep: 32, iconRest: 0.14,
   iconSize: 16, iconAngle: 0.66, iconEdgeFade: 0.5,
-  restDistance: 0.002, restSpeed: 0.04
+  restDistance: 0.002, restSpeed: 0.04,
+  // 拖拽位移确认 450ms 短于静止长按 800ms（hold-confirm）：离开轨道的位移本身已是强意图
+  armHold: 0.45
 };
 let gesture = null;
+
+// 编辑手势核心：相位机与运动状态经公共动效接口独占，输入全程可打断；
+// 确认阈值一过立即提交（ADR-0006），收起动画只是反馈，不承载提交时序。
+function createTagGestureCore({
+  engine: motion = engine, tag = null, snapColors = () => [], onCommit = null, onClose = null
+} = {}) {
+  const [initialHue, initialSaturation] = hexToHsl(tag?.color || '#BF5AF2');
+  const initialIcon = Math.max(0, TAG_ICON_KEYS.indexOf(tag?.icon || 'circle'));
+  const expand = motion.acquire({ value: 0, params: TOKENS.tagOrb });
+  const film = motion.acquire({ value: 0, params: TOKENS.tagOrb });
+  const iconScrollX = motion.acquire({ value: initialIcon % TAG_PICKER.iconColumns, params: TOKENS.tagIcon });
+  const iconScrollY = motion.acquire({ value: Math.floor(initialIcon / TAG_PICKER.iconColumns), params: TOKENS.tagIcon });
+  let phase = 'color';
+  let ready = false;
+  let confirmed = false;
+  let began = motion.clock;
+  let changed = motion.clock;
+  let moved = motion.clock;
+  let [hue, saturation] = [initialHue, initialSaturation];
+  let color = tag?.color || hslColor(hue, saturation);
+  let snapped = tag?.color || null;
+  let iconOffsetX = iconScrollX.x;
+  let iconOffsetY = iconScrollY.x;
+
+  function distance(hex) {
+    const [h, s] = hexToHsl(hex);
+    const dh = Math.min(Math.abs(h - hue), 360 - Math.abs(h - hue));
+    return Math.hypot(dh / TAG_PICKER.huePerPoint, (s - saturation) / TAG_PICKER.saturationPerPoint);
+  }
+
+  function pickColor() {
+    if (snapped && distance(snapped) > TAG_PICKER.release) snapped = null;
+    if (!snapped) {
+      const nearest = snapColors().sort((a, b) => distance(a) - distance(b))[0];
+      if (nearest && distance(nearest) <= TAG_PICKER.snap) snapped = nearest;
+    }
+    color = snapped || hslColor(hue, saturation);
+  }
+
+  function buildResult() {
+    const selected = tagIconIndex(Math.round(iconOffsetX), Math.round(iconOffsetY));
+    return { id: tag?.id || `tag_${newRecordId()}`, color, icon: tag?.id === 'default' ? 'circle' : TAG_ICON_KEYS[selected] };
+  }
+
+  function close(save) {
+    if (phase === 'closing') return;
+    if (save) {
+      iconOffsetX = Math.round(iconOffsetX);
+      iconOffsetY = Math.round(iconOffsetY);
+      iconScrollX.retarget(iconOffsetX);
+      iconScrollY.retarget(iconOffsetY);
+    }
+    confirmed = save;
+    phase = 'closing';
+    // 确认即提交：后续收起/销毁/重开只能改变视觉目标，不能撤销或重复本次写入
+    if (save) onCommit?.(buildResult());
+    expand.retarget(0);
+    film.retarget(0);
+    onClose?.();
+  }
+
+  function tick() {
+    if (phase === 'closing') return;
+    if (motion.clock - moved >= TAG_PICKER.iconRest) {
+      iconScrollX.retarget(Math.round(iconOffsetX));
+      iconScrollY.retarget(Math.round(iconOffsetY));
+    }
+  }
+  const stopTick = motion.onFrame(tick);
+
+  function input({ kind, dx = 0, dy = 0 }) {
+    if (!ready || phase === 'closing') return;
+    if (kind === 'confirm') {
+      if (motion.clock - began < TAG_PICKER.openGuard || expand.x <= 0.9 || motion.clock - changed < TAG_PICKER.phaseGuard) return;
+      if (phase === 'color' && tag?.id !== 'default') {
+        phase = 'icons';
+        film.retarget(1);
+        changed = motion.clock;
+      } else close(true);
+    } else if (phase === 'color') {
+      if (kind === 'move') hue = ((hue + (Math.abs(dx) >= Math.abs(dy) ? dx : dy) * TAG_PICKER.huePerPoint) % 360 + 360) % 360;
+      if (kind === 'scroll') saturation = clamp(saturation + dy * TAG_PICKER.saturationPerPoint, 0, 100);
+      pickColor();
+    } else if (kind === 'move') {
+      iconOffsetX -= dx / TAG_PICKER.iconStep;
+      iconOffsetY -= dy / TAG_PICKER.iconStep;
+      iconScrollX.retarget(iconOffsetX);
+      iconScrollY.retarget(iconOffsetY);
+      moved = motion.clock;
+    }
+  }
+
+  expand.retarget(1);
+
+  return {
+    expand, film, iconScrollX, iconScrollY,
+    input,
+    setReady(value) { ready = Boolean(value); },
+    cancel() { close(false); },
+    reopen() {
+      if (phase !== 'closing') return;
+      phase = film.x > 0.5 ? 'icons' : 'color';
+      confirmed = false;
+      expand.retarget(1);
+      film.retarget(phase === 'icons' ? 1 : 0);
+      began = changed = motion.clock;
+    },
+    destroy() {
+      stopTick();
+      [expand, film, iconScrollX, iconScrollY].forEach(handle => handle.release());
+    },
+    get phase() { return phase; },
+    get closing() { return phase === 'closing'; },
+    get ready() { return ready; },
+    get confirmed() { return confirmed; },
+    get color() { return color; }
+  };
+}
 
 function tagSpringAtRest(spring) {
   return Math.abs(spring.x - spring.t) < TAG_PICKER.restDistance && Math.abs(spring.v) < TAG_PICKER.restSpeed;
@@ -35,11 +156,17 @@ function tagIconIndex(column, row) {
 function renderTagPickerSection(draft) {
   const root = document.getElementById('tagPickerRoot');
   if (!root) return;
-  root.innerHTML = `<div class="tag-zone" id="edTagZone">
-    <button type="button" class="sym-btn sm" id="btnToggleTagCreate" aria-label="新建 Tag">${ICONS.plus}</button>
-  </div>`;
-  const zone = root.firstElementChild;
-  const add = zone.firstElementChild;
+  const zone = document.createElement('div');
+  zone.className = 'tag-zone';
+  zone.id = 'edTagZone';
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'sym-btn sm';
+  add.id = 'btnToggleTagCreate';
+  add.setAttribute('aria-label', '新建 Tag');
+  add.innerHTML = ICONS.plus;
+  zone.appendChild(add);
+  root.replaceChildren(zone);
   zone.style.setProperty('--tag-picker-size', `${TAG_PICKER.size}px`);
   const stride = TAG_PICKER.size + TAG_PICKER.gap;
   let scrollOffset = 0;
@@ -58,8 +185,8 @@ function renderTagPickerSection(draft) {
     const viewH = zone.clientHeight;
     let mirrorSrc = null;
     let mirrorY = 0;
-    positions.forEach((spring, item) => {
-      let y = spring.x;
+    positions.forEach((handle, item) => {
+      let y = handle.x;
       if (circular && ringLen) {
         const raw = ((y % ringLen) + ringLen) % ringLen;
         y = raw >= Math.max(viewH, ringLen - TAG_PICKER.size) ? raw - ringLen : raw;
@@ -84,8 +211,28 @@ function renderTagPickerSection(draft) {
     if (mirror.innerHTML !== mirrorSrc.innerHTML) mirror.innerHTML = mirrorSrc.innerHTML;
   }
 
+  // 环形重排的整环平移与可见区回绕是表述修正：经 settle 保持视觉位置（C⁰），
+  // 并以显式 velocity 把既有时速带进重定目标，保持 C¹。
+  function rewrapIntoView(handle, target, oldRingLen, viewH) {
+    const raw = ((handle.x % oldRingLen) + oldRingLen) % oldRingLen;
+    const wrapped = raw >= Math.max(viewH, oldRingLen - TAG_PICKER.size) ? raw - oldRingLen : raw;
+    if (wrapped !== handle.x) {
+      const v0 = handle.v;
+      handle.settle(wrapped);
+      handle.retarget(target, v0 ? { velocity: v0 } : undefined);
+    }
+  }
+
+  function shiftToNearestRing(handle, target) {
+    const shift = Math.round((target - handle.x) / ringLen) * ringLen;
+    if (!shift) return;
+    const v0 = handle.v;
+    handle.settle(handle.x + shift);
+    handle.retarget(target, v0 ? { velocity: v0 } : undefined);
+  }
+
   function layoutRail() {
-    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill, :scope > #btnToggleTagCreate')];
+    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill'), add];
     const viewH = zone.clientHeight;
     const linearH = items.length * stride - TAG_PICKER.gap + TAG_PICKER.padY * 2;
     const wasCircular = circular;
@@ -101,24 +248,21 @@ function renderTagPickerSection(draft) {
         scrollOffset = Math.max(0, selected * stride + TAG_PICKER.padY - (viewH - TAG_PICKER.size) / 2);
       }
     }
-    for (const [item, spring] of positions) {
-      if (!items.includes(item)) { engine.springs.delete(spring); positions.delete(item); }
+    for (const [item, handle] of positions) {
+      if (!items.includes(item)) { handle.release(); positions.delete(item); }
     }
     items.forEach((item, index) => {
       const target = index * stride + TAG_PICKER.padY - scrollOffset;
-      let spring = positions.get(item);
-      if (!spring) {
+      let handle = positions.get(item);
+      if (!handle) {
         const start = positions.get(add)?.x ?? target;
-        spring = mk(start, TOKENS.cardPosition);
-        positions.set(item, spring);
+        handle = engine.acquire({ value: start, params: TOKENS.cardPosition });
+        positions.set(item, handle);
       } else if (wasCircular && oldRingLen && (oldRingLen !== ringLen || !circular)) {
-        const raw = ((spring.x % oldRingLen) + oldRingLen) % oldRingLen;
-        spring.x = raw >= Math.max(viewH, oldRingLen - TAG_PICKER.size) ? raw - oldRingLen : raw;
+        rewrapIntoView(handle, target, oldRingLen, viewH);
       }
-      spring.t = target;
-      if (circular && wasCircular && oldRingLen !== ringLen) {
-        spring.x += Math.round((target - spring.x) / ringLen) * ringLen;
-      }
+      handle.retarget(target);
+      if (circular && wasCircular && oldRingLen !== ringLen) shiftToNearestRing(handle, target);
     });
     drawRail();
   }
@@ -135,7 +279,7 @@ function renderTagPickerSection(draft) {
           pill = document.createElement('button');
           pill.type = 'button';
           pill.className = 'tag-icon-pill orb-surface';
-          pill.dataset.tagId = tag.id;
+          pill.setAttribute('data-tag-id', tag.id);
           pill.setAttribute('aria-label', tag.id === 'default' ? '默认 Tag' : 'Tag');
           zone.insertBefore(pill, add);
           bindOrbDragDeleteItem(pill, {
@@ -205,15 +349,16 @@ function renderTagPickerSection(draft) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(layoutRail) : null;
   if (ro) ro.observe(zone);
   zone.addEventListener('wheel', onWheel, { passive: false });
-  engine.frameHooks.add(drawRail);
+  const stopDrawRail = engine.onFrame(drawRail);
   add.addEventListener('click', () => beginTagGesture(add, null, commit));
   ui.syncTagPicker();
-  const raf = requestAnimationFrame(layoutRail);
+  const stopFirstFrame = engine.onFrame(() => { stopFirstFrame(); layoutRail(); });
   viewDisposers.push(() => {
-    cancelAnimationFrame(raf);
+    stopFirstFrame();
     zone.removeEventListener('wheel', onWheel);
-    engine.frameHooks.delete(drawRail);
-    positions.forEach(spring => engine.springs.delete(spring));
+    stopDrawRail();
+    positions.forEach(handle => handle.release());
+    positions.clear();
     if (ro) ro.disconnect();
     gesture?.cancel();
   });
@@ -247,158 +392,77 @@ function beginTagGesture(source, tag, commit) {
   overlay.style.setProperty('--tag-membrane-size', `${TAG_PICKER.radius * 2}px`);
   overlay.style.setProperty('--tag-orb-size', `${TAG_PICKER.size}px`);
   overlay.style.setProperty('--tag-icon-size', `${TAG_PICKER.iconSize}px`);
-  overlay.innerHTML = `<div class="picker-membrane tag-membrane" data-tag-membrane></div><div class="tag-gesture-orb orb-surface" data-tag-orb></div>
-    <div class="tag-sphere-icons">${TAG_ICON_KEYS.map(key => `<span data-tag-icon="${key}">${getTagIconSvg(key)}</span>`).join('')}</div>`;
+  const membrane = document.createElement('div');
+  membrane.className = 'picker-membrane tag-membrane';
+  membrane.dataset.tagMembrane = '';
+  const orb = document.createElement('div');
+  orb.className = 'tag-gesture-orb orb-surface';
+  orb.dataset.tagOrb = '';
+  const sphere = document.createElement('div');
+  sphere.className = 'tag-sphere-icons';
+  const icons = TAG_ICON_KEYS.map(key => {
+    const span = document.createElement('span');
+    span.dataset.tagIcon = key;
+    span.innerHTML = getTagIconSvg(key);
+    sphere.appendChild(span);
+    return span;
+  });
+  overlay.append(membrane, orb, sphere);
   document.body.appendChild(overlay);
   source.classList.add('tag-gesture-origin');
-  const orb = overlay.querySelector('[data-tag-orb]');
-  const membrane = overlay.querySelector('[data-tag-membrane]');
-  const icons = [...overlay.querySelectorAll('[data-tag-icon]')];
-  const expand = mk(0, TOKENS.tagOrb);
-  const film = mk(0, TOKENS.tagOrb);
-  const initialIcon = Math.max(0, TAG_ICON_KEYS.indexOf(tag?.icon || 'circle'));
-  const iconScrollX = mk(initialIcon % TAG_PICKER.iconColumns, TOKENS.tagIcon);
-  const iconScrollY = mk(Math.floor(initialIcon / TAG_PICKER.iconColumns), TOKENS.tagIcon);
-  expand.t = 1;
-  let phase = 'color', ready = !client.capabilities.lockedPointer, confirmed = false;
-  let began = engine.clock, changed = engine.clock, moved = engine.clock;
-  let [hue, saturation] = hexToHsl(tag?.color || '#BF5AF2');
-  let color = tag?.color || hslColor(hue, saturation);
-  let snapped = tag?.color || null;
-  let iconOffsetX = iconScrollX.x, iconOffsetY = iconScrollY.x;
+
+  const core = createTagGestureCore({
+    tag,
+    snapColors: () => boardState.store.tags.map(item => item.color),
+    onCommit: result => { Promise.resolve(commit(result)).catch(reportNativeError); },
+    onClose: () => { unlock(); syncTransient(cancelGesture, false); }
+  });
   let pointer = null;
-  const unsubscribe = client.capabilities.lockedPointer ? client.subscribe((event, payload) => {
-    if (event === 'tagGestureDidBegin') {
-      if (phase === 'closing') unlock();
-      else ready = true;
-    }
-    if (event === 'tagGestureDidCancel') cancel();
-    if (event === 'tagGestureInput') input(payload);
-  }) : () => {};
 
   function unlock() {
-    ready = false;
-    if (client.capabilities.lockedPointer) client.execute('endTagGesture').catch(reportNativeError);
+    core.setReady(false);
+    if (client.capabilities.lockedPointer) nativeCommand('endTagGesture').catch(reportNativeError);
     document.documentElement.classList.remove('tag-gesture-active');
   }
 
   function lock() {
     document.documentElement.classList.add('tag-gesture-active');
-    if (client.capabilities.lockedPointer) client.execute('beginTagGesture').catch(error => { cancel(); reportNativeError(error); });
+    if (client.capabilities.lockedPointer) nativeCommand('beginTagGesture').catch(error => { cancelGesture(); reportNativeError(error); });
   }
 
-  function close(save) {
-    if (save) {
-      iconOffsetX = Math.round(iconOffsetX);
-      iconOffsetY = Math.round(iconOffsetY);
-      iconScrollX.t = iconOffsetX;
-      iconScrollY.t = iconOffsetY;
+  function cancelGesture() { core.cancel(); }
+  function reopenGesture() {
+    core.reopen();
+    overlay.dataset.tagGesture = core.phase;
+    syncTransient(cancelGesture, true);
+    lock();
+  }
+
+  const unsubscribe = client.capabilities.lockedPointer ? client.subscribe((event, payload) => {
+    if (event === 'tagGestureDidBegin') {
+      if (core.closing) unlock();
+      else core.setReady(true);
     }
-    confirmed = save;
-    phase = 'closing';
-    overlay.dataset.tagGesture = phase;
-    expand.t = 0;
-    film.t = 0;
-    unlock();
-    syncTransient(cancel, false);
-  }
-  function cancel() { close(false); }
+    if (event === 'tagGestureDidCancel') cancelGesture();
+    if (event === 'tagGestureInput') core.input(payload);
+  }) : () => {};
 
-  function distance(hex) {
-    const [h, s] = hexToHsl(hex);
-    const dh = Math.min(Math.abs(h - hue), 360 - Math.abs(h - hue));
-    return Math.hypot(dh / TAG_PICKER.huePerPoint, (s - saturation) / TAG_PICKER.saturationPerPoint);
-  }
-
-  function pickColor() {
-    if (snapped && distance(snapped) > TAG_PICKER.release) snapped = null;
-    if (!snapped) {
-      const nearest = boardState.store.tags.map(t => t.color).sort((a, b) => distance(a) - distance(b))[0];
-      if (nearest && distance(nearest) <= TAG_PICKER.snap) snapped = nearest;
-    }
-    color = snapped || hslColor(hue, saturation);
-  }
-
-  function input({ kind, dx = 0, dy = 0 }) {
-    if (!ready || phase === 'closing') return;
-    if (kind === 'confirm') {
-      if (engine.clock - began < TAG_PICKER.openGuard || expand.x <= 0.9 || engine.clock - changed < TAG_PICKER.phaseGuard) return;
-      if (phase === 'color' && tag?.id !== 'default') {
-        phase = 'icons';
-        overlay.dataset.tagGesture = phase;
-        film.t = 1;
-        changed = engine.clock;
-      } else close(true);
-    } else if (phase === 'color') {
-      if (kind === 'move') hue = ((hue + (Math.abs(dx) >= Math.abs(dy) ? dx : dy) * TAG_PICKER.huePerPoint) % 360 + 360) % 360;
-      if (kind === 'scroll') saturation = clamp(saturation + dy * TAG_PICKER.saturationPerPoint, 0, 100);
-      pickColor();
-    } else if (kind === 'move') {
-      iconOffsetX -= dx / TAG_PICKER.iconStep;
-      iconOffsetY -= dy / TAG_PICKER.iconStep;
-      iconScrollX.t = iconOffsetX;
-      iconScrollY.t = iconOffsetY;
-      moved = engine.clock;
-    }
-  }
-
-  function confirm(e) {
-    if (e.button !== 0 || !ready) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (!client.capabilities.lockedPointer) input({ kind: 'confirm' });
-  }
-  function cancelContext(e) { e.preventDefault(); e.stopImmediatePropagation(); cancel(); }
-  function move(e) {
-    if (client.capabilities.lockedPointer) return;
-    const dx = e.movementX || (pointer ? e.clientX - pointer.x : 0);
-    const dy = e.movementY || (pointer ? e.clientY - pointer.y : 0);
-    pointer = { x: e.clientX, y: e.clientY };
-    input({ kind: 'move', dx, dy });
-  }
-  function scroll(e) {
-    e.preventDefault();
-    if (!client.capabilities.lockedPointer) input({ kind: 'scroll', dy: -e.deltaY });
-  }
-
-  function finish() {
-    const selected = tagIconIndex(iconScrollX.x, iconScrollY.x);
-    const result = { id: tag?.id || `tag_${newRecordId()}`, color, icon: tag?.id === 'default' ? 'circle' : TAG_ICON_KEYS[selected] };
-    overlay.remove();
-    source.classList.remove('tag-gesture-origin');
-    [expand, film, iconScrollX, iconScrollY].forEach(s => engine.springs.delete(s));
-    engine.frameHooks.delete(draw);
-    unsubscribe();
-    document.removeEventListener('pointerdown', confirm, true);
-    document.removeEventListener('pointermove', move, true);
-    document.removeEventListener('wheel', scroll, true);
-    document.removeEventListener('contextmenu', cancelContext, true);
-    window.removeEventListener('blur', cancel);
-    window.removeEventListener('pagehide', cancel);
-    syncTransient(cancel, false);
-    gesture = null;
-    if (confirmed) Promise.resolve(commit(result)).catch(reportNativeError);
-  }
-
-  function draw() {
-    const p = expand.x;
+  const draw = () => {
+    if (overlay.dataset.tagGesture !== core.phase) overlay.dataset.tagGesture = core.phase;
+    const p = core.expand.x;
     overlay.style.left = `${start.x + (safe.x - start.x) * p}px`;
     overlay.style.top = `${start.y + (safe.y - start.y) * p}px`;
     const scale = 1 + (TAG_PICKER.scale - 1) * p;
     orb.style.transform = `translate(-50%, -50%) scale(${scale})`;
-    orb.style.background = makeOrbBackground(color);
-    membrane.style.opacity = String(clamp(film.x, 0, 1));
-    membrane.style.transform = `translate(-50%, -50%) scale(${0.7 + 0.3 * film.x})`;
-    if (engine.clock - moved >= TAG_PICKER.iconRest) {
-      iconScrollX.t = Math.round(iconOffsetX);
-      iconScrollY.t = Math.round(iconOffsetY);
-    }
-    const column = Math.round(iconScrollX.x), row = Math.round(iconScrollY.x);
+    orb.style.background = makeOrbBackground(core.color);
+    membrane.style.opacity = String(clamp(core.film.x, 0, 1));
+    membrane.style.transform = `translate(-50%, -50%) scale(${0.7 + 0.3 * core.film.x})`;
+    const column = Math.round(core.iconScrollX.x), row = Math.round(core.iconScrollY.x);
     const halfGrid = (TAG_PICKER.iconColumns - 1) / 2;
     icons.forEach((el, index) => {
       const c = column + index % TAG_PICKER.iconColumns - halfGrid;
       const r = row + Math.floor(index / TAG_PICKER.iconColumns) - halfGrid;
-      const dx = c - iconScrollX.x, dy = r - iconScrollY.x;
+      const dx = c - core.iconScrollX.x, dy = r - core.iconScrollY.x;
       const longitude = dx * TAG_PICKER.iconAngle, latitude = dy * TAG_PICKER.iconAngle;
       const depth = Math.max(0, Math.cos(longitude) * Math.cos(latitude));
       const edge = clamp((halfGrid - Math.max(Math.abs(dx), Math.abs(dy))) / TAG_PICKER.iconEdgeFade, 0, 1);
@@ -411,33 +475,60 @@ function beginTagGesture(source, tag, commit) {
       const x = Math.sin(longitude) * Math.cos(latitude) * TAG_PICKER.radius;
       const y = Math.sin(latitude) * TAG_PICKER.radius;
       el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${0.6 + 0.4 * depth}) scaleX(${Math.max(0.15, Math.cos(longitude))}) scaleY(${Math.max(0.15, Math.cos(latitude))})`;
-      const opacity = visible ? depth ** 3 * edge * clamp(film.x, 0, 1) : 0;
+      const opacity = visible ? depth ** 3 * edge * clamp(core.film.x, 0, 1) : 0;
       el.style.opacity = String(opacity);
       el.setAttribute('aria-hidden', String(opacity < 0.01));
     });
-    if (phase === 'closing' && tagSpringAtRest(expand) && tagSpringAtRest(film) && (!confirmed || (tagSpringAtRest(iconScrollX) && tagSpringAtRest(iconScrollY)))) finish();
+    if (core.closing && tagSpringAtRest(core.expand) && tagSpringAtRest(core.film)
+      && (!core.confirmed || (tagSpringAtRest(core.iconScrollX) && tagSpringAtRest(core.iconScrollY)))) finish();
+  };
+  const stopDraw = engine.onFrame(draw);
+
+  function finish() {
+    overlay.remove();
+    source.classList.remove('tag-gesture-origin');
+    stopDraw();
+    core.destroy();
+    unsubscribe();
+    document.removeEventListener('pointerdown', confirm, true);
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('wheel', scroll, true);
+    document.removeEventListener('contextmenu', cancelContext, true);
+    window.removeEventListener('blur', cancelGesture);
+    window.removeEventListener('pagehide', cancelGesture);
+    gesture = null;
   }
 
-  gesture = { source, cancel, get closing() { return phase === 'closing'; }, reopen() {
-    phase = film.x > 0.5 ? 'icons' : 'color';
-    overlay.dataset.tagGesture = phase;
-    confirmed = false;
-    expand.t = 1;
-    film.t = phase === 'icons' ? 1 : 0;
-    began = changed = engine.clock;
-    syncTransient(cancel, true);
-    lock();
-  } };
-  syncTransient(cancel, true);
+  function confirm(e) {
+    if (e.button !== 0 || !core.ready) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!client.capabilities.lockedPointer) core.input({ kind: 'confirm' });
+  }
+  function cancelContext(e) { e.preventDefault(); e.stopImmediatePropagation(); cancelGesture(); }
+  function move(e) {
+    if (client.capabilities.lockedPointer) return;
+    const dx = e.movementX || (pointer ? e.clientX - pointer.x : 0);
+    const dy = e.movementY || (pointer ? e.clientY - pointer.y : 0);
+    pointer = { x: e.clientX, y: e.clientY };
+    core.input({ kind: 'move', dx, dy });
+  }
+  function scroll(e) {
+    e.preventDefault();
+    if (!client.capabilities.lockedPointer) core.input({ kind: 'scroll', dy: -e.deltaY });
+  }
+
+  gesture = { source, cancel: cancelGesture, get closing() { return core.closing; }, reopen: reopenGesture };
+  core.setReady(!client.capabilities.lockedPointer);
+  syncTransient(cancelGesture, true);
   document.addEventListener('pointerdown', confirm, true);
   document.addEventListener('pointermove', move, true);
   document.addEventListener('wheel', scroll, { capture: true, passive: false });
   document.addEventListener('contextmenu', cancelContext, true);
-  window.addEventListener('blur', cancel);
-  window.addEventListener('pagehide', cancel);
+  window.addEventListener('blur', cancelGesture);
+  window.addEventListener('pagehide', cancelGesture);
   lock();
   draw();
-  engine.frameHooks.add(draw);
 }
 
 function returnDraggedOrb(origin, ghost) {
@@ -445,21 +536,21 @@ function returnDraggedOrb(origin, ghost) {
   const initialOpacity = Number(getComputedStyle(origin).opacity);
   const ghostWidth = ghost.offsetWidth;
   const ring = ghost.querySelector('.tag-drag-ring');
-  ring.style.opacity = '0';
+  if (ring) ring.style.opacity = '0';
   ghost.style.transition = 'none';
   origin.style.opacity = String(initialOpacity);
   origin.classList.add('returning-origin');
   origin.classList.remove('dragging-origin');
-  const progress = mk(0, TOKENS.soft);
-  progress.t = 1;
+  const progress = engine.acquire({ value: 0, params: TOKENS.soft });
+  progress.retarget(1);
   let handoff = 0;
 
   function finish() {
     origin.classList.remove('returning-origin');
     origin.style.removeProperty('opacity');
     ghost.remove();
-    engine.springs.delete(progress);
-    engine.frameHooks.delete(draw);
+    progress.release();
+    stopFrame();
   }
 
   function draw() {
@@ -468,7 +559,7 @@ function returnDraggedOrb(origin, ghost) {
       return;
     }
     const to = origin.getBoundingClientRect();
-    const interpolate = (start, end) => start + (end - start) * progress.x;
+    const interpolate = (a, b) => a + (b - a) * progress.x;
     const width = interpolate(from.width, to.width);
     ghost.style.left = `${interpolate(from.left + from.width / 2, to.left + to.width / 2)}px`;
     ghost.style.top = `${interpolate(from.top + from.height / 2, to.top + to.height / 2)}px`;
@@ -479,29 +570,64 @@ function returnDraggedOrb(origin, ghost) {
     if (tagSpringAtRest(progress)) finish();
   }
 
+  const stopFrame = engine.onFrame(draw);
   draw();
-  engine.frameHooks.add(draw);
   return finish;
 }
 
-function dismissDraggedOrb(origin, ghost, onDelete) {
-  const progress = mk(1, TOKENS.tagOrb);
-  progress.t = 0;
+// 删除已确认（达阈值）：拖拽球退场只是反馈；写入已在阈值瞬间发起，与本动画解耦
+function dismissDraggedOrb(origin, ghost) {
+  const progress = engine.acquire({ value: 1, params: TOKENS.tagOrb });
+  progress.retarget(0);
   ghost.style.transition = 'none';
   origin.inert = true;
-  const draw = () => {
+  function draw() {
     const p = clamp(progress.x, 0, 1);
     ghost.style.opacity = String(p);
     ghost.style.transform = `translate(-50%, -50%) scale(${1.16 + (1 - p) * 0.32})`;
     origin.style.opacity = String(p * 0.16);
     if (tagSpringAtRest(progress)) {
-      engine.springs.delete(progress);
-      engine.frameHooks.delete(draw);
+      stopFrame();
+      progress.release();
       ghost.remove();
-      Promise.resolve(onDelete(origin)).finally(() => { origin.style.removeProperty('opacity'); origin.inert = false; });
+      origin.style.removeProperty('opacity');
+      origin.inert = false;
     }
-  };
-  engine.frameHooks.add(draw);
+  }
+  const stopFrame = engine.onFrame(draw);
+}
+
+function buildDragGhost(el, { getBg, getGlyphSvg }) {
+  const ghost = document.createElement('div');
+  ghost.className = 'tag-drag-ghost';
+  const orbEl = document.createElement('div');
+  orbEl.className = 'tag-drag-orb orb-surface';
+  orbEl.style.background = getBg(el);
+  const rawGlyph = getGlyphSvg(el);
+  orbEl.innerHTML = rawGlyph ? rawGlyph.replace('<svg ', '<svg class="glyph" ') : '';
+  const ringSvg = document.createElementNS(SVG_NS, 'svg');
+  ringSvg.setAttribute('class', 'tag-drag-ring');
+  ringSvg.setAttribute('viewBox', '0 0 50 50');
+  ringSvg.style.opacity = '0';
+  const track = document.createElementNS(SVG_NS, 'circle');
+  track.setAttribute('cx', '25');
+  track.setAttribute('cy', '25');
+  track.setAttribute('r', '21.5');
+  track.setAttribute('fill', 'none');
+  track.setAttribute('style', 'stroke: color-mix(in srgb, var(--tag-delete) 28%, transparent); stroke-width: 2.6;');
+  const armRing = document.createElementNS(SVG_NS, 'circle');
+  armRing.setAttribute('class', 'arm-ring');
+  armRing.setAttribute('cx', '25');
+  armRing.setAttribute('cy', '25');
+  armRing.setAttribute('r', '21.5');
+  armRing.setAttribute('fill', 'none');
+  armRing.setAttribute('style', 'stroke: var(--tag-delete); stroke-width: 2.6; stroke-linecap: round;');
+  const circ = (2 * Math.PI * 21.5).toFixed(2);
+  armRing.setAttribute('stroke-dasharray', circ);
+  armRing.setAttribute('stroke-dashoffset', circ);
+  ringSvg.append(track, armRing);
+  ghost.append(orbEl, ringSvg);
+  return ghost;
 }
 
 function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphSvg, canDelete, onClick, onDelete }) {
@@ -512,12 +638,12 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
     if (e.button !== 0 || gesture) return;
     e.stopPropagation();
     const startX = e.clientX, startY = e.clientY;
+    const pointerId = e.pointerId;
     let dragging = false;
     let ghost = null;
     let armStart = null;
     let armed = false;
-    let rafId = null;
-    const ARM_MS = 450;
+    let dismissStarted = false;
 
     function distOutsideRect(x, y, r) {
       const dx = x < r.left ? r.left - x : (x > r.right ? x - r.right : 0);
@@ -526,10 +652,9 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
     }
 
     function updateArmLoop() {
-      if (!dragging || !ghost) return;
+      if (!dragging || !ghost || dismissStarted) return;
       if (armStart !== null && canDelete(el)) {
-        const elapsed = (performance.now() - armStart) * engine.timeScale;
-        const progress = clamp(elapsed / ARM_MS, 0, 1);
+        const progress = clamp((engine.clock - armStart) / TAG_PICKER.armHold, 0, 1);
         const circ = 2 * Math.PI * 21.5;
         const ring = ghost.querySelector('.arm-ring');
         if (ring) ring.style.strokeDashoffset = (circ * (1 - progress)).toFixed(2);
@@ -538,13 +663,21 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
           ghost.classList.add('armed');
           const orbEl = ghost.querySelector('.tag-drag-orb');
           if (orbEl) orbEl.innerHTML = ICONS.trash.replace('<svg ', '<svg class="glyph" ');
+          startDismiss();
         }
       }
-      rafId = requestAnimationFrame(updateArmLoop);
+    }
+
+    // 达到确认阈值立即提交（ADR-0006）；退场动画与其解耦，失败时由退场收尾恢复原球
+    function startDismiss() {
+      if (dismissStarted) return;
+      dismissStarted = true;
+      onDelete(el);
+      dismissDraggedOrb(el, ghost);
     }
 
     function onMove(ev) {
-      if (ev.pointerId !== e.pointerId) return;
+      if (ev.pointerId !== pointerId || dismissStarted) return;
       const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
       if (!dragging && moved >= 6) {
         finishReturn?.();
@@ -554,20 +687,8 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
         window.getSelection()?.removeAllRanges();
         el.classList.add('dragging-origin');
         if (zoneEl) zoneEl.classList.add('drag-active');
-        ghost = document.createElement('div');
-        ghost.className = 'tag-drag-ghost';
-        const circ = (2 * Math.PI * 21.5).toFixed(2);
-        const rawGlyph = getGlyphSvg(el);
-        const glyphHtml = rawGlyph ? rawGlyph.replace('<svg ', '<svg class="glyph" ') : '';
-        ghost.innerHTML = `
-          <div class="tag-drag-orb orb-surface" style="background:${getBg(el)};">${glyphHtml}</div>
-          <svg class="tag-drag-ring" viewBox="0 0 50 50" style="opacity:0;">
-            <circle cx="25" cy="25" r="21.5" fill="none" style="stroke: color-mix(in srgb, var(--tag-delete) 28%, transparent);" stroke-width="2.6"></circle>
-            <circle class="arm-ring" cx="25" cy="25" r="21.5" fill="none" style="stroke: var(--tag-delete);" stroke-width="2.6" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" stroke-linecap="round"></circle>
-          </svg>
-        `;
+        ghost = buildDragGhost(el, { getBg, getGlyphSvg });
         document.body.appendChild(ghost);
-        rafId = requestAnimationFrame(updateArmLoop);
       }
       if (!dragging || !ghost) return;
       ghost.style.left = ev.clientX + 'px';
@@ -579,7 +700,7 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
       const ringSvg = ghost.querySelector('.tag-drag-ring');
 
       if (outDist >= outThreshold) {
-        if (armStart === null) armStart = performance.now();
+        if (armStart === null) armStart = engine.clock;
         if (ringSvg) ringSvg.style.opacity = '1';
       } else {
         armStart = null;
@@ -595,7 +716,7 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
     }
 
     function cleanup() {
-      if (rafId) cancelAnimationFrame(rafId);
+      stopArmFrame();
       document.documentElement.classList.remove('tag-drag-lock');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -606,7 +727,7 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
     }
 
     function onUp(ev) {
-      if (ev.pointerId !== e.pointerId) return;
+      if (ev.pointerId !== pointerId) return;
       cleanup();
       if (zoneEl) zoneEl.classList.remove('drag-active');
       const cancelled = ev.type === 'pointercancel';
@@ -614,19 +735,12 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
         if (!cancelled) onClick?.(el);
         return;
       }
-      if (!cancelled && armed && ghost && canDelete(el)) {
-        dismissDraggedOrb(el, ghost, onDelete);
-      } else if (ghost) {
-        if (armed) {
-          ghost.classList.remove('armed');
-          const rawGlyph = getGlyphSvg(el);
-          ghost.querySelector('.tag-drag-orb').innerHTML = rawGlyph ? rawGlyph.replace('<svg ', '<svg class="glyph" ') : '';
-        }
-        finishReturn = returnDraggedOrb(el, ghost);
-      }
+      if (dismissStarted) return;
+      finishReturn = returnDraggedOrb(el, ghost);
     }
 
-    function abort() { onUp({ pointerId: e.pointerId, type: 'pointercancel' }); }
+    function abort() { onUp({ pointerId, type: 'pointercancel' }); }
+    const stopArmFrame = engine.onFrame(updateArmLoop);
     cancelDrag = abort;
     syncTransient(abort, true);
     window.addEventListener('blur', abort);
@@ -636,4 +750,4 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
   });
 }
 
-export { renderTagPickerSection };
+export { renderTagPickerSection, createTagGestureCore, TAG_PICKER };

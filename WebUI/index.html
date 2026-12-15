@@ -16,7 +16,6 @@
   <link rel="stylesheet" href="styles/event-editor.css" />
   <link rel="stylesheet" href="styles/tag-picker.css" />
   <link rel="stylesheet" href="styles/app-settings.css" />
-  <link rel="stylesheet" href="styles/preview.css" />
   <link rel="stylesheet" href="styles/native.css" />
 </head>
 <body data-theme="dark">
@@ -62,31 +61,8 @@
       <span class="window-resize" data-x="1" data-y="-1"></span><span class="window-resize" data-x="-1" data-y="1"></span>
     </section>
 
-    <section id="stateInspector" class="state-inspector">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <strong>Gboard State &amp; Spring Telemetry</strong>
-        <span id="telemetryToken" class="tabular" style="font-family:var(--mono);color:var(--muted);">idle</span>
-      </div>
-      <div class="telemetry-grid tabular">
-        <div class="telemetry-box"><div class="telemetry-k">Active View</div><div class="telemetry-v" id="telView">overview</div></div>
-        <div class="telemetry-box"><div class="telemetry-k">Focus Card</div><div class="telemetry-v" id="telFocus">none</div></div>
-        <div class="telemetry-box"><div class="telemetry-k">Perspective Dock</div><div class="telemetry-v" id="telSwitcher">48 / 0</div></div>
-        <div class="telemetry-box"><div class="telemetry-k">逾期 / 今日待办 / 今日已完成 / 未来</div><div class="telemetry-v" id="telCounts">—</div></div>
-      </div>
-      <pre id="stateJson" class="state-pre"></pre>
-    </section>
   </main>
 
-  <div class="proto-bar">
-    <button class="proto-chip" id="btnSlowMo">0.25× 慢放</button>
-    <button class="proto-chip" id="btnReduceMotion">减弱动效</button>
-    <button class="proto-chip" id="btnTheme">深色壁纸</button>
-    <button class="proto-chip" id="btnToggleOverdueDemo">清空逾期</button>
-    <button class="proto-chip" id="btnNextDay">次日</button>
-    <button class="proto-chip" id="btnInspector">State</button>
-    <button class="proto-chip" id="btnReset">重置数据</button>
-    <button class="proto-chip" id="btnResumePreview" hidden>打开 Gboard</button>
-  </div>
 
   <script src="vendor/markdown-it-14.1.0.min.js"></script>
   <script src="GboardBridge.js"></script>

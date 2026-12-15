@@ -53,7 +53,11 @@ export class StubElement {
     this.classList = new ClassList(this);
     this.dataset = {};
     this.attrs = {};
-    this.style = { cssText: '', setProperty(name, value) { this[name] = value; } };
+    this.style = {
+      cssText: '',
+      setProperty(name, value) { this[name] = value; },
+      removeProperty(name) { delete this[name]; }
+    };
     this.listeners = {};
     this.clientHeight = 0;
     this.clientWidth = 0;
@@ -67,6 +71,7 @@ export class StubElement {
   }
   get className() { return [...this.classList.set].join(' '); }
   set className(value) { this.classList.set = new Set(String(value).split(/\s+/).filter(Boolean)); }
+  getClientRects() { return this.isConnected ? [{}] : []; }
   get isConnected() {
     let node = this;
     while (node.parent) node = node.parent;
@@ -79,6 +84,14 @@ export class StubElement {
     return child;
   }
   append(...nodes) { nodes.forEach(node => this.appendChild(node)); }
+  insertBefore(child, reference) {
+    if (child.parent) child.parent.removeChild(child);
+    child.parent = this;
+    const index = reference ? this.children.indexOf(reference) : -1;
+    if (index < 0) this.children.push(child);
+    else this.children.splice(index, 0, child);
+    return child;
+  }
   removeChild(child) {
     this.children = this.children.filter(entry => entry !== child);
     child.parent = null;
@@ -91,6 +104,11 @@ export class StubElement {
     parent.removeChild(this);
     parent.children.splice(index, 0, node);
     node.parent = parent;
+  }
+  replaceChildren(...children) {
+    [...this.children].forEach(child => { child.parent = null; });
+    this.children = [];
+    children.forEach(child => this.appendChild(child));
   }
   setAttribute(name, value) {
     this.attrs[name] = String(value);
@@ -109,7 +127,11 @@ export class StubElement {
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   removeEventListener(type, fn) {
     const list = this.listeners[type];
-    if (list) this.listeners[type] = list.filter(entry => entry !== fn);
+    if (list) this.listeners[type] = list.filter(item => item !== fn);
+  }
+  dispatchEvent(event) {
+    (this.listeners[event.type] || []).forEach(fn => fn(event));
+    return true;
   }
   closest(sel) {
     let node = this;
@@ -135,7 +157,7 @@ export class StubElement {
   get firstChild() { return this.children[0] || null; }
   querySelector(sel) { return this.descendants(sel)[0] || null; }
   querySelectorAll(sel) { return this.descendants(sel); }
-  getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+  getBoundingClientRect() { return { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   scrollTo() {}
   focus() {}
   cloneNode(deep) {
@@ -199,6 +221,25 @@ export function buildFocusList({ root, listKey = 'overview-pending', cardIds = [
   return { scroller, list, cards };
 }
 
+// 事件注册面替身：记录监听器供测试按类型派发（捕获标记不模拟，按注册顺序执行）。
+export function createEventTargetStub() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (list) listeners.set(type, list.filter(item => item !== fn));
+    },
+    dispatchEvent(event) {
+      (listeners.get(event.type) || []).forEach(fn => fn(event));
+      return true;
+    }
+  };
+}
+
 // 全局浏览器边界替身：必须在导入任何 WebUI 模块前安装。
 export function installBrowserStubs({ reduceMotion = false } = {}) {
   const docRoot = createDocRoot();
@@ -206,17 +247,15 @@ export function installBrowserStubs({ reduceMotion = false } = {}) {
   const inspectorPanel = new StubElement('div');
   byId.set('stateInspector', inspectorPanel);
   const chainable = () => chainable;
-  globalThis.window = {
+  const windowStub = {
     GboardBridge: { isNative: false },
     matchMedia: query => ({ matches: reduceMotion && String(query).includes('reduce'), addEventListener() {} }),
-    addEventListener() {},
     markdownit: () => ({ render: source => String(source), enable: chainable, disable: chainable })
   };
-  globalThis.document = {
+  const documentStub = {
     documentElement: new StubElement('html'),
     body: docRoot,
     styleSheets: [],
-    addEventListener() {},
     getElementById: id => {
       if (!byId.has(id)) {
         const el = new StubElement('div');
@@ -225,8 +264,14 @@ export function installBrowserStubs({ reduceMotion = false } = {}) {
       }
       return byId.get(id);
     },
-    createElement: tag => new StubElement(tag)
+    createElement: tag => new StubElement(tag),
+    createElementNS: (ns, tag) => new StubElement(tag)
   };
+  Object.assign(windowStub, createEventTargetStub());
+  Object.assign(documentStub, createEventTargetStub());
+  windowStub.getSelection = () => null;
+  globalThis.window = windowStub;
+  globalThis.document = documentStub;
   globalThis.requestAnimationFrame = () => 0;
   globalThis.cancelAnimationFrame = () => {};
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '16' });
