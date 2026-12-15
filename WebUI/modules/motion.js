@@ -43,6 +43,7 @@ function createMotionEngine({ reduceMotion = false } = {}) {
   const engine = {
     timeScale: 1.0,
     clock: 0,
+    paused: false,
     reduceMotion,
     activeToken: 'idle',
     springs: new Set(),
@@ -113,6 +114,12 @@ function createMotionEngine({ reduceMotion = false } = {}) {
       remaining -= frame;
       stepFrame(frame);
     }
+  };
+
+  // 开发专用：组件展示环境等调试面板的可控时间入口；运动状态由公共机制独占，生产路径不调用。
+  engine.setDebugClock = ({ timeScale, paused } = {}) => {
+    if (timeScale !== undefined) engine.timeScale = timeScale;
+    if (paused !== undefined) engine.paused = Boolean(paused);
   };
 
   engine.acquire = ({ value = 0, params = [400, 30], range = null } = {}) => {
@@ -217,7 +224,7 @@ if (hasDom) {
   const tick = now => {
     const rawDt = Math.min((now - engine.lastNow) / 1000, FRAME_SECONDS);
     engine.lastNow = now;
-    engine.advance(rawDt);
+    if (!engine.paused) engine.advance(rawDt);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

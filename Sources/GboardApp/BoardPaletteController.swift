@@ -30,7 +30,7 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
         window.delegate = self
         board.onEffectiveAppearanceChange = { [weak self] in self?.appearanceChanged() }
         board.onClose = { [weak self] in self?.stop() }
-        webView.load(URLRequest(url: URL(string: "gboard://app/palette.html")!))
+        webView.load(URLRequest(url: URL(string: "gboard://app/dev/palette.html")!))
     }
 
     func stop() {
@@ -55,7 +55,7 @@ final class BoardPaletteController: NSObject, WKScriptMessageHandler, WKNavigati
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(navigationAction.request.url?.absoluteString == "gboard://app/palette.html" ? .allow : .cancel)
+        decisionHandler(navigationAction.request.url?.absoluteString == "gboard://app/dev/palette.html" ? .allow : .cancel)
     }
 
     private func appearanceChanged() {

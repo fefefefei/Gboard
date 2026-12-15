@@ -921,13 +921,6 @@
     },
     {
       "rule": "motion/engine-state-write",
-      "file": "WebUI/modules/app.js",
-      "anchor": "top-level:engine.timeScale",
-      "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",
-      "issue": "#92"
-    },
-    {
-      "rule": "motion/engine-state-write",
       "file": "WebUI/modules/focus-card.js",
       "anchor": "setActiveCol:engine.activeToken",
       "reason": "存量：业务模块直接写 engine 运行状态，待公共动效机制提供设置接口",

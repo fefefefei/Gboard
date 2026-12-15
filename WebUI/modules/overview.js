@@ -32,7 +32,7 @@ function renderOverview(container) {
 
   container.innerHTML = `
     <div class="board-two-cols" data-module="overview">
-      <div class="col-pane compressed" role="button" tabindex="0" aria-label="${railLabel}" title="${railLabel}">
+      <div class="col-pane compressed" data-module="tag-rail" role="button" tabindex="0" aria-label="${railLabel}" title="${railLabel}">
         <div class="ex-list-scroll" data-scroll="overview-rail">
           <div class="ex-list" data-list="overview-rail" data-rail-key="${railKey}" aria-hidden="true">
             ${rail.map(ev => `<div class="ex-card rail-card" data-card-id="${ev.id}"><div class="ex-head">${renderTagBadgeHtml(getTag(ev.tagId))}</div></div>`).join('')}
