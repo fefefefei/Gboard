@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 
 public struct BoardThemeTransition {
-    public static let duration: TimeInterval = 0.42
+    public static let duration: TimeInterval = DesignTokens.themeFadeDuration
     public private(set) var fromDark: Bool
     public private(set) var toDark: Bool
     public private(set) var currentDark: Bool

@@ -9,6 +9,9 @@
 - deps/swift-framework-boundary  GboardCore 禁用 AppKit/WebKit/UIKit，GboardSystem 禁用 WebKit，
                               共享过渡/材质/帧动画文件不得引用 DesktopBoard。
 - bridge/execute-bypass       client.execute 仅允许传输层模块与非数据命令（webReady/reportRuntimeError）。
+- tokens/generated-drift      生成产物（tokens.generated.css / design-tokens.js / DesignTokens.generated.swift）
+                              必须与 DesignTokens/tokens.json 重新渲染的产物逐字节一致；该规则不可进基线，
+                              只能通过重新生成修复。
 
 存量偏差记录在 scripts/architecture-baseline.json，键为 (rule, file, anchor)；
 anchor 使用函数名/导入目标/调用参数等稳定标识，行号只出现在失败信息里。
@@ -31,6 +34,9 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import design_tokens
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT = SCRIPT_DIR.parent
 
@@ -47,6 +53,7 @@ RULE_DESCRIPTIONS = {
 
 # 候选层映射（盘点文档 §3.1），归属待维护者确认：数据/传输层置于公共机制之上、基础组件之下。
 JS_LAYER_RANK = {
+    'WebUI/modules/design-tokens.js': 0,
     'WebUI/modules/icons.js': 0,
     'WebUI/modules/event-note.js': 0,
     'WebUI/modules/record-id.js': 0,
@@ -503,6 +510,7 @@ def run_checks(root: Path, baseline_path: Path | None) -> list[str]:
         baseline, baseline_errors = load_baseline(baseline_path)
         errors += baseline_errors
     failures = list(errors)
+    failures += design_tokens.drift_failures(root)
     if not errors:
         failures += compare(violations, baseline)
     return failures
@@ -608,6 +616,44 @@ def self_test() -> bool:
         'WebUI/modules/app.js': "client.execute('webReady', {});\n",
     }, None, [], 'bridge valid')
 
+    # tokens/generated-drift：生成产物与 DesignTokens/tokens.json 不一致必须失败；一致则通过。
+    token_source = {
+        'version': 1,
+        'base': {'radius.28': {'value': 28, 'unit': 'px'}},
+        'semantic': {
+            'radius.board': {'base': 'radius.28', 'description': '看板外框圆角',
+                             'outputs': {'css': '--r-board', 'swift': 'boardCornerRadius'}},
+        },
+    }
+
+    def write_token_tree(root: Path, stale_css: bool) -> None:
+        write_tree(root, {'WebUI/modules/motion.js': 'export const engine = {};\n'})
+        source_dir = root / 'DesignTokens'
+        source_dir.mkdir(parents=True, exist_ok=True)
+        (source_dir / 'tokens.json').write_text(json.dumps(token_source, ensure_ascii=False))
+        for rel, content in design_tokens.render_outputs(token_source).items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if stale_css and rel.endswith('.css'):
+                content = content.replace('28px', '24px')
+            path.write_text(content)
+
+    with tempfile.TemporaryDirectory() as inner:
+        root = Path(inner)
+        write_token_tree(root, stale_css=False)
+        failures = run_checks(root, None)
+        cases.append(('token drift valid when outputs fresh', not failures, ' | '.join(failures)))
+        write_token_tree(root, stale_css=True)
+        failures = run_checks(root, None)
+        cases.append(('token drift fails on stale output',
+                      any('tokens/generated-drift' in f and 'tokens.generated.css' in f for f in failures),
+                      ' | '.join(failures)))
+    with tempfile.TemporaryDirectory() as inner:
+        root = Path(inner)
+        write_tree(root, {'WebUI/modules/motion.js': 'export const engine = {};\n'})
+        failures = run_checks(root, None)
+        cases.append(('token drift skipped without token surface', not failures, ' | '.join(failures)))
+
     # 基线元数据校验：空 reason/issue、未知规则、重复条目都必须失败。
     expect({
         'WebUI/modules/motion.js': 'export const engine = {};\n',
@@ -676,7 +722,8 @@ def main() -> int:
     if failures:
         raise SystemExit('\n'.join(failures))
     baseline = load_baseline(args.baseline)[0]
-    print(f'Architecture checks: PASS ({len(RULE_DESCRIPTIONS)} rules, {len(baseline)} baseline entries)')
+    print(f'Architecture checks: PASS ({len(RULE_DESCRIPTIONS)} baseline rules + token drift check, '
+          f'{len(baseline)} baseline entries)')
     return 0
 
 

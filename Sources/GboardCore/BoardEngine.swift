@@ -95,7 +95,7 @@ public final class BoardEngine {
                 CREATE INDEX events_status ON events(status);
                 CREATE TRIGGER protect_default_tag BEFORE DELETE ON tags WHEN OLD.id = 'default' BEGIN SELECT RAISE(ABORT, 'default tag is protected'); END;
                 """)
-            try db.execute(sql: "INSERT INTO tags (id,color,icon,sort_order,created_at) VALUES ('default','#8E8E93','circle',0,?)", arguments: ["1970-01-01T00:00:00"])
+            try db.execute(sql: "INSERT INTO tags (id,color,icon,sort_order,created_at) VALUES ('default',?,'circle',0,?)", arguments: [DesignTokens.tagDefaultColor, "1970-01-01T00:00:00"])
         }
         migrator.registerMigration("calendar-v1") { db in
             try db.execute(sql: "CREATE TABLE board_state (id INTEGER PRIMARY KEY CHECK(id=1), last_sync_day TEXT NOT NULL)")

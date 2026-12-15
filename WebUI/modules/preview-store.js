@@ -1,4 +1,6 @@
 
+import { DESIGN_TOKENS } from './design-tokens.js';
+
 const SIM_NOW_BASE = new Date('2026-12-02T15:40:00').getTime();
 const SIM_LOAD_TS = Date.now();
 const simNow = () => new Date(SIM_NOW_BASE + (Date.now() - SIM_LOAD_TS) + previewClock.simOffset);
@@ -6,7 +8,7 @@ const simNow = () => new Date(SIM_NOW_BASE + (Date.now() - SIM_LOAD_TS) + previe
 function createSeedStore() {
   return {
     tags: [
-      { id: 'default', color: '#8E8E93', icon: 'circle', isDefault: true },
+      { id: 'default', color: DESIGN_TOKENS.tagColorDefault, icon: 'circle', isDefault: true },
       { id: 'health', color: '#34C759', icon: 'activity' },
       { id: 'writing', color: '#3898FF', icon: 'pen' },
       { id: 'daily', color: '#E5A910', icon: 'home' }

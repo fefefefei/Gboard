@@ -1,0 +1,6 @@
+/* 由 scripts/design_tokens.py 从 DesignTokens/tokens.json 生成：跨端共享令牌唯一来源，禁止手改，漂移由 verify-architecture.py 逐字节比对拦截。 */
+
+:root {
+  --r-board: 28px;
+  --theme-fade-duration: 420ms;
+}
