@@ -360,6 +360,54 @@ test('retarget 显式 velocity 覆盖是已声明的特殊能力，仅在新转�
   assert.equal(handle.v, -2, '同目标幂等调用不重复施加 velocity');
 });
 
+test('retarget params 为新转换显式声明动力学参数，同目标幂等调用不重复施加', () => {
+  const motion = engine0();
+  const overdamped = motion.acquire({ value: 0, params: TOKENS.soft });
+  overdamped.retarget(1, { params: [400, 80] });
+  for (let i = 0; i < 60; i++) {
+    motion.advance(1 / 30);
+    assert.ok(overdamped.x <= 1 + 1e-9, `声明的过阻尼参数生效后不得越过目标（x=${overdamped.x}）`);
+  }
+  assert.equal(overdamped.x, 1);
+  const soft = motion.acquire({ value: 0, params: TOKENS.soft });
+  soft.retarget(1);
+  motion.advance(0.03);
+  assert.ok(soft.active, '前置条件：软弹簧转换进行中');
+  soft.retarget(1, { params: [400, 80] });
+  const saw = [];
+  for (let i = 0; i < 60; i++) {
+    motion.advance(1 / 30);
+    saw.push(soft.x);
+  }
+  assert.ok(saw.some(x => x > 1 + 1e-9), '同目标幂等调用保留原转换与其原参数（软弹簧仍按原动力学过冲）');
+  assert.equal(soft.x, 1);
+});
+
+test('setReduceMotion 是运行中切换衰减模式的公共设置接口', () => {
+  const motion = engine0();
+  const handle = motion.acquire({ value: 0, params: TOKENS.soft });
+  handle.retarget(1.4);
+  motion.advance(0.03);
+  motion.setReduceMotion(true);
+  assert.equal(motion.reduceMotion, true, '设置接口更新减弱动态效果状态');
+  const x0 = handle.x;
+  const v0 = handle.v;
+  for (let i = 0; i < 60; i++) {
+    motion.advance(1 / 30);
+    assert.ok(handle.x <= 1.4 + 1e-9, `切换后进行中的运动不得越过目标（x=${handle.x}）`);
+  }
+  assert.equal(handle.x, 1.4);
+  assert.equal(handle.v, 0);
+  assert.ok(x0 < 1.4 && v0 !== 0, '前置条件：切换时刻运动未落位');
+  motion.setReduceMotion(false);
+  assert.equal(motion.reduceMotion, false, '可恢复常规阻尼');
+  const results = [];
+  handle.retarget(0.6, r => results.push(r));
+  motion.advance(4);
+  assert.deepEqual(results, ['completed']);
+  assert.equal(handle.x, 0.6);
+});
+
 test('onFrame 订阅每帧回调，退订后不再收到', () => {
   const motion = engine0();
   let frames = 0;

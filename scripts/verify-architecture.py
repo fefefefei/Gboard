@@ -131,6 +131,7 @@ ENGINE_SET_OP = re.compile(r'\bengine\s*\.\s*(springs|frameHooks)\s*\.\s*(add|de
 MK_CALL = re.compile(r'\bmk\s*\(')
 TUNE_CALL = re.compile(r'\btune\s*\(')
 ACQUIRE_CALL = re.compile(r'\.\s*acquire\s*\(')
+RETARGET_CALL = re.compile(r'\.\s*retarget\s*\(')
 CLIENT_EXECUTE = re.compile(r'\bclient\s*\.\s*execute\s*\(')
 JS_IMPORT = re.compile(r'\bfrom\s*[\'"]([^\'"\n]+)[\'"]|\bimport\s*(?:\(\s*)?[\'"]([^\'"\n]+)[\'"]')
 NUMBER_LITERAL = re.compile(r'^-?\d+(?:\.\d+)?$')
@@ -404,6 +405,18 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
             violations.append(Violation(
                 'motion/untokenized-spring', rel, f'{fn(line)}:{params}', line,
                 f'acquire 调用使用未令牌化弹簧参数 {params}；请在 WebUI/modules/motion.js TOKENS 定义语义令牌后引用'))
+        for m in RETARGET_CALL.finditer(stripped):
+            args = split_call_args(stripped, m.end() - 1)
+            if not args:
+                continue
+            literal = re.search(r'params\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]', ','.join(args))
+            if not literal:
+                continue
+            params = f"({normalize_params(literal.group(1))},{normalize_params(literal.group(2))})"
+            line = line_of(starts, m.start())
+            violations.append(Violation(
+                'motion/untokenized-spring', rel, f'{fn(line)}:{params}', line,
+                f'retarget 调用使用未令牌化弹簧参数 {params}；请在 WebUI/modules/motion.js TOKENS 定义语义令牌后引用'))
 
     for m in CLIENT_EXECUTE.finditer(stripped):
         line = line_of(starts, m.start())
@@ -650,6 +663,17 @@ def self_test() -> bool:
         'WebUI/modules/state.js': "import { TOKENS, engine } from './motion.js';\nconst rail = engine.acquire({ value: 1, params: TOKENS.soft });\n",
         'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
     }, None, [], 'untokenized acquire valid (TOKENS)')
+    expect({
+        'WebUI/modules/motion.js': 'export const TOKENS = { soft: [260, 24] };\nexport const engine = { acquire: s => ({ retarget: (t, o) => {} }) };\n',
+        'WebUI/modules/view-effects.js': "import { TOKENS, engine } from './motion.js';\nfunction sync() { const h = engine.acquire({ params: TOKENS.soft }); h.retarget(3, { params: [600, 44] }); }\n",
+        'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
+    }, None, ['new violation: [motion/untokenized-spring] WebUI/modules/view-effects.js', '(600,44)'],
+       'untokenized retarget invalid')
+    expect({
+        'WebUI/modules/motion.js': 'export const TOKENS = { soft: [260, 24], segAlign: [600, 44] };\nexport const engine = { acquire: s => ({ retarget: (t, o) => {} }) };\n',
+        'WebUI/modules/view-effects.js': "import { TOKENS, engine } from './motion.js';\nfunction sync() { const h = engine.acquire({ params: TOKENS.soft }); h.retarget(3, { params: TOKENS.segAlign }); }\n",
+        'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
+    }, None, [], 'untokenized retarget valid (TOKENS)')
 
     # deps/swift-framework-boundary
     expect({

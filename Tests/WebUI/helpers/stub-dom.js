@@ -72,6 +72,12 @@ export class StubElement {
     }
   }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  removeEventListener(type, fn) {
+    const arr = this.listeners[type] || [];
+    const at = arr.indexOf(fn);
+    if (at >= 0) arr.splice(at, 1);
+  }
+  append(...nodes) { nodes.forEach(node => this.appendChild(node)); }
   closest(sel) {
     let node = this;
     while (node) {

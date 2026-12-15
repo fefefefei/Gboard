@@ -25,6 +25,7 @@ const TOKENS = {
   gooIn:          [520, 34],
   buttonPress:    [360, 24],
   selectOpen:     [360, 24],
+  segAlign:       [600, 44],
   genieDuration:  0.42
 };
 
@@ -121,6 +122,7 @@ function createMotionEngine({ reduceMotion = false } = {}) {
     return () => engine.frameHooks.delete(fn);
   };
   engine.setActiveToken = token => { engine.activeToken = String(token); };
+  engine.setReduceMotion = on => { engine.reduceMotion = Boolean(on); };
 
   engine.acquire = ({ value = 0, params = [400, 30], range = null } = {}) => {
     const [k, c] = params;
@@ -142,6 +144,7 @@ function createMotionEngine({ reduceMotion = false } = {}) {
       }
       if (current && !current.ended) finish(current, SUPERSEDED);
       if (opts.velocity !== undefined) spring.v = opts.velocity;
+      if (opts.params) { const [k, c] = opts.params; spring.k = k; spring.c = c; }
       spring.t = target;
       engine.springs.add(spring);
       handle.current = { observers: onResult ? [onResult] : [], ended: null };
