@@ -7,8 +7,10 @@
   python3 scripts/verify-vite-bundle.py --self-test
 
 包内只允许出现白名单文件：生产入口、Vite 资源分片、随包复制的经典脚本；Debug 另加调色盘。
-白名单之外的任何文件都判泄漏（源码、sourcemap、清单、工作台、预览外壳、调试资源），
-不依赖逐个枚举泄漏形态。两个变体都检查文本内容不含工作台、Dev Preview 壳层与浏览器预览面板标记；
+Vite 资源分片按名字主干设期望清单：Release 仅 `index-*`，Debug 另加 `palette-*`，
+其余主干判失败（不依赖内容标记，未来新增分片即被拦截）。白名单之外的任何文件都判泄漏
+（源码、sourcemap、清单、工作台、预览外壳、调试资源），不依赖逐个枚举泄漏形态。
+两个变体都检查文本内容不含工作台、Dev Preview 壳层与浏览器预览面板标记；
 Release 另查调色盘标记，Debug 要求调色盘齐全（原生调色盘仅 Debug 可用）。
 """
 import argparse
@@ -66,18 +68,28 @@ def text_files(root: Path):
             yield path
 
 
+def asset_stem(rel: str) -> str:
+    name = rel.rsplit('/', 1)[-1]
+    return name.rsplit('.', 1)[0].split('-', 1)[0]
+
+
 def check_layout(root: Path, debug: bool, failures: list[str]) -> None:
     allowed = {'index.html', *PRODUCTION_CLASSIC}
     if debug:
+        # Debug 只放行调色盘的精确文件，dev/ 下其余任何文件都按泄漏处理。
         allowed |= set(PALETTE_REQUIRED)
+    allowed_stems = ('index', 'palette') if debug else ('index',)
     for path in sorted(root.rglob('*')):
         if not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
-        if rel in allowed or ASSET.match(rel):
+        if rel in allowed:
             continue
-        if debug and rel.startswith('dev/palette'):
-            allowed.add(rel)
+        if ASSET.match(rel):
+            stem = asset_stem(rel)
+            if stem not in allowed_stems:
+                failures.append(
+                    f'非期望的 Vite 分片主干 {stem!r}：{rel}（Release 仅 index-*，Debug 另加 palette-*）')
             continue
         if SOURCE_LEAK.search(rel):
             failures.append(f'源码泄漏：{rel}')
@@ -193,6 +205,10 @@ def self_test() -> bool:
         expect('release clean bundle passes', False)
         expect('release rejects workbench chunk', False,
                put('assets/workbench-abc.js', 'export const t = "Gboard Component Workbench";\n'), 'Gboard Component Workbench')
+        expect('release rejects unknown asset stem', False,
+               put('assets/custom-abc.js', 'export const a = 1;\n'), '非期望的 Vite 分片主干')
+        expect('release rejects palette asset stem', False,
+               put('assets/palette-abc.css', 'body{}\n'), '非期望的 Vite 分片主干')
         expect('release rejects raw JSX source', False,
                put('src/components/BaseButton.jsx', 'export const a = 1;\n'), '源码泄漏')
         expect('release rejects sourcemap', False, put('assets/index-abc.js.map', '{}\n'), '源码泄漏')
@@ -202,7 +218,13 @@ def self_test() -> bool:
                put('assets/index-abc.js', 'const x = "installPreviewChrome";\n'), 'installPreviewChrome')
         expect('release rejects unknown extra file', False, put('notes.txt', 'x\n'), '白名单之外的文件')
         expect('debug bundle with palette passes', True)
+        expect('debug accepts palette asset stem', True,
+               put('assets/palette-abc.css', 'body{}\n'))
         expect('debug missing palette rejected', True, remove('dev/palette.html'), 'Missing required WebUI resource: dev/palette.html')
+        expect('debug rejects palette name outside manifest', True,
+               put('dev/palette-extra.js', 'window.x = 1;\n'), '开发专用资源泄漏')
+        expect('debug rejects unknown asset stem', True,
+               put('assets/workbench-abc.js', 'export const a = 1;\n'), '非期望的 Vite 分片主干')
         expect('debug rejects workbench marker', True,
                put('assets/index-abc.js', 'const x = "data-workbench";\n'), 'data-workbench')
         expect('debug rejects dev-preview source', True, put('src/dev-preview/registry.json', '[]\n'), '源码泄漏')
