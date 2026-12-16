@@ -308,7 +308,7 @@ function mountBaseButton(stage, ctx) {
   const mounts = [...stage.querySelectorAll('button')].map(el => mountButton(el, {
     onActivate: () => ctx.log('completed', `激活：${el.getAttribute('aria-label')}（演示桩）`)
   }));
-  mounts.at(-1).core.setEnabled(false);
+  mounts.at(-1).setEnabled(false);
   ctx.script('按住 0.25s 后中途取消', () => {
     const el = stage.querySelector('#scBtnDefault');
     el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
@@ -321,7 +321,7 @@ function mountBaseButton(stage, ctx) {
     ctx.later(0.24, () => el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })));
     ctx.later(0.36, () => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
   });
-  return { reset() { mounts.forEach(mount => mount.destroy()); } };
+  return { reset() { mounts.forEach(mount => mount.dispose()); } };
 }
 
 function mountSelection(stage, ctx) {

@@ -40,12 +40,16 @@ function createHoldConfirmCore({ engine: motion = engine, holdSeconds = HOLD_SEC
       holding = false;
       ring.cancel();
       ring.settle(0);
+      // 抬手即释放：下次按压重新获取，取消路径不遗留句柄（句柄集合随 press/lift 无界增长）
+      ring.release();
+      ring = null;
     },
     destroy() {
       if (dead) return;
       dead = true;
       holding = false;
       ring?.release();
+      ring = null;
     }
   };
   Object.defineProperty(core, 'progress', { get: () => ring?.x ?? 0, enumerable: true });

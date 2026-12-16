@@ -79,8 +79,8 @@ function renderEditorView(container) {
   }
 
   function setSaveBusy(busy) {
+    saveButton.setEnabled(!busy);
     const button = container.querySelector('#btnEditorSave');
-    button.disabled = busy;
     if (busy) button.setAttribute('aria-busy', 'true');
     else button.removeAttribute('aria-busy');
   }
@@ -149,7 +149,8 @@ function renderEditorView(container) {
     clearError();
   });
 
-  viewDisposers.push(mountButton(container.querySelector('#btnEditorSave')).destroy);
+  const saveButton = mountButton(container.querySelector('#btnEditorSave'));
+  viewDisposers.push(saveButton.dispose);
 
   container.querySelector('#eventForm').addEventListener('submit', e => {
     e.preventDefault();

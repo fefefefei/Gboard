@@ -22,6 +22,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   const recordCommits = createRecordCommits({ execute, schedule });
   let rows = [];
   let listContainers = [];
+  // 确认后的 hold 挂载随视图卸载销毁：反馈计时不再触达过期闭包，未决退场按已收口结算
+  let holdTeardowns = [];
   // 视觉身份映射：容器键 → { railKey, cw, rows: 卡 id → 各句柄运动快照 }，跨重渲染迁移运动与交互状态
   let identity = null;
   const pendingExits = new Set();
@@ -349,7 +351,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         ui.lastAction = `error:${message}`;
         renderCurrentView();
       };
-      bindHoldConfirmBtn(btnEl, {
+      const mount = bindHoldConfirmBtn(btnEl, {
         ...bindOpts,
         onConfirm: () => {
           // 反馈计数只在提交身份成立时入账：同记录提交中再确认不叠加（否则计数永不回落，状态同步被无限推迟）
@@ -367,6 +369,13 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         onFeedbackEnd: () => {
           if (!session.ownsExit || session.exitSettled) return;
           exitCards([card], () => { session.exitSettled = true; conclude(); });
+        }
+      });
+      holdTeardowns.push(() => {
+        mount.destroy();
+        if (session.ownsExit && !session.exitSettled && !session.done) {
+          session.exitSettled = true;
+          conclude();
         }
       });
     };
@@ -428,6 +437,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   }
 
   function reset() {
+    holdTeardowns.forEach(teardown => teardown());
+    holdTeardowns = [];
     if (rows.length) {
       identity = new Map(listContainers.map(container => {
         const captured = new Map();

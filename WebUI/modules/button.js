@@ -156,7 +156,12 @@ function mountButton(element, { engine: motion = engine, targetWindow = globalTh
 
   return {
     core,
-    destroy() {
+    // 忙态/禁用统一走挂载级接口：交互权在 core 收口，disabled 同步投影给原生表单语义与禁用外观
+    setEnabled(on) {
+      core.setEnabled(on);
+      element.disabled = !on;
+    },
+    dispose() {
       pointerDown = false;
       targetWindow.removeEventListener('pointerup', onWindowPointerUp);
       element.removeEventListener('keydown', onKeyDown);

@@ -100,7 +100,8 @@ function createMotionEngine({ reduceMotion = false } = {}) {
     for (let i = engine.timers.length - 1; i >= 0; i--) {
       if (engine.clock >= engine.timers[i].at) {
         const entry = engine.timers.splice(i, 1)[0];
-        if (entry.handle && entry.handle.current !== entry.transition) continue;
+        // dead 一并守卫：无在途转换时调度的定时器在 release 后 current 与 transition 同为 null
+        if (entry.handle && (entry.handle.dead || entry.handle.current !== entry.transition)) continue;
         entry.fn();
       }
     }
@@ -147,6 +148,8 @@ function createMotionEngine({ reduceMotion = false } = {}) {
     handle.retarget = (target, opts = {}, onResult) => {
       if (typeof opts === 'function') { onResult = opts; opts = {}; }
       if (handle.dead) return rejected(onResult);
+      // 越界目标钳制到声明范围：否则 x 被 clampRange 钉住而 |x−t| 永远到不了容差，转换不结束
+      if (handle.range) target = clamp(target, handle.range[0], handle.range[1]);
       const current = handle.current;
       if (current && !current.ended && spring.t === target) {
         if (onResult) current.observers.push(onResult);

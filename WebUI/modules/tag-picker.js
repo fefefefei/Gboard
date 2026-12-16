@@ -144,8 +144,8 @@ function createTagGestureCore({
   };
 }
 
-function tagSpringAtRest(spring) {
-  return Math.abs(spring.x - spring.t) < TAG_PICKER.restDistance && Math.abs(spring.v) < TAG_PICKER.restSpeed;
+function tagSpringAtRest(handle) {
+  return Math.abs(handle.x - handle.t) < TAG_PICKER.restDistance && Math.abs(handle.v) < TAG_PICKER.restSpeed;
 }
 
 function tagIconIndex(column, row) {

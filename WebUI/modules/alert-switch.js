@@ -373,7 +373,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   // 卡面飞行：一张卡片是同一个视觉对象，开合与换卡共用一条连续运动（C⁰/C¹）。
   // 运动状态由公共机制独占；内容与 genie 锚点跟随最新逻辑目标，旧目标只退出输入与焦点。
   let currentKey = null;
-  let main = null;
+  let flight = null;
   const activePanels = { due: 'date', reminder: 'date' };
   const setTime = (field, value) => {
     change(field, value);
@@ -470,19 +470,19 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       return;
     }
     syncTransient(closeCard, true);
-    const fresh = !main;
+    const fresh = !flight;
     if (fresh) {
-      main = {
+      flight = {
         key, dim: 1, ready: false,
         handle: motion.acquire({ value: 0, params: TOKENS.selectOpen, range: [0, 1] })
       };
     }
-    const reversing = !fresh && main.key === key && !card.hidden;
+    const reversing = !fresh && flight.key === key && !card.hidden;
     currentKey = key;
     if (!reversing) {
       // 换卡或从收起状态展开：内容与锚点跟随最新目标，飞行运动状态延续、不清零不复位
-      main.key = key;
-      main.dim = key === 'weekdays' ? 0.75 : 1;
+      flight.key = key;
+      flight.dim = key === 'weekdays' ? 0.75 : 1;
       if (!fresh) dial?.close(true);
       const endAligned = key === 'reminder' || key === 'recurringReminder';
       cardLayer.classList.toggle('align-end', endAligned);
@@ -493,12 +493,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       card.style.transform = '';
       card.style.opacity = '';
       pageControls?.sync();
-      main.ready = !motion.reduceMotion && captureCard(key);
-    } else if (main.ready) {
+      flight.ready = !motion.reduceMotion && captureCard(key);
+    } else if (flight.ready) {
       // 收起途中重开同一卡片：从当前运动状态反向，genie 口回收向拉出按钮
-      genie?.retarget(pullByCard[key], 1 - main.handle.value);
+      genie?.retarget(pullByCard[key], 1 - flight.handle.value);
     }
-    main.handle.retarget(1);
+    flight.handle.retarget(1);
     setPresentation(1, true);
     drawFlights();
     sync();
@@ -512,18 +512,18 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   }
 
   function hideCard() {
-    if (main) {
+    if (flight) {
       genie?.hide();
-      main.handle.release();
-      main = null;
+      flight.handle.release();
+      flight = null;
     }
     releaseCardDom(true);
   }
 
   function closeCard(immediate = false, returnTarget = null) {
-    if (!currentKey && !main) return;
+    if (!currentKey && !flight) return;
     dial?.close(true);
-    if (main && main.ready && !card.hidden) main.ready = captureCard(main.key);
+    if (flight && flight.ready && !card.hidden) flight.ready = captureCard(flight.key);
     currentKey = null;
     syncTransient(closeCard, false);
     card.inert = true;
@@ -532,21 +532,21 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       sync();
       return;
     }
-    if (main) {
-      main.handle.retarget(0);
-      if (main.ready && returnTarget) genie?.retarget(returnTarget, 1 - main.handle.value);
+    if (flight) {
+      flight.handle.retarget(0);
+      if (flight.ready && returnTarget) genie?.retarget(returnTarget, 1 - flight.handle.value);
     }
     drawFlights();
     sync();
   }
 
   function drawFlights() {
-    if (!main || card.hidden) return;
+    if (!flight || card.hidden) return;
     const target = Number(Boolean(currentKey));
-    if (main.handle.target !== target) main.handle.retarget(target);
-    const settledOpen = target === 1 && !main.handle.active;
-    const progress = clamp(main.handle.value, 0, 1);
-    if (main.ready && !motion.reduceMotion) {
+    if (flight.handle.target !== target) flight.handle.retarget(target);
+    const settledOpen = target === 1 && !flight.handle.active;
+    const progress = clamp(flight.handle.value, 0, 1);
+    if (flight.ready && !motion.reduceMotion) {
       if (settledOpen) genie?.hide();
       else genie?.draw(1 - progress);
       card.style.visibility = settledOpen ? 'visible' : 'hidden';
@@ -558,9 +558,9 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       card.style.transform = `translate3d(0, ${f2((1 - progress) * 8)}px, 0) scale(${f2(0.96 + 0.04 * progress)})`;
       card.inert = !target;
     }
-    setPresentation(f2(1 - progress * main.dim), true);
+    setPresentation(f2(1 - progress * flight.dim), true);
     // 退场转换 completed 才收尾：旧目标的收尾不能落到新目标的面板上
-    if (target === 0 && !main.handle.active && main.handle.value <= 0.01) {
+    if (target === 0 && !flight.handle.active && flight.handle.value <= 0.01) {
       hideCard();
     }
   }
@@ -630,9 +630,9 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   document.addEventListener('click', onOutsideClick);
   card.addEventListener('click', e => e.stopPropagation());
   viewDisposers.push(() => {
-    if (main) {
-      main.handle.release();
-      main = null;
+    if (flight) {
+      flight.handle.release();
+      flight = null;
     }
     modeHandle.release();
     genie?.dispose();
@@ -731,7 +731,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       openCard(field);
       return pullByCard[field];
     },
-    motion: () => ({ card: main?.handle || null, mode: modeHandle })
+    motion: () => ({ card: flight?.handle || null, mode: modeHandle })
   };
 }
 

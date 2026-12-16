@@ -705,6 +705,35 @@ test('A 提交中可确认无关的 B：两张卡各自提交、各自退场', a
   boardState.store = { ...storeBackup };
 });
 
+test('确认后视角卸载：hold 挂载随视图销毁，提交结算即收口，过期反馈回调不触达旧闭包', async () => {
+  let resolveCommit;
+  const clock = fakeClock();
+  const execute = (command, payload) => {
+    if (command === 'completeEvent') return new Promise(resolve => { resolveCommit = resolve; });
+    return Promise.resolve({ events: [{ id: 'e0', status: 'open', completedAt: null }], rules: [] });
+  };
+  const sizeBeforeList = engine.springs.size;
+  const built = freshHoldList({ execute, schedule: clock.schedule });
+  try {
+    fire(built.cards[0].complete, 'pointerdown');
+    tick(0.85);
+    assert.equal(viewState.confirmFeedbacks, 1, '阈值已确认，反馈窗口进行中');
+
+    focusDeck().reset();
+    assert.equal(engine.springs.size, sizeBeforeList, '卸载销毁 hold 挂载，环运动无残留');
+    resolveCommit();
+    await flush();
+    assert.equal(viewState.confirmFeedbacks, 0, '提交结算即收口反馈计数，不等过期反馈计时');
+    assert.deepEqual(built.renders, ['render'], '提交与已收口的退场都完成后恰一次收尾渲染');
+    tick(3);
+    assert.equal(viewState.confirmFeedbacks, 0, '旧反馈窗口走完无第二次收口');
+    assert.deepEqual(built.renders, ['render'], '过期回调不再触发第二次退场或渲染');
+  } finally {
+    viewState.confirmFeedbacks = 0;
+    boardState.store = { ...storeBackup };
+  }
+});
+
 test('确认反馈播放中允许列切换：confirmFeedbacks 不再阻塞 setActiveCol', () => {
   focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
   const view = buildOverviewPane();

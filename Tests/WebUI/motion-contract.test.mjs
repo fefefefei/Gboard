@@ -151,6 +151,16 @@ test('转换作用域延迟回调在转换仍持有时触发，supersede 或 rel
   assert.equal(firedAfterRelease, 0, '释放后延迟回调失效');
 });
 
+test('无在途转换时调度的延迟回调在 release 后失效', () => {
+  const motion = engine0();
+  const handle = motion.acquire({ value: 1, params: TOKENS.soft });
+  let fired = false;
+  handle.after(0.05, () => { fired = true; });
+  handle.release();
+  motion.advance(1);
+  assert.equal(fired, false, '已释放句柄上无在途转换的延迟任务不得触发（空转换不再比较 null === null）');
+});
+
 test('settle 立即落位：值与速度落位且当前转换同步 completed', () => {
   const motion = engine0();
   const handle = motion.acquire({ value: 1, params: TOKENS.soft });
@@ -270,14 +280,26 @@ test('触及合法范围上界时按需清零受限方向速度并钉在边界',
   const handle = motion.acquire({ value: 0, params: TOKENS.soft, range: [0, 1] });
   let results = [];
   handle.retarget(1.6, r => results.push(r));
+  assert.equal(handle.t, 1, '越界目标先钳制到合法上界（无不可达目标，转换不会悬挂）');
   motion.advance(2);
   assert.equal(handle.x, 1, '值钉在合法上界');
   assert.equal(handle.v, 0, '向外速度被按需清零');
-  assert.deepEqual(results, [], '不可达目标不产生 completed');
+  assert.deepEqual(results, ['completed'], '钳制后的目标可达，转换正常完成');
   handle.retarget(0.5);
   motion.advance(4);
   assert.equal(handle.x, 0.5, '回到可达目标后收敛');
   assert.equal(handle.v, 0);
+});
+
+test('retarget 钳制越界目标：越界请求收敛到边界并交付 completed', () => {
+  const motion = engine0();
+  const handle = motion.acquire({ value: 1, params: TOKENS.soft, range: [0, 1] });
+  let results = [];
+  handle.retarget(-0.4, r => results.push(r));
+  assert.equal(handle.t, 0, '越界下界目标钳制到范围下界');
+  motion.advance(4);
+  assert.equal(handle.x, 0);
+  assert.deepEqual(results, ['completed'], '越界目标收敛到边界并交付唯一结果');
 });
 
 test('边界处向内的速度不被调整', () => {

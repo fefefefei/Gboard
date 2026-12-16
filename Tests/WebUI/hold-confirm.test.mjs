@@ -66,6 +66,25 @@ test('长按中途销毁：确认不再触发，运动与计时资源全部释�
   assert.equal(core.press(), false, '销毁后不接受按压');
 });
 
+test('抬手即释放环句柄：反复按压/松开不累积句柄，销毁后无残留', () => {
+  const motion = engine0();
+  const confirmed = [];
+  const core = holdConfirm.createHoldConfirmCore({ engine: motion, onConfirm: () => confirmed.push('go') });
+  const before = motion.handles.size;
+
+  for (let cycle = 0; cycle < 5; cycle++) {
+    core.press();
+    motion.advance(0.3);
+    core.lift();
+    assert.equal(motion.handles.size, before, `第 ${cycle + 1} 次抬手后句柄集合回到原尺寸`);
+    assert.equal(motion.springs.size, 0, '抬手后无残留运动');
+    assert.equal(core.progress, 0, '抬手后进度归零');
+  }
+  core.destroy();
+  assert.equal(motion.handles.size, before, '销毁后无残留句柄');
+  assert.deepEqual(confirmed, [], '全程未达阈值不确认');
+});
+
 // 可控时间按 1/30s 帧切片累积，断言时刻统一留出一帧以上的余量
 test('确认后立即销毁不丢失动作：确认已同步发起，反馈计时随销毁失效', () => {
   const motion = engine0();

@@ -217,7 +217,7 @@ test('键盘与鼠标同规则：Space 与指针按压产生相同的反馈与�
     const button = mountButton(el, { engine: motion, targetWindow: win, onActivate: () => activated.push('go') });
     seed(el, win);
     motion.advance(4);
-    button.destroy();
+    button.dispose();
     return { activations: activated.length, finalScale: Number(el.writes.filter(([k]) => k === '--button-scale').at(-1)?.[1]) };
   };
   const keyboard = run(el => {
@@ -306,7 +306,7 @@ test('销毁适配器：监听与帧写入全部撤除，无残留写入', () =>
   const win = fakeWindow();
   const button = mountButton(el, { engine: motion, targetWindow: win });
   el.fire('keydown', { key: ' ' });
-  button.destroy();
+  button.dispose();
   const writesBefore = el.writes.length;
   motion.advance(1 / 30);
   assert.equal(el.writes.length, writesBefore, '销毁后不再写入帧反馈');
@@ -318,6 +318,28 @@ test('销毁适配器：监听与帧写入全部撤除，无残留写入', () =>
   const after = el.writes.length;
   motion.advance(1 / 30);
   assert.equal(el.writes.length, after, '销毁后输入不产生新反馈');
+});
+
+test('挂载级 setEnabled 收口忙态：core 交互权与 disabled 投影同步', () => {
+  const motion = engine0();
+  const el = fakeElement();
+  const win = fakeWindow();
+  const activated = [];
+  const button = mountButton(el, { engine: motion, targetWindow: win, onActivate: () => activated.push('go') });
+  button.setEnabled(false);
+  assert.equal(el.disabled, true, '禁用投影到元素（忙态外观与原生表单语义）');
+  el.fire('pointerdown');
+  motion.advance(0.02);
+  el.fire('pointerup');
+  motion.advance(4);
+  assert.equal(activated.length, 0, '禁用中按压不激活');
+  assert.equal(Number(el.writes.filter(([k]) => k === '--button-scale').at(-1)?.[1]), 1, '禁用中不产生按压反馈');
+  button.setEnabled(true);
+  assert.equal(el.disabled, false, '恢复启用同步移除禁用投影');
+  el.fire('keydown', { key: 'Enter' });
+  el.fire('keyup', { key: 'Enter' });
+  motion.advance(4);
+  assert.equal(activated.length, 1, '恢复启用后激活正常');
 });
 
 // —— 组合：生产入口（顶栏新建/设置、编辑器保存）经由公共实现 ——
