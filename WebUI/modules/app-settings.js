@@ -2,7 +2,8 @@ import { engine } from './motion.js';
 import { boardState, nativeState, viewState } from './state.js';
 import { escapeHtml } from './event-note.js';
 import { ICONS } from './icons.js';
-import { bindScrollEdgeFade, mountElasticSegmented, syncTransient, resetGlassMotion } from './view-effects.js';
+import { bindScrollEdgeFade, syncTransient, resetGlassMotion } from './view-effects.js';
+import { mountSegmented } from './segmented-control.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
@@ -20,10 +21,10 @@ const systemLight = matchMedia('(prefers-color-scheme: light)');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 
 function setReducedMotion(on) {
-  engine.reduceMotion = on;
+  engine.setReduceMotion(on);
   if (on) resetGlassMotion();
   document.body.classList.toggle('reduce-motion', on);
-  document.getElementById('btnReduceMotion').classList.toggle('on', on);
+  document.getElementById('btnReduceMotion')?.classList.toggle('on', on);
   renderInspectorOnly();
 }
 
@@ -32,7 +33,9 @@ let themeFadeTimer;
 
 function setTheme(id) {
   const resolved = id === 'system' ? (nativeState.systemAppearance || (systemLight.matches ? 'light' : 'dark')) : id;
-  document.getElementById('btnTheme').textContent = THEMES.find(([key]) => key === id)[1];
+  // 调试面板标记在预览环境由 dev/preview-chrome.js 注入，原生界面不存在
+  const themeChip = document.getElementById('btnTheme');
+  if (themeChip) themeChip.textContent = THEMES.find(([key]) => key === id)[1];
   if (themeApplied && document.body.dataset.theme !== resolved) {
     const root = document.documentElement;
     root.classList.add('theme-fade');
@@ -100,13 +103,14 @@ function renderSettingsView(container) {
     </div>
   `;
 
-  container.querySelectorAll('.seg-pills').forEach(mountElasticSegmented);
-  bindScrollEdgeFade(container.querySelector('.settings-stack'));
-  container.querySelectorAll('[data-pref]').forEach(btn => btn.addEventListener('click', () => {
-    const key = btn.dataset.pref;
-    const value = btn.dataset.value;
-    nativeCommand('updatePref', { key, value: key === 'displayAnchor' || key === 'theme' ? value : JSON.parse(value) }).catch(reportNativeError);
+  container.querySelectorAll('.seg-pills').forEach(group => mountSegmented(group, {
+    onSelect: (_key, option) => {
+      const key = option.dataset.pref;
+      const value = option.dataset.value;
+      nativeCommand('updatePref', { key, value: key === 'displayAnchor' || key === 'theme' ? value : JSON.parse(value) }).catch(reportNativeError);
+    }
   }));
+  bindScrollEdgeFade(container.querySelector('.settings-stack'));
 
   const recorder = container.querySelector('#recordHotkey');
   recorder.addEventListener('click', () => {

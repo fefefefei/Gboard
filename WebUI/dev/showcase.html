@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gboard 组件展示</title>
+  <link rel="stylesheet" href="../styles/tokens.generated.css" />
+  <link rel="stylesheet" href="../styles/tokens.css" />
+  <link rel="stylesheet" href="../styles/desktop-board.css" />
+  <link rel="stylesheet" href="../styles/alert-switch.css" />
+  <link rel="stylesheet" href="../styles/magical-reveal.css" />
+  <link rel="stylesheet" href="../styles/perspective-dock.css" />
+  <link rel="stylesheet" href="../styles/buttons.css" />
+  <link rel="stylesheet" href="../styles/record-views.css" />
+  <link rel="stylesheet" href="../styles/tag.css" />
+  <link rel="stylesheet" href="../styles/hold-confirm.css" />
+  <link rel="stylesheet" href="../styles/event-editor.css" />
+  <link rel="stylesheet" href="../styles/tag-picker.css" />
+  <link rel="stylesheet" href="../styles/app-settings.css" />
+  <link rel="stylesheet" href="showcase.css" />
+  <script defer src="../vendor/markdown-it-14.1.0.min.js"></script>
+  <script defer src="../GboardBridge.js"></script>
+</head>
+<body data-theme="dark">
+  <div id="boardWindow" hidden></div>
+  <header class="sc-topbar">
+    <strong>Gboard 组件展示</strong>
+    <span class="sc-hint" id="scClock" aria-live="off">clock 0.00s</span>
+    <div class="sc-controls">
+      <label>主题 <select id="scTheme" aria-label="主题">
+        <option value="dark">深色</option>
+        <option value="light">浅色</option>
+      </select></label>
+      <button type="button" class="sc-chip" id="scReduceMotion" aria-pressed="false">减弱动态效果</button>
+      <label>慢放 <select id="scTimeScale" aria-label="慢放倍率">
+        <option value="1">1×</option>
+        <option value="0.5">0.5×</option>
+        <option value="0.25">0.25×</option>
+        <option value="0.0625">0.0625×</option>
+      </select></label>
+      <button type="button" class="sc-chip" id="scPause" aria-pressed="false">暂停</button>
+      <button type="button" class="sc-chip" id="scStep">逐步推进</button>
+      <label>舞台宽 <input type="range" id="scWidth" min="340" max="760" value="620" aria-label="舞台宽度" /></label>
+      <button type="button" class="sc-chip" id="scReset">重置用例</button>
+      <button type="button" class="sc-chip" id="scResetData">重置演示数据</button>
+    </div>
+  </header>
+  <main class="sc-layout">
+    <nav class="sc-registry" aria-label="组件清单">
+      <div class="sc-registry-head">组件清单 · 来源 GLOSSARY</div>
+      <div id="scRegistryList"></div>
+    </nav>
+    <section class="sc-main">
+      <div class="sc-case-head">
+        <h2 id="scCaseName">—</h2>
+        <p id="scCasePurpose"></p>
+        <p class="sc-case-meta" id="scCaseUsages"></p>
+        <p class="sc-case-meta" id="scCaseVariants"></p>
+      </div>
+      <div class="sc-stage-wrap">
+        <div class="sc-stage" id="scStage"></div>
+      </div>
+      <div class="sc-case-controls" id="scCaseControls" aria-label="复现脚本"></div>
+      <div class="sc-motion">
+        <div class="sc-motion-head">
+          <span>运动状态（engine 公共机制只读）</span>
+          <span id="scActiveToken" class="tabular">idle</span>
+        </div>
+        <table class="sc-springs tabular" aria-label="弹簧遥测">
+          <thead><tr><th>参数</th><th>当前值 x</th><th>速度 v</th><th>目标 t</th><th>状态</th></tr></thead>
+          <tbody id="scSpringRows"></tbody>
+        </table>
+        <div class="sc-log-head">转换结果日志 <button type="button" class="sc-chip sm" id="scClearLog">清空</button></div>
+        <ol class="sc-log" id="scResultLog" aria-live="polite"></ol>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="showcase.js"></script>
+</body>
+</html>

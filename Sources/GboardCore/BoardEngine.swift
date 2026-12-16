@@ -95,7 +95,7 @@ public final class BoardEngine {
                 CREATE INDEX events_status ON events(status);
                 CREATE TRIGGER protect_default_tag BEFORE DELETE ON tags WHEN OLD.id = 'default' BEGIN SELECT RAISE(ABORT, 'default tag is protected'); END;
                 """)
-            try db.execute(sql: "INSERT INTO tags (id,color,icon,sort_order,created_at) VALUES ('default','#8E8E93','circle',0,?)", arguments: ["1970-01-01T00:00:00"])
+            try db.execute(sql: "INSERT INTO tags (id,color,icon,sort_order,created_at) VALUES ('default',?,'circle',0,?)", arguments: [DesignTokens.tagDefaultColor, "1970-01-01T00:00:00"])
         }
         migrator.registerMigration("calendar-v1") { db in
             try db.execute(sql: "CREATE TABLE board_state (id INTEGER PRIMARY KEY CHECK(id=1), last_sync_day TEXT NOT NULL)")
@@ -125,7 +125,8 @@ public final class BoardEngine {
             try database.write { db in
                 let id = try identifier(payload)
                 guard id != "default" else { throw failure("The default Tag is protected") }
-                guard try record(db, table: "tags", id: id) != nil else { throw failure("Tag not found") }
+                // ADR-0006：重复送达的删除按终态幂等——目标状态已达成即为成功，关联回迁仍是本事务的一部分
+                guard try record(db, table: "tags", id: id) != nil else { return }
                 try db.execute(sql: "UPDATE rules SET tag_id='default' WHERE tag_id=?", arguments: [id])
                 try db.execute(sql: "UPDATE events SET tag_id='default' WHERE tag_id=?", arguments: [id])
                 try db.execute(sql: "DELETE FROM tags WHERE id=?", arguments: [id])

@@ -12,7 +12,7 @@ import { focusDeck } from './focus-card.js';
 import { renderInspectorOnly } from './inspector.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
-import { TOKENS, clamp, engine, mk } from './motion.js';
+import { TOKENS, clamp, engine } from './motion.js';
 
 function updateTopBarUI() {
   const { overdue } = getBuckets();
@@ -34,6 +34,21 @@ const viewport = document.getElementById('windowViewport');
 const boardWindow = document.getElementById('boardWindow');
 const viewRenderers = { overview: renderOverview, plans: renderPlans, overdue: renderOverdueBoard, archive: renderArchiveView, editor: renderEditorView, settings: renderSettingsView };
 
+function createViewLayer(pane, value) {
+  return { pane, fade: engine.acquire({ value, params: TOKENS.fade }) };
+}
+
+// 退场层：交互权立即交出，退场稳定到达后才移除面板并释放句柄；返回时本转换被取代，回调自动失效
+function retireViewLayer(key, layer) {
+  layer.pane.inert = true;
+  layer.fade.retarget(0, result => {
+    if (result !== 'completed') return;
+    layer.pane.remove();
+    if (viewLayers.get(key) === layer) viewLayers.delete(key);
+    layer.fade.release();
+  });
+}
+
 function renderCurrentView() {
   disposeViewEffects();
   focusDeck.reset();
@@ -49,9 +64,14 @@ function renderCurrentView() {
   renderInspectorOnly();
 }
 
+function mountInitialViewLayer() {
+  if (viewLayers.has(ui.view) || !viewState.activePane) return;
+  viewLayers.set(ui.view, createViewLayer(viewState.activePane, 1));
+}
+
 function switchWindowView(nextView) {
-  railPress.t = 1;
-  if (viewState.pendingConfirmations || focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
+  railPress.retarget(1);
+  if (focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
   if (nextView === ui.view) return;
   const prevView = ui.view;
   if (prevView === 'editor') { ui.editorDraft = null; ui.syncTagPicker = null; }
@@ -60,10 +80,7 @@ function switchWindowView(nextView) {
   ui.view = nextView;
   ui.lastAction = `view:${prevView}->${nextView}`;
   const outgoing = viewLayers.get(prevView);
-  if (outgoing) {
-    outgoing.spring.t = 0;
-    outgoing.pane.inert = true;
-  }
+  if (outgoing) retireViewLayer(prevView, outgoing);
 
   let incoming = viewLayers.get(nextView);
   if (!incoming) {
@@ -73,10 +90,10 @@ function switchWindowView(nextView) {
     // 淡入完成前不接受点击，避免透明新面板吞掉第一下
     pane.style.pointerEvents = 'none';
     viewport.appendChild(pane);
-    incoming = { pane, spring: mk(0, TOKENS.fade) };
+    incoming = createViewLayer(pane, 0);
     viewLayers.set(nextView, incoming);
   }
-  incoming.spring.t = 1;
+  incoming.fade.retarget(1);
   incoming.pane.inert = false;
   viewState.activePane = incoming.pane;
   viewport.appendChild(viewState.activePane);
@@ -84,16 +101,11 @@ function switchWindowView(nextView) {
 }
 
 function renderViewMotion() {
-  for (const [key, { pane, spring }] of viewLayers) {
-    const progress = clamp(spring.x, 0, 1);
+  for (const [, { pane, fade }] of viewLayers) {
+    const progress = clamp(fade.x, 0, 1);
     pane.style.opacity = String(progress);
     pane.style.transform = `scale(${0.985 + 0.015 * progress})`;
     pane.style.pointerEvents = progress > 0.5 ? '' : 'none';
-    if (spring.t === 0 && Math.abs(spring.x) < 0.01 && Math.abs(spring.v) < 0.05) {
-      pane.remove();
-      viewLayers.delete(key);
-      engine.springs.delete(spring);
-    }
   }
 }
 
@@ -103,4 +115,4 @@ function resetBoardFrame() {
   focusDeck.remeasureTargets();
 }
 
-export { updateTopBarUI, boardWindow, renderCurrentView, switchWindowView, renderViewMotion, resetBoardFrame };
+export { updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };

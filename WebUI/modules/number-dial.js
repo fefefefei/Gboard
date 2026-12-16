@@ -1,13 +1,14 @@
-import { TOKENS, clamp, engine, f2, mk } from './motion.js';
+import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { syncTransient } from './view-effects.js';
 
 const offsets = [-2, -1, 1, 2];
 const stepDistance = 16;
 const membraneReach = 34;
 
-function createNumberDial(scope) {
+function createNumberDial(scope, { engine: motion = engine } = {}) {
   const film = document.createElement('span');
   film.className = 'number-dial tabular';
+  film.setAttribute('data-module', 'number-dial');
   film.hidden = true;
   film.setAttribute('aria-hidden', 'true');
   const membrane = document.createElement('span');
@@ -20,8 +21,10 @@ function createNumberDial(scope) {
     return digit;
   });
   document.body.append(film);
-  const unfold = mk(0, TOKENS.tagOrb);
-  const scroll = mk(0, TOKENS.tagIcon);
+  // 运动状态由公共动效机制独占：unfold 展开度、scroll 滚轮拨位偏移，均为只读句柄。
+  // scroll 的步进拨位沿用旧视觉：位置向步进方向瞬时跳变（settle），再弹回回中（retarget 0）。
+  const unfold = motion.acquire({ value: 0, params: TOKENS.tagOrb, range: [0, 1] });
+  const scroll = motion.acquire({ value: 0, params: TOKENS.tagIcon, range: [-1, 1] });
   const input = new AbortController();
   const options = { capture: true, signal: input.signal };
   let active;
@@ -33,7 +36,7 @@ function createNumberDial(scope) {
 
   function paint() {
     if (!anchor) return;
-    const openness = clamp(unfold.x, 0, 1);
+    const openness = clamp(unfold.value, 0, 1);
     if (!active && openness < 0.01) {
       anchor = null;
       film.hidden = true;
@@ -42,7 +45,7 @@ function createNumberDial(scope) {
     const rect = anchor.button.getBoundingClientRect();
     film.style.left = f2(rect.left + rect.width / 2) + 'px';
     film.style.top = f2(rect.top + rect.height / 2) + 'px';
-    const fold = engine.reduceMotion ? 1 : openness;
+    const fold = motion.reduceMotion ? 1 : openness;
     const fieldEdge = rect.height / 2;
     film.style.width = f2(rect.width) + 'px';
     film.style.height = f2(rect.height + 2 * membraneReach * fold) + 'px';
@@ -50,7 +53,7 @@ function createNumberDial(scope) {
     film.style.setProperty('--dial-field-edge', f2(fieldEdge) + 'px');
     digits.forEach((digit, index) => {
       const row = offsets[index];
-      const latitude = (row + scroll.x) * 0.43;
+      const latitude = (row + scroll.value) * 0.43;
       const depth = Math.max(0, Math.cos(latitude));
       const travel = Math.abs(Math.sin(latitude)) * membraneReach * fold;
       const y = Math.sign(latitude) * (fieldEdge + travel);
@@ -67,10 +70,11 @@ function createNumberDial(scope) {
       active = null;
       syncTransient(close, false);
     }
-    unfold.t = 0;
     if (immediate) {
-      unfold.x = unfold.v = 0;
+      unfold.settle(0);
       paint();
+    } else {
+      unfold.retarget(0);
     }
   }
 
@@ -78,8 +82,9 @@ function createNumberDial(scope) {
     if (!steps || !active) return;
     const before = active.option(0);
     active.step(steps);
-    if (!engine.reduceMotion && before !== active.option(0)) {
-      scroll.x = clamp(scroll.x + Math.sign(steps) * 0.8, -1, 1);
+    if (!motion.reduceMotion && before !== active.option(0)) {
+      scroll.settle(clamp(scroll.value + Math.sign(steps) * 0.8, -1, 1));
+      scroll.retarget(0);
     }
     paint();
   }
@@ -97,8 +102,8 @@ function createNumberDial(scope) {
       pointerY = event.detail ? event.clientY : undefined;
       wheelTravel = 0;
       wheelAt = lastStepAt = -Infinity;
-      scroll.x = scroll.v = 0;
-      unfold.t = 1;
+      scroll.settle(0);
+      unfold.retarget(1);
       film.hidden = false;
       button.setAttribute('aria-expanded', 'true');
       syncTransient(close, true);
@@ -148,17 +153,18 @@ function createNumberDial(scope) {
     step(direction);
   }, { ...options, passive: false });
   window.addEventListener('blur', () => close(), { signal: input.signal });
-  engine.frameHooks.add(paint);
+  const offFrame = motion.onFrame(paint);
 
   return {
     bind,
     close,
+    motion: () => ({ unfold, scroll }),
     dispose() {
       close(true);
       input.abort();
-      engine.frameHooks.delete(paint);
-      engine.springs.delete(unfold);
-      engine.springs.delete(scroll);
+      offFrame();
+      unfold.release();
+      scroll.release();
       film.remove();
     }
   };

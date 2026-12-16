@@ -1,3 +1,5 @@
+import { TOKENS, engine, f2 } from './motion.js';
+
 const pad = n => String(n).padStart(2, '0');
 const wrap = (n, max) => (n % max + max) % max;
 
@@ -38,7 +40,7 @@ export { createAnalogClock };
 function renderAnalogClock(allowAllDay) {
   const ticks = Array.from({ length: 12 }, (_, i) =>
     `<line class="analog-tick" x1="50" y1="8" x2="50" y2="12" transform="rotate(${i * 30} 50 50)"/>`).join('');
-  return `<div class="analog-clock">
+  return `<div class="analog-clock" data-module="analog-clock">
     <button type="button" class="analog-face" aria-label="${allowAllDay ? '切换全天与时刻' : '调整时刻'}"${allowAllDay ? ' aria-pressed="false"' : ''}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle class="analog-dial" cx="50" cy="50" r="50"/>${ticks}
@@ -51,45 +53,59 @@ function renderAnalogClock(allowAllDay) {
   </div>`;
 }
 
-function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
+function mountAnalogClock(panel, clock, dial, { engine: motion = engine } = {}) {
   const face = panel.querySelector('.analog-face');
   const hour = panel.querySelector('[data-clock-part="hour"]');
   const minute = panel.querySelector('[data-clock-part="minute"]');
   const hands = [panel.querySelector('.analog-hand.hour'), panel.querySelector('.analog-hand.minute')];
   const readout = [hour, minute];
   const initial = clock.snapshot();
-  const handAngles = [mk(initial.hourAngle, TOKENS.push), mk(initial.minuteAngle, TOKENS.push)];
+  // 运动状态由公共动效机制独占：时针/分针角度与全天↔时刻读数滑动进度均为只读句柄。
+  // 手角沿用连续角度（跨整点不回绕），重定目标由公共机制保持 C⁰/C¹。
+  const handHandles = [
+    motion.acquire({ value: initial.hourAngle, params: TOKENS.push }),
+    motion.acquire({ value: initial.minuteAngle, params: TOKENS.push })
+  ];
+  const slideHandle = motion.acquire({ value: initial.enabled ? 1 : 0, params: TOKENS.clockSlide, range: [0, 1] });
   const paintedAngles = [];
   let dragAngle = null;
   let dragOffsets;
   let slides = [];
-  const reduceMotion = () => engine.reduceMotion;
+  const reduceMotion = () => motion.reduceMotion;
 
   function paintHands(immediate = false) {
-    handAngles.forEach((angle, index) => {
+    handHandles.forEach((handle, index) => {
+      let degrees;
       if (dragAngle !== null && !immediate) {
-        angle.x = angle.t + dragOffsets[index] + dragAngle / (index === 0 ? 12 : 1);
-        angle.v = 0;
-      } else if (immediate || reduceMotion()) {
-        angle.x = angle.t;
-        angle.v = 0;
+        degrees = handle.target + dragOffsets[index] + dragAngle / (index === 0 ? 12 : 1);
+      } else {
+        if (immediate || reduceMotion()) {
+          if (handle.active) handle.settle();
+        }
+        degrees = handle.value;
       }
-      const degrees = f2(angle.x);
-      if (degrees === paintedAngles[index]) return;
-      paintedAngles[index] = degrees;
-      hands[index].style.transform = `rotate(${degrees}deg)`;
+      const display = f2(degrees);
+      if (display === paintedAngles[index]) return;
+      paintedAngles[index] = display;
+      hands[index].style.transform = `rotate(${display}deg)`;
+    });
+  }
+
+  function paintSlides() {
+    const progress = slideHandle.value;
+    slides.forEach(({ strip }) => {
+      strip.style.transform = `translateY(${f2(-50 * progress)}%)`;
     });
   }
 
   const drawHands = () => paintHands();
-  engine.frameHooks.add(drawHands);
+  const offFrame = motion.onFrame(() => {
+    drawHands();
+    paintSlides();
+  });
 
   function stopSlides() {
-    slides.forEach(({ strip, animation }) => {
-      animation.onfinish = null;
-      animation.cancel();
-      strip.remove();
-    });
+    slides.forEach(({ strip }) => strip.remove());
     slides = [];
   }
 
@@ -98,12 +114,16 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
     if (el.lastElementChild) el.replaceChildren(el.lastElementChild);
     delete el.dataset.direction;
   }
+  const syncHand = (handle, degrees) => {
+    if (!handle.active && handle.target === degrees) return;
+    handle.retarget(degrees);
+  };
   function syncClock() {
     const state = clock.snapshot();
     panel.classList.toggle('dormant', !state.enabled);
     if (face.hasAttribute('aria-pressed')) face.setAttribute('aria-pressed', String(state.enabled));
-    handAngles[0].t = state.hourAngle;
-    handAngles[1].t = state.minuteAngle;
+    syncHand(handHandles[0], state.hourAngle);
+    syncHand(handHandles[1], state.minuteAngle);
     paintHands();
     readout.forEach((el, i) => {
       const value = state.display.slice(i ? 3 : 0, i ? 5 : 2);
@@ -151,43 +171,41 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
     action();
     const enabled = clock.snapshot().enabled;
     if (before === enabled || reduceMotion()) {
-      if (before !== enabled) settle();
+      if (before !== enabled) {
+        slideHandle.settle(enabled ? 1 : 0);
+        settle();
+      }
       return;
     }
-    const direction = enabled ? 1 : -1;
+    const target = enabled ? 1 : 0;
     if (slides.length) {
       syncClock();
-      slides.forEach(({ animation }) => {
-        animation.updatePlaybackRate(direction);
-        animation.play();
-      });
-      return;
-    }
-    draw();
-    slides = readout.map(el => {
-      const part = el.dataset.clockPart;
-      const strip = document.createElement('span');
-      strip.className = 'analog-readout-slide';
-      strip.setAttribute('aria-hidden', 'true');
-      for (const value of ['--', clock.valueAt(part)]) {
-        const row = document.createElement('span');
-        row.textContent = value;
-        strip.append(row);
-      }
-      el.append(strip);
-      const duration = 180;
-      const animation = strip.animate([
-        { transform: 'translateY(0)' }, { transform: 'translateY(-50%)' }
-      ], { duration, fill: 'both', easing: 'ease-in-out' });
-      animation.currentTime = enabled ? 0 : duration;
-      animation.playbackRate = direction;
-      animation.play();
-      return { strip, animation };
-    });
-    slides.at(-1).animation.onfinish = () => {
-      stopSlides();
+    } else {
       draw();
-    };
+      slides = readout.map(el => {
+        const part = el.dataset.clockPart;
+        const strip = document.createElement('span');
+        strip.className = 'analog-readout-slide';
+        strip.setAttribute('aria-hidden', 'true');
+        for (const value of ['--', clock.valueAt(part)]) {
+          const row = document.createElement('span');
+          row.textContent = value;
+          strip.append(row);
+        }
+        el.append(strip);
+        return { strip };
+      });
+      // 出发端瞬移后向最新目标滑动（等值迁移旧 WAAPI currentTime 跳变）；
+      // 中途反向 = 重定目标，C⁰/C¹ 由公共机制保持。
+      slideHandle.settle(enabled ? 0 : 1);
+      paintSlides();
+    }
+    slideHandle.retarget(target, result => {
+      if (result === 'completed' && slides.length) {
+        stopSlides();
+        draw();
+      }
+    });
   }
 
   function adjust(el, step, { wheel = true } = {}) {
@@ -232,7 +250,7 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
         stopSlides();
         clock.wake();
         draw();
-        dragOffsets = handAngles.map(angle => angle.x - angle.t);
+        dragOffsets = handHandles.map(handle => handle.value - handle.target);
         moved = true;
       }
       let delta = angle(event) - last;
@@ -249,8 +267,20 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
         paintHands();
       }
     };
+    // 松手：拖拽合成显示位置经 settle 落进公共句柄，再向步进目标回弹
+    // （等值迁移旧的 x/v 直写释放路径：从拖拽位置继续、速度为零、C⁰ 连续）。
+    function releaseDragScrub() {
+      const state = clock.snapshot();
+      const displays = handHandles.map((handle, index) =>
+        handle.target + dragOffsets[index] + dragAngle / (index === 0 ? 12 : 1));
+      handHandles.forEach((handle, index) => {
+        handle.settle(displays[index]);
+        handle.retarget(index === 0 ? state.hourAngle : state.minuteAngle);
+      });
+    }
     const end = event => {
       face.removeEventListener('pointermove', move); face.removeEventListener('pointerup', end); face.removeEventListener('pointercancel', cancel);
+      if (moved) releaseDragScrub();
       dragAngle = null;
       if (!moved && event.type === 'pointerup') activate(clock.toggle);
     };
@@ -277,10 +307,12 @@ function mountAnalogClock(panel, clock, dial, { TOKENS, engine, f2, mk }) {
   draw();
   return {
     settle,
+    motion: () => ({ hour: handHandles[0], minute: handHandles[1], slide: slideHandle }),
     dispose() {
       settle();
-      engine.frameHooks.delete(drawHands);
-      handAngles.forEach(angle => engine.springs.delete(angle));
+      offFrame();
+      handHandles.forEach(handle => handle.release());
+      slideHandle.release();
     }
   };
 }

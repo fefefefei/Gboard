@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { flush } from './helpers/test-helpers.js';
 import { createBoardClient } from '../../WebUI/modules/board-client.js';
 
 const empty = () => ({ tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }], rules: [], events: [], prefs: { theme: 'system', archivePurgeDays: 0 } });
@@ -277,4 +278,64 @@ test('archiving a forecast keeps its Rule active and finds the next available da
   const state = await client.execute('syncCalendar');
   assert.equal(state.rules[0].status, 'active');
   assert.deepEqual(state.buckets.overviewPending.map(event => event.id), ['event-weekly:2026-12-05']);
+});
+
+const nativeSnapshot = events => ({ ...empty(), events, buckets: { overviewPending: [], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } });
+
+test('duplicate delivery of the same save request keeps one record with the final fields', async () => {
+  const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });
+  const event = { id: 'one', title: 'Read', note: 'mindfully', tagId: 'default', dueAt: null, reminderLevel: 'silent', remindAt: null, kind: 'adhoc', status: 'open' };
+  await client.execute('saveEvent', { event });
+  const state = await client.execute('saveEvent', { event });
+  assert.deepEqual(state.events.map(item => [item.id, item.title, item.note]), [['one', 'Read', 'mindfully']]);
+});
+
+test('a reply arriving after its pushed snapshot still yields a single state sync', async () => {
+  let receive;
+  const snapshot = nativeSnapshot([]);
+  const transport = { subscribe(listener) { receive = listener; }, async request() { return snapshot; } };
+  const client = createBoardClient({ transport, store: empty() });
+  const observed = [];
+  const stop = client.subscribe((event, payload) => observed.push([event, payload]));
+  const state = await client.execute('bootstrap');
+  receive('stateDidSync', snapshot);
+  assert.equal(observed.length, 1);
+  assert.deepEqual(state.events, []);
+  stop();
+});
+
+test('a save reply left in flight does not block unrelated operations or pushed snapshots', async () => {
+  let receive;
+  const commands = [];
+  const saved = nativeSnapshot([{ id: 'one', title: 'One' }]);
+  const transport = {
+    subscribe(listener) { receive = listener; },
+    request(command) {
+      commands.push(command);
+      if (command === 'saveEvent') return new Promise(() => {});
+      return Promise.resolve(saved);
+    }
+  };
+  const client = createBoardClient({ transport, store: empty() });
+  await client.execute('bootstrap');
+  client.execute('saveEvent', { event: { id: 'one', title: 'One' } });
+  const synced = await client.execute('syncCalendar');
+  assert.deepEqual(synced.events.map(event => event.id), ['one']);
+  receive('stateDidSync', saved);
+  assert.deepEqual(client.snapshot().events.map(event => event.id), ['one']);
+});
+
+test('an abandoned submission after the editor closed still publishes the authoritative snapshot', async () => {
+  let receive;
+  const saved = nativeSnapshot([{ id: 'one', title: 'One' }]);
+  const transport = { subscribe(listener) { receive = listener; }, async request() { return saved; } };
+  const client = createBoardClient({ transport, store: empty() });
+  const received = [];
+  const stop = client.subscribe((event, payload) => { if (event === 'stateDidSync') received.push(payload.events.map(item => item.id)); });
+  await client.execute('bootstrap');
+  client.execute('saveEvent', { event: { id: 'one', title: 'One' } });
+  await flush();
+  assert.equal(received.at(-1)?.[0], 'one');
+  assert.deepEqual(client.snapshot().events.map(event => event.id), ['one']);
+  stop();
 });

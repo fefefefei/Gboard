@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 
 final class DesktopBoard: NSPanel, NSWindowDelegate, WKNavigationDelegate, BoardUserFrameAdjusting, BoardPresenting {
-    private static let cornerRadius: CGFloat = 28
+    private static let cornerRadius = DesignTokens.boardCornerRadius
 
     let bridge = GboardBridge()
     private(set) var webView: WKWebView!

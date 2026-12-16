@@ -23,7 +23,7 @@
   z-index: 50;
   user-select: none;
 }
-.board-window[hidden], .proto-chip[hidden] { display: none; }
+.board-window[hidden] { display: none; }
 .menubar-left { display: flex; align-items: center; gap: 10px; }
 
 .stage {

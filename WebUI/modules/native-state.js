@@ -3,6 +3,17 @@ import { boardState, nativeState, ui, viewState } from './state.js';
 import { getBuckets } from './calendar.js';
 import { client } from './environment.js';
 
+// These native commands only control cursor/window/system UI or report telemetry and do not
+// mutate board data. Keeping them out of the mutation gate prevents a slow cursor unlock from
+// withholding the authoritative snapshot returned by a completed data write.
+const STATE_NEUTRAL_COMMANDS = new Set([
+  'beginWindowDrag', 'beginTagGesture', 'endTagGesture',
+  'startHotkeyCapture', 'cancelHotkeyCapture',
+  'requestNotificationPermission', 'openNotificationSettings',
+  'revealDataDirectory', 'resetBoardFrame', 'quitApp',
+  'webReady', 'reportRuntimeError', 'hapticFeedback'
+]);
+
 let boardWindow, focusDeck, perspectiveDock;
 let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording;
 
@@ -42,7 +53,7 @@ function reportNativeError(error) {
 function applyNativeState(payload) {
   const state = payload?.state || payload;
   if (!state?.tags || !state?.rules || !state?.events || !state?.prefs) return;
-  if (viewState.pendingConfirmations || nativeState.nativeMutationCount > 0 || focusDeck.hasPendingExits()) { nativeState.deferredNativeState = state; return; }
+  if (viewState.confirmFeedbacks || nativeState.nativeMutationCount > 0 || focusDeck.hasPendingExits()) { nativeState.deferredNativeState = state; return; }
   const tagsChanged = JSON.stringify(boardState.store.tags) !== JSON.stringify(state.tags);
   boardState.store = { ...state, tags: state.tags.map(tag => ({ ...tag, isDefault: tag.id === 'default' })) };
   setTheme(boardState.store.prefs.theme);
@@ -72,16 +83,19 @@ function syncNativeSettings() {
 }
 
 async function nativeCommand(command, payload = {}) {
-  nativeState.nativeMutationCount += 1;
+  const tracksMutation = !STATE_NEUTRAL_COMMANDS.has(command);
+  if (tracksMutation) nativeState.nativeMutationCount += 1;
   try {
     const result = await client.execute(command, payload);
     return result;
   } finally {
-    nativeState.nativeMutationCount -= 1;
-    if (nativeState.nativeMutationCount === 0 && nativeState.deferredNativeState) {
-      const state = nativeState.deferredNativeState;
-      nativeState.deferredNativeState = null;
-      applyNativeState(state);
+    if (tracksMutation) {
+      nativeState.nativeMutationCount -= 1;
+      if (nativeState.nativeMutationCount === 0 && nativeState.deferredNativeState) {
+        const state = nativeState.deferredNativeState;
+        nativeState.deferredNativeState = null;
+        applyNativeState(state);
+      }
     }
   }
 }

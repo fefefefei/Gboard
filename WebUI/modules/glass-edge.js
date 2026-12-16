@@ -1,9 +1,7 @@
 import { engine } from './motion.js';
-import { client } from './environment.js';
 
-const glassSelector = [...document.styleSheets].flatMap(sheet => {
-  try { return [...sheet.cssRules]; } catch { return []; }
-}).find(rule => rule.style?.getPropertyValue('--glass-edge') === '1')?.selectorText.replace(/::before$/, '');
+// 玻璃表面清单在装配时扫描（initGlassEdges）；装配前 updateGlassEdges 直接跳过。
+let glassSelector = null;
 const glassTurns = new WeakMap();
 const glassTurnLimit = 26;
 const glassTurnFalloff = 96;
@@ -40,21 +38,30 @@ function resetGlassMotion() {
   glassPointer = null;
   scheduleGlassEdges();
 }
-const glassBoard = document.getElementById('boardWindow');
-if (client.capabilities.nativeWindow) {
-  client.subscribe((event, point) => {
-    if (event === 'glassPointerDidMove') setGlassPointer(point);
-  });
-} else {
-  document.addEventListener('pointermove', event => setGlassPointer({ x: event.clientX, y: event.clientY }), { passive: true });
-  document.documentElement.addEventListener('pointerleave', resetGlassMotion);
-}
 const refreshGlass = () => { if (glassPointer && !engine.reduceMotion) scheduleGlassEdges(); };
-new MutationObserver(records => {
-  if (records.some(record => [...record.addedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) refreshGlass();
-}).observe(glassBoard, { childList: true, subtree: true });
-glassBoard.addEventListener('scroll', refreshGlass, { capture: true, passive: true });
-window.addEventListener('resize', refreshGlass);
+
+// 装配入口：扫描玻璃表面清单并接上指针来源。指针来源由 composition root 注入——
+// 原生宿主传 client.subscribe 订阅 glassPointerDidMove，浏览器预览/展示环境不传参走
+// DOM pointermove——本模块（L1 公共机制）因此不依赖数据/传输层。
+function initGlassEdges({ nativePointer = null } = {}) {
+  glassSelector = [...document.styleSheets].flatMap(sheet => {
+    try { return [...sheet.cssRules]; } catch { return []; }
+  }).find(rule => rule.style?.getPropertyValue('--glass-edge') === '1')?.selectorText.replace(/::before$/, '');
+  if (nativePointer) {
+    nativePointer((event, point) => {
+      if (event === 'glassPointerDidMove') setGlassPointer(point);
+    });
+  } else {
+    document.addEventListener('pointermove', event => setGlassPointer({ x: event.clientX, y: event.clientY }), { passive: true });
+    document.documentElement.addEventListener('pointerleave', resetGlassMotion);
+  }
+  const glassBoard = document.getElementById('boardWindow');
+  new MutationObserver(records => {
+    if (records.some(record => [...record.addedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) refreshGlass();
+  }).observe(glassBoard, { childList: true, subtree: true });
+  glassBoard.addEventListener('scroll', refreshGlass, { capture: true, passive: true });
+  window.addEventListener('resize', refreshGlass);
+}
 
 function describeGlassEdge(element, rect) {
   const style = getComputedStyle(element, '::before');
@@ -71,4 +78,4 @@ function describeGlassEdge(element, rect) {
   };
 }
 
-export { describeGlassEdge, resetGlassMotion };
+export { describeGlassEdge, initGlassEdges, resetGlassMotion, setGlassPointer };

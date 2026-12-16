@@ -1,4 +1,4 @@
-import { clamp } from './motion.js';
+import { TOKENS, clamp, f2 } from './motion.js';
 import { describeGlassEdge } from './glass-edge.js';
 
 function paintSvg(ctx, svg, rect) {
@@ -32,9 +32,12 @@ function paintSvg(ctx, svg, rect) {
   }
 }
 
-function mountGenie(foot, card) {
+function mountGenie(foot, card, {
+  controlsFor = button => button.parentElement,
+  controlSelector = '.goo-pull-btn'
+} = {}) {
   const canvas = document.createElement('canvas');
-  canvas.className = 'schedule-genie';
+  canvas.className = 'magical-reveal-genie';
   canvas.setAttribute('aria-hidden', 'true');
   canvas.hidden = true;
   foot.prepend(canvas);
@@ -186,7 +189,7 @@ function mountGenie(foot, card) {
     paint(card);
     const top = rect.top - frame.top;
     const bottom = trigger.top + trigger.height / 2 - frame.top;
-    controls = [...button.closest('.schedule-row').querySelectorAll('.schedule-anchor, .goo-pull-btn')];
+    controls = [...controlsFor(button).querySelectorAll(controlSelector)];
     const mouths = [trigger, ...returnTargets.filter(Boolean).map(target => target.getBoundingClientRect())];
     const left = Math.min(rect.left, ...mouths.map(mouth => mouth.left)) - frame.left;
     const right = Math.max(rect.right, ...mouths.map(mouth => mouth.right)) - frame.left;
@@ -245,5 +248,176 @@ function mountGenie(foot, card) {
   return { capture, retarget, draw, hide: () => { canvas.hidden = true; }, dispose: () => { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); canvas.remove(); } };
 }
 
+let gooMaskId = 0;
+function mountGooSplit(surface, anchor, pullBtn, initial, {
+  fromSegmentRight = false,
+  inactiveColor = 'var(--text-2)'
+} = {}, motion) {
+  const svg = surface.querySelector('.goo-fluid');
+  const ns = 'http://www.w3.org/2000/svg';
+  const shape = document.createElementNS(ns, 'path');
+  const cutouts = [];
+  if (fromSegmentRight) {
+    const mask = document.createElementNS(ns, 'mask');
+    const background = document.createElementNS(ns, 'rect');
+    mask.id = `goo-mask-${++gooMaskId}`;
+    background.setAttribute('x', '-100%');
+    background.setAttribute('y', '-100%');
+    background.setAttribute('width', '300%');
+    background.setAttribute('height', '300%');
+    background.setAttribute('fill', 'white');
+    for (let i = 0; i < 2; i++) {
+      const cutout = document.createElementNS(ns, 'circle');
+      cutout.setAttribute('fill', 'black');
+      cutouts.push(cutout);
+    }
+    mask.append(background, ...cutouts);
+    svg.append(mask);
+    shape.setAttribute('mask', `url(#${mask.id})`);
+  } else {
+    shape.classList.add('goo-button-surface');
+    anchor.classList.add('goo-surface-button');
+    pullBtn.classList.add('goo-surface-button');
+  }
+  svg.append(shape);
+  const slot = pullBtn.parentElement;
+  const icon = pullBtn.firstElementChild;
+  const handle = motion.acquire({ value: Number(initial), params: initial ? TOKENS.gooOut : TOKENS.gooIn });
+  let settled = false;
+  let detached = Boolean(initial);
 
-export { mountGenie };
+  function bridgePath(c1, c2, r) {
+    const totalR = r * 2;
+    const maxDist = totalR * 1.15;
+    const dx = c2.x - c1.x;
+    const dy = c2.y - c1.y;
+    const d = Math.hypot(dx, dy);
+    if (handle.target === 1 && detached) return '';
+    if (d >= maxDist) {
+      if (handle.target === 1) detached = true;
+      return '';
+    }
+    if (d <= 0.5) return '';
+    const u = d < totalR ? Math.acos(clamp(d / totalR, -1, 1)) : 0;
+    const angle = Math.atan2(dy, dx);
+    const spread = Math.PI / 2;
+    const snap = clamp((d - totalR) / (maxDist - totalR), 0, 1);
+    const v = 0.5 * (1 - 0.68 * Math.pow(snap, 1.25));
+    const a1 = angle + u + (spread - u) * v;
+    const a2 = angle - u - (spread - u) * v;
+    const a3 = angle + Math.PI - u - (Math.PI - u - spread) * v;
+    const a4 = angle - Math.PI + u + (Math.PI - u - spread) * v;
+    const vec = (a, len) => ({ x: Math.cos(a) * len, y: Math.sin(a) * len });
+    const add = (p, q) => ({ x: p.x + q.x, y: p.y + q.y });
+    const p1 = add(c1, vec(a1, r));
+    const p2 = add(c1, vec(a2, r));
+    const p3 = add(c2, vec(a3, r));
+    const p4 = add(c2, vec(a4, r));
+    const d2 = Math.min(v * 2.4, Math.hypot(p1.x - p3.x, p1.y - p3.y) / totalR) * Math.min(1, d / r);
+    const h = r * d2;
+    const p1h = add(p1, vec(a1 - Math.PI / 2, h));
+    const p3h = add(p3, vec(a3 + Math.PI / 2, h));
+    const p4h = add(p4, vec(a4 - Math.PI / 2, h));
+    const p2h = add(p2, vec(a2 + Math.PI / 2, h));
+    const pt = p => `${f2(p.x)} ${f2(p.y)}`;
+    return `M${pt(p1)} C${pt(p1h)}, ${pt(p3h)}, ${pt(p3)} L${pt(p4)} C${pt(p4h)}, ${pt(p2h)}, ${pt(p2)}Z`;
+  }
+
+  function diskPath({ x, y }, r) {
+    return `M${f2(x - r)},${f2(y)} a${f2(r)},${f2(r)} 0 1,0 ${f2(2 * r)},0 a${f2(r)},${f2(r)} 0 1,0 ${f2(-2 * r)},0Z`;
+  }
+
+  function draw() {
+    if (settled || !surface.isConnected) return;
+    const frame = svg.getBoundingClientRect();
+    const scale = frame.width / svg.clientWidth;
+    const anchorRect = anchor.getBoundingClientRect();
+    const slotRect = slot.getBoundingClientRect();
+    if (!(scale > 0) || !slotRect.height) return;
+
+    const closed = handle.target === 0 && handle.value <= 0.01;
+    const opened = handle.target === 1 && !handle.active;
+    const t = closed ? 0 : opened ? 1 : Math.max(0, handle.value);
+    settled = closed || opened;
+    const r = slotRect.height / (2 * scale);
+    const ax = fromSegmentRight ? anchorRect.right - (anchorRect.height - slotRect.height) / 2 - r * scale : anchorRect.left + anchorRect.width / 2;
+    const anchorCenter = { x: (ax - frame.left) / scale, y: (anchorRect.top + anchorRect.height / 2 - frame.top) / scale };
+    const slotCenter = {
+      x: (slotRect.left + slotRect.width / 2 - frame.left) / scale,
+      y: (slotRect.top + slotRect.height / 2 - frame.top) / scale
+    };
+    const dx = (anchorCenter.x - slotCenter.x) * (1 - t);
+    const dy = (anchorCenter.y - slotCenter.y) * (1 - t);
+    const pullCenter = { x: slotCenter.x + dx, y: slotCenter.y + dy };
+    pullBtn.style.visibility = closed ? 'hidden' : 'visible';
+    pullBtn.style.opacity = closed ? '0' : '1';
+    pullBtn.style.translate = settled ? '' : `${f2(dx)}px ${f2(dy)}px`;
+    pullBtn.inert = !(handle.target === 1 && t > 0.85);
+    if (icon) icon.style.opacity = f2(clamp((t - 0.35) / 0.45, 0, 1));
+    const bridge = settled ? '' : bridgePath(anchorCenter, pullCenter, r);
+    if (fromSegmentRight) {
+      for (const [i, point] of [anchorCenter, pullCenter].entries()) {
+        cutouts[i].setAttribute('cx', point.x);
+        cutouts[i].setAttribute('cy', point.y);
+        cutouts[i].setAttribute('r', r);
+      }
+      shape.setAttribute('d', bridge);
+      return;
+    }
+    // A single fill preserves opacity where the moving disks and bridge overlap.
+    shape.setAttribute('d', diskPath(anchorCenter, r) + (closed ? '' : diskPath(pullCenter, r) + bridge));
+    const mix = f2(clamp(t / 0.9, 0, 1) * 100);
+    const baseFill = !anchor.disabled && anchor.matches(':hover') ? 'var(--fill-2)' : 'var(--glass-fill)';
+    shape.style.fill = `color-mix(in srgb, var(--inverse) ${mix}%, ${baseFill})`;
+    shape.style.opacity = closed && anchor.disabled ? '0.35' : '1';
+    anchor.style.color = `color-mix(in srgb, var(--on-inverse) ${mix}%, ${inactiveColor})`;
+  }
+
+  function repaint() {
+    settled = false;
+    draw();
+  }
+
+  const sizeObserver = new ResizeObserver(repaint);
+  sizeObserver.observe(surface);
+  sizeObserver.observe(slot);
+  if (!fromSegmentRight) {
+    anchor.addEventListener('pointerenter', repaint);
+    anchor.addEventListener('pointerleave', repaint);
+  }
+  draw();
+  const offFrame = motion.onFrame(draw);
+  const setOpen = (on, immediate = false, boost = 0) => {
+    const next = Number(on);
+    if (immediate) {
+      handle.settle(next);
+      detached = Boolean(on);
+      settled = false;
+      draw();
+      return;
+    }
+    if (handle.target === next) {
+      if (!fromSegmentRight && settled) repaint();
+      return;
+    }
+    detached = false;
+    const params = on ? TOKENS.gooOut : TOKENS.gooIn;
+    if (on && boost && !motion.reduceMotion && handle.value < 0.25) {
+      handle.retarget(next, { params, velocity: Math.max(handle.velocity, boost) });
+    } else {
+      handle.retarget(next, { params });
+    }
+    settled = false;
+    draw();
+  };
+  setOpen.progress = () => Math.max(0, handle.value);
+  setOpen.target = () => handle.target;
+  setOpen.dispose = () => {
+    sizeObserver.disconnect();
+    offFrame();
+    handle.release();
+  };
+  return setOpen;
+}
+
+export { mountGenie, mountGooSplit };

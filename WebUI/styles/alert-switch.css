@@ -15,16 +15,6 @@
   align-items: center;
   min-height: var(--foot-height);
 }
-.goo-fluid {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-  z-index: 2;
-}
-.goo-fluid path { fill: var(--inverse); }
 .schedule-row, .schedule-side {
   display: flex;
   align-items: center;
@@ -53,17 +43,6 @@
 .schedule-anchor svg { transition: none; }
 #scheduleCalendar:not(.on) { color: var(--text-2); }
 #scheduleCalendar svg { width: 22px; height: 22px; stroke-width: 1.65; }
-.sym-btn.goo-surface-button { transition: none; }
-.sym-btn.goo-surface-button::before { scale: 1; }
-.sym-btn.goo-surface-button::after { content: none; }
-.goo-pull-btn {
-  z-index: 2;
-  will-change: translate, transform, opacity;
-}
-.goo-pull-btn svg {
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.goo-pull-btn.open svg { transform: rotate(180deg); }
 .schedule-card-layer {
   position: absolute;
   bottom: calc(100% + var(--schedule-card-gap));
@@ -210,13 +189,6 @@
 .key-recording { background: var(--inverse); color: var(--on-inverse); }
 :focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 #edTitle:focus-visible, .field-textarea:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
-
-.schedule-genie {
-  position: absolute;
-  pointer-events: none;
-  z-index: 1;
-}
-.schedule-genie[hidden] { display: none; }
 
 .schedule-pages { position: relative; }
 .schedule-viewport { display: grid; overflow: hidden; }

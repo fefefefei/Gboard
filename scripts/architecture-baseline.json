@@ -1,0 +1,5 @@
+{
+ "version": 1,
+ "description": "架构检查存量基线：键为 (rule, file, anchor)，anchor 用函数名/导入目标/调用参数等稳定标识，不含行号。新增条目只能在人工审阅的 PR 中加入；修复对应偏差后必须删除条目。检查器不提供自动扩充命令。#107 收尾后存量清零：glass-edge 指针来源改由装配根注入（initGlassEdges），app.js 帧钩子改经 engine.onFrame。",
+ "entries": []
+}
