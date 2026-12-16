@@ -51,21 +51,15 @@ targets:
         script: |
           set -eu
           resource_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/WebUI"
-          # GBOARD_WEBUI_SOURCE=vite 时改用 Vite 离线构建产物；默认沿用零构建资源清单（旧打包链路不变）。
-          if [[ "${GBOARD_WEBUI_SOURCE:-legacy}" == "vite" ]]; then
-            /bin/bash "${SRCROOT}/scripts/package-webui-vite.sh" "$resource_dir" "$CONFIGURATION"
-          elif [[ "$CONFIGURATION" == "Debug" ]]; then
-            # dev/ 展示资源只进 Debug 构建；正式发行包（Release）不含任何开发专用入口。
-            python3 "${SRCROOT}/scripts/webui_resources.py" "$resource_dir" --include-dev
-          else
-            python3 "${SRCROOT}/scripts/webui_resources.py" "$resource_dir"
-          fi
+          # 开发版、Debug 与 Release 一律打包同一条 Vite 生产构建链路的离线产物；脚本自检隔离，泄漏开发资源即失败。
+          /bin/bash "${SRCROOT}/scripts/package-webui-vite.sh" "$resource_dir" "$CONFIGURATION"
         basedOnDependencyAnalysis: false
         inputFiles:
-          - $(SRCROOT)/scripts/webui-resources.txt
-          - $(SRCROOT)/scripts/webui_resources.py
-          - $(SRCROOT)/scripts/package-webui-vite.sh
+          - $(SRCROOT)/package.json
+          - $(SRCROOT)/package-lock.json
           - $(SRCROOT)/vite.config.js
+          - $(SRCROOT)/scripts/package-webui-vite.sh
+          - $(SRCROOT)/scripts/verify-vite-bundle.py
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/WebUI/index.html
   GboardTests:

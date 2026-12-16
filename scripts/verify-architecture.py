@@ -9,6 +9,18 @@
 - motion/engine-state-write   除 motion.js 外不得写 engine.reduceMotion/timeScale/paused/activeToken 等状态
                               （调试面板经 setDebugClock 公共接口控制）。
 - motion/untokenized-spring   除 motion.js 外 mk/tune/acquire 不得使用数字字面量弹簧参数。
+- motion/react-frame-state    WebUI/src（dev-preview 除外）不得在共享引擎帧回调（含 modules 的
+                              rAF 封装回调）里更新 React state 或派发；帧回调必须内联或指向本文件
+                              的无状态函数（无法解析即判违规，fail closed）；不得绕过引擎直接使用
+                              requestAnimationFrame。
+- deps/assembly-outside-root  组合根专属的装配入口（mountPerspectiveDock/mountFocusCard/
+                              mountInitialViewLayer/connectEventEditor/connectAppSettings/
+                              connectNativeState/connectInspector）只能在组合根 WebUI/modules/app.js
+                              调用；可复用的组件级挂载（如 mountButton）不在管制内。
+- workbench/display-copy      GLOSSARY 术语组件只能在规范路径 WebUI/src/components/<Term>.jsx 声明；
+                              开发目录（src/dev-preview、dev）不得手搭生产 DOM 骨架（data-module 字面量）。
+- workbench/term-mismatch     WebUI/src/dev-preview/registry.json 清单须与 GLOSSARY.md 词条的
+                              英文/中文写法、所属 section 与出现顺序一致。
 - deps/swift-framework-boundary  GboardCore 禁用 AppKit/WebKit/UIKit，GboardSystem 禁用 WebKit，
                               共享过渡/材质/帧动画文件不得引用 DesktopBoard。
 - bridge/execute-bypass       client.execute 仅允许传输层模块与非数据命令（webReady/reportRuntimeError）。
@@ -53,12 +65,17 @@ RULE_DESCRIPTIONS = {
     'motion/direct-spring-write': '在 motion.js 之外写入弹簧字段或增删 engine.springs/frameHooks（.x/.v/.t 按语法保守拦截，不限接收对象）',
     'motion/engine-state-write': '在 motion.js 之外写 engine 运行状态',
     'motion/untokenized-spring': '在 motion.js 之外用数字字面量指定弹簧参数',
+    'motion/react-frame-state': '在 WebUI/src（dev-preview 除外）的共享引擎帧回调（含 rAF 封装回调）里更新 React state 或派发，或绕过引擎直接使用 requestAnimationFrame',
+    'deps/assembly-outside-root': '组合根专属的装配入口在 app.js 之外被调用（可复用的组件级挂载如 mountButton 不在管制内）',
+    'workbench/display-copy': '术语组件在规范路径之外声明，或开发目录手搭生产 DOM 骨架（data-module 字面量）',
+    'workbench/term-mismatch': 'registry.json 清单与 GLOSSARY.md 的术语写法、所属 section 或出现顺序不一致',
     'deps/swift-framework-boundary': 'Swift 模块导入了超出目录边界的框架或引用了越界符号',
     'bridge/execute-bypass': '业务模块绕过 nativeCommand 包装直接调用 client.execute',
     'contracts/motion-contract-coverage': '采用公共动效接口的模块缺少共享动效契约测试套件',
 }
 
-# 候选层映射（盘点文档 §3.1），归属待维护者确认：数据/传输层置于公共机制之上、基础组件之下。
+# 平铺目录无法从路径分辨层级，按 #112 定案逐文件登记层号：公共机制 1、基础组件 3、
+# 领域组件 4、视角与组合根 5、开发工具 6；数据/传输层 0/2 沿用盘点文档 §3.1 的归属。
 JS_LAYER_RANK = {
     'WebUI/modules/design-tokens.js': 0,
     'WebUI/modules/icons.js': 0,
@@ -104,40 +121,22 @@ JS_LAYER_RANK = {
     'WebUI/modules/archive-box.js': 5,
     'WebUI/modules/event-editor.js': 5,
     'WebUI/modules/app-settings.js': 5,
-    'WebUI/dev/registry.js': 5,
-    'WebUI/dev/cases.js': 5,
-    'WebUI/dev/showcase.js': 5,
-    'WebUI/dev/showcase-utils.js': 5,
     'WebUI/dev/preview-chrome.js': 5,
     'WebUI/dev/palette.js': 6,
     'WebUI/dev/palette-values.js': 6,
-    'WebUI/src/shared/motionReact.js': 1,
-    'WebUI/src/shared/focusScene.js': 1,
-    'WebUI/src/shared/checkIcon.jsx': 1,
+    'WebUI/src/components/checkIcon.jsx': 1,
+    'WebUI/src/components/focusCardScene.js': 4,
+    'WebUI/src/components/BaseButton.jsx': 3,
+    'WebUI/src/components/FocusCard.jsx': 4,
     'WebUI/src/dev-preview/preview-switch.js': 5,
-    'WebUI/src/dev-preview/registry.js': 5,
+    'WebUI/src/dev-preview/hostScenes.js': 5,
+    'WebUI/src/dev-preview/sliceStages.jsx': 5,
     'WebUI/src/dev-preview/workbench.jsx': 5,
-    'WebUI/src/components/BaseButtonHook.jsx': 3,
-    'WebUI/src/components/BaseButtonState.jsx': 3,
-    'WebUI/src/components/FocusCardHook.jsx': 4,
-    'WebUI/src/components/FocusCardState.jsx': 4,
 }
-
-# 分层目录方案可由路径前缀直接推导层号，无需逐文件登记；平铺目录无法从路径分辨层级，需显式条目。
-LAYER_PREFIX_RANK = (
-    ('WebUI/src/layers/base/', 3),
-    ('WebUI/src/layers/domain/', 4),
-    ('WebUI/src/layers/views/', 5),
-)
 
 
 def layer_rank(rel: str):
-    if rel in JS_LAYER_RANK:
-        return JS_LAYER_RANK[rel]
-    for prefix, rank in LAYER_PREFIX_RANK:
-        if rel.startswith(prefix):
-            return rank
-    return None
+    return JS_LAYER_RANK.get(rel)
 
 MOTION_OWNER = 'WebUI/modules/motion.js'
 
@@ -170,6 +169,38 @@ RETARGET_CALL = re.compile(r'\.\s*retarget\s*\(')
 CLIENT_EXECUTE = re.compile(r'\bclient\s*\.\s*execute\s*\(')
 JS_IMPORT = re.compile(r'\bfrom\s*[\'"]([^\'"\n]+)[\'"]|\bimport\s*(?:\(\s*)?[\'"]([^\'"\n]+)[\'"]')
 NUMBER_LITERAL = re.compile(r'^-?\d+(?:\.\d+)?$')
+
+# 帧 回调里的 React state 更新按语法保守拦截：set[A-Z] 命中 useState 派生 setter，
+# 排除同名形状的 DOM/引擎公共 API；帧泵（requestAnimationFrame）在 src 内一律由共享引擎独占。
+FRAME_STATE_EXCLUDED = ('Attribute', 'Property', 'Timeout', 'Interval', 'Immediate', 'DebugClock')
+REACT_STATE_WRITE_CALL = re.compile(
+    r'\bset(?!' + '|'.join(f'{name}\\b' for name in FRAME_STATE_EXCLUDED) + r')[A-Z]\w*\s*\(')
+DISPATCH_CALL = re.compile(r'\bdispatch\s*\(')
+ON_FRAME_CALLBACK = re.compile(r'\bonFrame\s*\(')
+REQUEST_ANIMATION_FRAME = re.compile(r'\brequestAnimationFrame\s*\(')
+REACT_SRC_PREFIX = 'WebUI/src/'
+DEV_PREVIEW_PREFIX = 'WebUI/src/dev-preview/'
+# fail closed 的内联回调识别：箭头/async/function 开头，或单参数箭头 `x =>`。
+INLINE_CALLBACK = re.compile(r'^(\(|async\s|function\s|[A-Za-z_$][\w$]*\s*=>)')
+BARE_IDENTIFIER = re.compile(r'^[A-Za-z_$][\w$]*$')
+IMPORT_BINDING = re.compile(r'\bimport\s*\{([^}]*)\}\s*from\s*[\'"]([^\'"\n]+)[\'"]')
+EXPORT_LIST = re.compile(r'\bexport\s*\{([^}]*)\}')
+EXPORT_FUNCTION = re.compile(r'\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)')
+EXPORT_CONST = re.compile(r'\bexport\s+const\s+([A-Za-z_$][\w$]*)')
+
+ASSEMBLY_ROOT = 'WebUI/modules/app.js'
+ASSEMBLY_CALL = re.compile(
+    r'\b(mountPerspectiveDock|mountFocusCard|mountInitialViewLayer|connectEventEditor|'
+    r'connectAppSettings|connectNativeState|connectInspector)\s*\(')
+
+DEV_DIRS = ('WebUI/src/dev-preview/', 'WebUI/dev/')
+COMPONENTS_DIR = 'WebUI/src/components/'
+GLOSSARY_FILE = 'GLOSSARY.md'
+WORKBENCH_REGISTRY_FILE = 'WebUI/src/dev-preview/registry.json'
+GLOSSARY_SECTION_LINE = re.compile(r'###\s+(.+?)\s*$')
+GLOSSARY_TERM_LINE = re.compile(r'\*\*([A-Za-z][^*（）]*?)（([^）]+)）\*\*\s*:')
+DATA_MODULE_ATTR = re.compile(r'\bdata-module\b')
+MARKUP_WITH_DATA_MODULE = re.compile(r'<\s*/?\s*[A-Za-z][^<>]*\bdata-module\b')
 
 HEAD_FUNC = re.compile(r'\bfunction\s+([A-Za-z_$][\w$]*)\s*\(')
 HEAD_ARROW_MULTI = re.compile(r'([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?\((?:[^()]|\([^()]*\))*\)\s*=>\s*\{')
@@ -453,9 +484,89 @@ def normalize_params(text: str) -> str:
     return re.sub(r'\s+', '', text)
 
 
+def balanced_range(text: str, open_pos: int) -> int | None:
+    """返回 open_pos 处 '(' 对应的闭括号位置；不闭合返回 None。"""
+    depth = 0
+    for i in range(open_pos, len(text)):
+        char = text[i]
+        if char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+            if depth == 0:
+                return i
+    return None
+
+
+def term_identifier(en: str) -> str:
+    return ''.join(part[:1].upper() + part[1:] for part in re.split(r'[\s-]+', en))
+
+
+def state_writer_names(stripped: str, frames: list[tuple[str, int, int]]) -> set[str]:
+    """本文件内函数体含 React state 写入或派发的函数名（含组件函数本身）。"""
+    starts = line_starts(stripped)
+    writers = set()
+    for name, start, end in frames:
+        finish = starts[end] if end < len(starts) else len(stripped)
+        body = stripped[starts[start - 1]:finish]
+        if REACT_STATE_WRITE_CALL.search(body) or DISPATCH_CALL.search(body):
+            writers.add(name)
+    return writers
+
+
+def span_writes_react_state(span: str, writers: set[str]) -> str | None:
+    """回调片段内的 React state 写入：直接 setter/派发，或对本文件 state 写入函数的调用。"""
+    for pattern in (REACT_STATE_WRITE_CALL, DISPATCH_CALL):
+        m = pattern.search(span)
+        if m:
+            return m.group(0).strip()
+    for writer in sorted(writers):
+        if re.search(r'\b' + re.escape(writer) + r'\s*\(', span):
+            return writer
+    return None
+
+
+def exported_names(stripped: str) -> set[str]:
+    names = set()
+    for m in EXPORT_LIST.finditer(stripped):
+        for part in m.group(1).split(','):
+            part = part.strip()
+            if not part:
+                continue
+            aliased = re.match(r'([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$', part)
+            names.add(aliased.group(2) if aliased else part)
+    for m in EXPORT_FUNCTION.finditer(stripped):
+        names.add(m.group(1))
+    for m in EXPORT_CONST.finditer(stripped):
+        names.add(m.group(1))
+    return names
+
+
+def frame_wrapper_exports(root: Path) -> dict[str, set[str]]:
+    """模块文件 → 导出函数名集合：函数体内直接使用 requestAnimationFrame 的导出（rAF 封装）。"""
+    wrappers: dict[str, set[str]] = {}
+    for path in sorted((root / 'WebUI').rglob('*.js')):
+        if 'vendor' in path.relative_to(root).parts:
+            continue
+        rel = path.relative_to(root).as_posix()
+        stripped = strip_js_noise(path.read_text())
+        if REQUEST_ANIMATION_FRAME.search(stripped) is None:
+            continue
+        starts = line_starts(stripped)
+        raf_lines = {line_of(starts, m.start()) for m in REQUEST_ANIMATION_FRAME.finditer(stripped)}
+        owners = {name for name, start, end in collect_function_frames(stripped)
+                  if any(start <= line <= end for line in raf_lines)}
+        hits = owners & exported_names(stripped)
+        if hits:
+            wrappers[rel] = hits
+    return wrappers
+
+
 def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], starts: list[int],
-                   violations: list[Violation], adopters: list[tuple[str, int]]) -> None:
+                   violations: list[Violation], adopters: list[tuple[str, int]],
+                   wrapper_map: dict[str, set[str]] | None = None) -> None:
     stripped = strip_js_noise(source)
+    wrapper_map = wrapper_map or {}
 
     def fn(line: int) -> str:
         return enclosing_function(frames, line)
@@ -523,6 +634,91 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
                 'motion/untokenized-spring', rel, f'{fn(line)}:{params}', line,
                 f'retarget 调用使用未令牌化弹簧参数 {params}；请在 WebUI/modules/motion.js TOKENS 定义语义令牌后引用'))
 
+    # motion/react-frame-state：动效值经共享引擎句柄与节点引用直写，不逐帧落入 React state；
+    # 帧泵由公共动效机制独占。dev-preview 调试层除外。回调必须内联或指向本文件的无状态函数，
+    # 无法解析时 fail closed（确需放行在 scripts/architecture-baseline.json 登记并写明理由）。
+    if rel.startswith(REACT_SRC_PREFIX) and not rel.startswith(DEV_PREVIEW_PREFIX):
+        writers = state_writer_names(stripped, frames)
+        local_functions = {name for name, _, _ in frames}
+        for m in ON_FRAME_CALLBACK.finditer(stripped):
+            open_pos = m.end() - 1
+            end = balanced_range(stripped, open_pos)
+            if end is None:
+                continue
+            span = stripped[m.end():end]
+            for pattern, label in ((REACT_STATE_WRITE_CALL, 'state'), (DISPATCH_CALL, 'dispatch')):
+                for sm in pattern.finditer(span):
+                    line = line_of(starts, m.end() + sm.start())
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{sm.group(0).strip()}', line,
+                        f'在 {fn(line)} 的共享引擎帧回调里更新 React {label}（{sm.group(0).strip()}）；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+            for writer in sorted(writers):
+                wm = re.search(r'\b' + re.escape(writer) + r'\s*\(', span)
+                if wm:
+                    line = line_of(starts, m.end() + wm.start())
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{writer}', line,
+                        f'在 {fn(line)} 的共享引擎帧回调里调用含 React state 写入的函数 {writer}；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+            callback = (split_call_args(stripped, open_pos) or [''])[0].strip()
+            if callback and not INLINE_CALLBACK.match(callback):
+                line = line_of(starts, m.start())
+                if BARE_IDENTIFIER.match(callback) and callback in writers:
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{callback}', line,
+                        f'在 {fn(line)} 把含 React state 写入的函数 {callback} 传入共享引擎帧回调；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+                elif not (BARE_IDENTIFIER.match(callback) and callback in local_functions):
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{callback}', line,
+                        f'在 {fn(line)} 的共享引擎帧回调 {callback} 在本文件内无法解析（fail closed）；'
+                        '回调须内联或指向本文件的无状态函数，确需放行在 scripts/architecture-baseline.json 登记并写明理由'))
+        imported_wrappers: dict[str, str] = {}
+        for im in IMPORT_BINDING.finditer(strip_js_noise(source, keep_strings=True)):
+            spec, target = im.group(1), im.group(2)
+            if not target.startswith('.'):
+                continue
+            resolved = os.path.normpath(Path(rel).parent.joinpath(target).as_posix())
+            for exported in sorted(wrapper_map.get(resolved, set())):
+                for part in spec.split(','):
+                    part = part.strip()
+                    if not part:
+                        continue
+                    aliased = re.match(r'([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$', part)
+                    source_name = aliased.group(1) if aliased else part
+                    local = aliased.group(2) if aliased else part
+                    if source_name == exported:
+                        imported_wrappers[local] = exported
+        for local, exported in sorted(imported_wrappers.items()):
+            for cm in re.finditer(r'\b' + re.escape(local) + r'\s*\(', stripped):
+                call_end = balanced_range(stripped, cm.end() - 1)
+                if call_end is None:
+                    continue
+                hit = span_writes_react_state(stripped[cm.end():call_end], writers)
+                if hit:
+                    line = line_of(starts, cm.start())
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{local}', line,
+                        f'在 {fn(line)} 经 rAF 封装 {local}（{exported}）的回调里更新 React state（{hit}）；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+        for m in REQUEST_ANIMATION_FRAME.finditer(stripped):
+            line = line_of(starts, m.start())
+            violations.append(Violation(
+                'motion/react-frame-state', rel, f'{fn(line)}:requestAnimationFrame', line,
+                f'在 {fn(line)} 直接使用 requestAnimationFrame；帧泵由公共动效机制独占，请经 engine.onFrame 订阅'))
+
+    # deps/assembly-outside-root：装配入口只属于组合根 app.js；声明（function xxx(）不算调用。
+    if rel != ASSEMBLY_ROOT:
+        for m in ASSEMBLY_CALL.finditer(stripped):
+            if stripped[max(0, m.start() - 10):m.start()].rstrip().endswith('function'):
+                continue
+            line = line_of(starts, m.start())
+            violations.append(Violation(
+                'deps/assembly-outside-root', rel, f'{fn(line)}:{m.group(1)}', line,
+                f'在 {fn(line)} 调用组合根专属装配入口 {m.group(1)}；装配只属于 WebUI/modules/app.js，'
+                '可复用的组件级挂载（如 mountButton）不受此限制'))
+
     for m in CLIENT_EXECUTE.finditer(stripped):
         line = line_of(starts, m.start())
         raw_at = source[m.end():m.end() + 120]
@@ -575,6 +771,83 @@ def scan_swift_file(rel: str, source: str, violations: list[Violation]) -> None:
                 '共享过渡/材质/帧动画文件不得引用宿主视图 DesktopBoard；请保持面向协议的输入'))
 
 
+def glossary_terms(root: Path) -> list[tuple[str, str, str]] | None:
+    """按文档顺序解析 GLOSSARY.md 词条 (section, en, zh)；词表缺失时返回 None。"""
+    path = root / GLOSSARY_FILE
+    if not path.is_file():
+        return None
+    terms: list[tuple[str, str, str]] = []
+    section = None
+    for line in path.read_text().splitlines():
+        heading = GLOSSARY_SECTION_LINE.match(line)
+        if heading:
+            section = heading.group(1)
+            continue
+        term = GLOSSARY_TERM_LINE.match(line)
+        if term and section is not None:
+            terms.append((section, term.group(1).strip(), term.group(2).strip()))
+    return terms
+
+
+def scan_workbench(root: Path, js_rels: list[str], violations: list[Violation]) -> None:
+    terms = glossary_terms(root)
+    registry_path = root / WORKBENCH_REGISTRY_FILE
+    registry: list | None = None
+    if registry_path.is_file():
+        try:
+            registry = json.loads(registry_path.read_text())
+        except json.JSONDecodeError:
+            violations.append(Violation(
+                'workbench/term-mismatch', WORKBENCH_REGISTRY_FILE, 'json', 0,
+                f'清单不是合法 JSON：{registry_path}'))
+    if terms is not None and registry is not None:
+        if len(registry) != len(terms):
+            violations.append(Violation(
+                'workbench/term-mismatch', WORKBENCH_REGISTRY_FILE, 'count', 0,
+                f'清单 {len(registry)} 项与词表 {len(terms)} 条词条数量不一致；以 GLOSSARY.md 为准同步 registry.json'))
+        else:
+            for index, (entry, (section, en, zh)) in enumerate(zip(registry, terms)):
+                expected = {'section': section, 'en': en, 'zh': zh}
+                actual = {
+                    'section': entry.get('section'),
+                    'en': (entry.get('term') or {}).get('en'),
+                    'zh': (entry.get('term') or {}).get('zh'),
+                }
+                mismatched = next((field for field, value in actual.items() if value != expected[field]), None)
+                if mismatched:
+                    violations.append(Violation(
+                        'workbench/term-mismatch', WORKBENCH_REGISTRY_FILE,
+                        f"{entry.get('id', index)}:{mismatched}", 0,
+                        f'清单第 {index + 1} 项 {mismatched} 为 {actual[mismatched]!r}，与词表不一致（应为 {expected[mismatched]!r}）；'
+                        '术语写法、所属 section 与出现顺序以 GLOSSARY.md 为准'))
+
+    # workbench/display-copy：术语组件只在规范路径声明；开发目录不得手搭生产 DOM 骨架。
+    if terms is None:
+        return
+    canonical = {term_identifier(en): f'{COMPONENTS_DIR}{term_identifier(en)}.jsx' for _, en, _ in terms}
+    for rel in js_rels:
+        source = (root / rel).read_text()
+        stripped = strip_js_noise(source)
+        if rel.startswith(REACT_SRC_PREFIX) or rel.startswith('WebUI/dev/'):
+            for ident, path_canonical in canonical.items():
+                if rel == path_canonical:
+                    continue
+                if re.search(r'\b(?:function|class)\s+' + ident + r'\b|\bconst\s+' + ident + r'\s*=', stripped):
+                    violations.append(Violation(
+                        'workbench/display-copy', rel, f'{ident} declaration', 0,
+                        f'{rel} 声明词表组件 {ident}；展示副本会漂移，组件实现只属于 {path_canonical}，'
+                        '工作台与切片一律导入生产源码'))
+        if rel.startswith(DEV_DIRS):
+            for m in DATA_MODULE_ATTR.finditer(stripped):
+                violations.append(Violation(
+                    'workbench/display-copy', rel, 'data-module literal', line_of(line_starts(stripped), m.start()),
+                    f'{rel} 在代码位置写 data-module 字面量；宿主结构只能来自生产 index.html 与生产模块，不得手搭骨架冒充生产 DOM'))
+            for m in MARKUP_WITH_DATA_MODULE.finditer(strip_js_noise(source, keep_strings=True)):
+                violations.append(Violation(
+                    'workbench/display-copy', rel, 'data-module markup', line_of(line_starts(stripped), m.start()),
+                    f'{rel} 用 HTML 片段构造带 data-module 的 DOM；宿主结构只能来自生产 index.html 与生产模块，不得手搭骨架冒充生产 DOM'))
+
+
 def scan_tree(root: Path) -> tuple[list[Violation], list[str]]:
     violations: list[Violation] = []
     errors: list[str] = []
@@ -586,15 +859,17 @@ def scan_tree(root: Path) -> tuple[list[Violation], list[str]]:
     js_rels = [p.relative_to(root).as_posix() for p in js_files]
     for rel in js_rels:
         if layer_rank(rel) is None:
-            errors.append(f'unclassified JS/JSX module (add it to JS_LAYER_RANK or layers/ path): {rel}')
+            errors.append(f'unclassified JS/JSX module (add it to JS_LAYER_RANK): {rel}')
     if errors:
         return violations, errors
+    wrapper_map = frame_wrapper_exports(root)
     for path, rel in zip(js_files, js_rels):
         source = path.read_text()
         stripped = strip_js_noise(source)
         starts = line_starts(stripped)
         frames = collect_function_frames(stripped)
-        scan_js_module(rel, source, frames, starts, violations, adopters)
+        scan_js_module(rel, source, frames, starts, violations, adopters, wrapper_map)
+    scan_workbench(root, js_rels, violations)
     if sources_dir.is_dir():
         for path in sorted(sources_dir.rglob('*.swift')):
             rel = path.relative_to(root).as_posix()
@@ -740,6 +1015,17 @@ def self_test() -> bool:
             "/* import { focusDeck } from './focus-card.js'; */\nexport const x = TOKENS;\n",
         'WebUI/modules/focus-card.js': 'export const focusDeck = {};\n',
     }, None, [], 'block-commented import is not a layer edge')
+    # JSX 切片同样受层号约束：平铺目录逐文件登记后，基础组件导入组合根为反向依赖。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/app.js': 'export const app = {};\n',
+        'WebUI/src/components/BaseButton.jsx': "import { app } from '../../modules/app.js';\nexport const a = app;\n",
+    }, None, ['new violation: [deps/js-layer-reverse] WebUI/src/components/BaseButton.jsx'],
+       'layer-reverse jsx invalid (component imports root)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\nexport const a = engine;\n",
+    }, None, [], 'layer-reverse jsx valid (component imports shared motion)')
 
     # motion/direct-spring-write：业务模块写弹簧字段/增删集合为违规；读字段合法。
     expect({
@@ -787,7 +1073,7 @@ def self_test() -> bool:
               '(togglePause:engine.paused)'], 'engine paused write invalid')
     expect({
         'WebUI/modules/motion.js': 'export const engine = { setDebugClock: () => {} };\n',
-        'WebUI/dev/showcase.js': "import { engine } from './motion.js';\nfunction pauseDemo() { engine.setDebugClock({ paused: true }); }\n",
+        'WebUI/dev/preview-chrome.js': "import { engine } from './motion.js';\nfunction pauseDemo() { engine.setDebugClock({ paused: true }); }\n",
     }, None, [], 'engine paused via debug api valid')
 
     # motion/untokenized-spring：字面量参数违规，TOKENS 引用合法。
@@ -821,6 +1107,18 @@ def self_test() -> bool:
         'WebUI/modules/view-effects.js': "import { TOKENS, engine } from './motion.js';\nfunction sync() { const h = engine.acquire({ params: TOKENS.soft }); h.retarget(3, { params: TOKENS.segAlign }); }\n",
         'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
     }, None, [], 'untokenized retarget valid (TOKENS)')
+    # JSX 切片同样受弹簧参数令牌化约束。
+    expect({
+        'WebUI/modules/motion.js': 'export const TOKENS = { cardScale: [300, 26] };\nexport const engine = { acquire: s => s };\n',
+        'WebUI/src/components/FocusCard.jsx': "import { TOKENS, engine } from '../../modules/motion.js';\nconst row = engine.acquire({ value: 0, params: [300, 30] });\n",
+        'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
+    }, None, ['new violation: [motion/untokenized-spring] WebUI/src/components/FocusCard.jsx', '(300,30)'],
+       'untokenized jsx acquire invalid')
+    expect({
+        'WebUI/modules/motion.js': 'export const TOKENS = { cardScale: [300, 26] };\nexport const engine = { acquire: s => s };\n',
+        'WebUI/src/components/FocusCard.jsx': "import { TOKENS, engine } from '../../modules/motion.js';\nconst row = engine.acquire({ value: 0, params: TOKENS.cardScale });\n",
+        'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
+    }, None, [], 'untokenized jsx acquire valid (TOKENS)')
 
     # deps/swift-framework-boundary
     expect({
@@ -866,6 +1164,162 @@ def self_test() -> bool:
            }, None, ['new violation: [contracts/motion-contract-coverage] WebUI/modules/state.js',
                      'shared-motion-contract-suite'], 'commented test import is not contract coverage')
 
+    # motion/react-frame-state：共享引擎帧回调里更新 React state 为违规；经节点引用直写样式合法。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/BaseButton.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "export function BaseButton() { engine.onFrame(dt => { setScale(spring.value); }); }\n",
+    }, None, ['new violation: [motion/react-frame-state] WebUI/src/components/BaseButton.jsx',
+              'setScale('], 'frame state invalid (setState inside onFrame)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "export function FocusCard() { engine.onFrame(() => { row.style.transform = 'x'; }); }\n",
+    }, None, [], 'frame state valid (node-ref writes in onFrame)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "export function FocusCard() { requestAnimationFrame(tick); }\n",
+    }, None, ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+              'requestAnimationFrame'], 'frame state invalid (direct requestAnimationFrame)')
+    # 规则宽度：setAttribute/setDebugClock 与 useState setter 同形但属公共接口，帧回调里调用不属本规则。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "export function FocusCard() { engine.onFrame(() => { el.setAttribute('data-x', '1'); engine.setDebugClock({}); }); }\n",
+    }, None, [], 'frame state width (setAttribute/setDebugClock are not state writes)')
+    # 引用形态：把含 state 写入的本文件函数传入 onFrame 为违规；无状态函数引用合法。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "function update() { setScale(1); }\n"
+            "export function FocusCard() { engine.onFrame(update); }\n",
+    }, None, ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+              'update'], 'frame state invalid (state-writing reference passed to onFrame)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "function paint() { el.style.opacity = '1'; }\n"
+            "export function FocusCard() { engine.onFrame(paint); }\n",
+    }, None, [], 'frame state valid (stateless local reference passed to onFrame)')
+    # 帧回调在本文件内无法解析时 fail closed；基线登记（写明理由）是唯一放行通道。
+    fail_closed_files = {
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "export function FocusCard() { engine.onFrame(mystery); }\n",
+    }
+    expect(dict(fail_closed_files), None,
+           ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+            'fail closed'], 'frame state invalid (unresolvable callback fails closed)')
+    expect(dict(fail_closed_files), {'version': 1, 'entries': [
+        {'rule': 'motion/react-frame-state', 'file': 'WebUI/src/components/FocusCard.jsx',
+         'anchor': 'FocusCard:mystery', 'reason': '演示放行清单的登记格式', 'issue': '#113'}]},
+           [], 'frame state valid (baseline registers unresolvable callback)')
+    # modules 的 rAF 封装：src 导入封装并在回调里更新 state 为违规；节点引用直写合法。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/view-effects.js': 'export function bindScrollEdgeFade(el, cb) { requestAnimationFrame(cb); }\n',
+        'WebUI/src/components/FocusCard.jsx': "import { bindScrollEdgeFade } from '../../modules/view-effects.js';\n"
+            "export function FocusCard() { bindScrollEdgeFade(el, () => setCount(1)); }\n",
+    }, None, ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+              'bindScrollEdgeFade'], 'frame state invalid (state update via rAF wrapper)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/view-effects.js': 'export function bindScrollEdgeFade(el, cb) { requestAnimationFrame(cb); }\n',
+        'WebUI/src/components/FocusCard.jsx': "import { bindScrollEdgeFade } from '../../modules/view-effects.js';\n"
+            "export function FocusCard() { bindScrollEdgeFade(el, () => { node.style.opacity = '1'; }); }\n",
+    }, None, [], 'frame state valid (node-ref write via rAF wrapper)')
+
+    # deps/assembly-outside-root：装配入口只能在组合根 app.js 调用；模块自身的 function 声明不算调用。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/focus-card.js': 'export function mountFocusCard(deps) { return deps; }\n',
+        'WebUI/modules/app.js': "import { mountFocusCard } from './focus-card.js';\nmountFocusCard({});\n",
+    }, None, [], 'assembly valid (root call plus declaration)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/focus-card.js': 'export function mountFocusCard(deps) { return deps; }\n',
+        'WebUI/modules/overview.js': "import { mountFocusCard } from './focus-card.js';\nmountFocusCard({});\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/modules/overview.js',
+              'mountFocusCard'], 'assembly invalid (called in view module)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/focus-card.js': 'export function mountFocusCard(deps) { return deps; }\n',
+        'WebUI/src/dev-preview/hostScenes.js': "import { mountFocusCard } from '../../modules/focus-card.js';\nmountFocusCard({});\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/src/dev-preview/hostScenes.js',
+              'mountFocusCard'], 'assembly invalid (workbench stage calls assembly)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/desktop-board.js': 'export function mountInitialViewLayer() {}\n',
+        'WebUI/modules/overview.js': "import { mountInitialViewLayer } from './desktop-board.js';\nmountInitialViewLayer();\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/modules/overview.js',
+              'mountInitialViewLayer'], 'assembly invalid (initial view layer outside root)')
+    # 可复用的组件级挂载（如 mountButton，React 切片复用生产实现）不在装配管制内。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/button.js': 'export function mountButton(el) { return el; }\n',
+        'WebUI/src/components/BaseButton.jsx': "import { mountButton } from '../../modules/button.js';\nmountButton(el);\n",
+    }, None, [], 'assembly valid (reusable component-level mount outside root)')
+
+    # workbench/display-copy：词表组件在规范路径之外声明、开发目录手搭生产 DOM 骨架为违规；
+    # 规范路径声明与选择器字符串引用合法。
+    glossary_fixture = ('### 统一交互组件\n\n**Base Button（基础按钮）**:\n基础交互。\n\n'
+                        '**Focus Card（聚焦展开卡）**:\n专注交互。\n')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/workbench.jsx': 'function FocusCard() { return null; }\nexport { FocusCard };\n',
+    }, None, ['new violation: [workbench/display-copy] WebUI/src/dev-preview/workbench.jsx',
+              'FocusCard declaration'], 'display copy invalid (term declared outside canonical path)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/components/BaseButton.jsx': 'function BaseButton() { return null; }\nexport { BaseButton };\n',
+        'WebUI/src/dev-preview/sliceStages.jsx': "import { BaseButton } from '../components/BaseButton.jsx';\nconsole.log(BaseButton);\n",
+    }, None, [], 'display copy valid (canonical declaration, stage imports it)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/hostScenes.js': 'const detailHead = \'[data-module="overview"] [data-list="overview-detail"]\';\ndocument.querySelector(detailHead);\n',
+    }, None, [], 'display copy valid (selector strings only)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/workbench.jsx': 'stage.innerHTML = `<section data-module="event-editor"><div class="ex-card"></div></section>`;\n',
+    }, None, ['new violation: [workbench/display-copy] WebUI/src/dev-preview/workbench.jsx',
+              'data-module'], 'display copy invalid (hand-built skeleton markup)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/sliceStages.jsx': 'export const stage = <section data-module="event-editor" />;\n',
+    }, None, ['new violation: [workbench/display-copy] WebUI/src/dev-preview/sliceStages.jsx',
+              'data-module'], 'display copy invalid (jsx skeleton attribute)')
+
+    # workbench/term-mismatch：清单与词表的中文写法、section、出现顺序不一致为违规；一致则通过。
+    registry_entry = lambda ident, section, en, zh: (
+        {'id': ident, 'section': section, 'term': {'en': en, 'zh': zh}})
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮'),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, [], 'term mismatch valid (registry matches glossary)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按'),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/term-mismatch] WebUI/src/dev-preview/registry.json',
+              'zh'], 'term mismatch invalid (zh wording)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '基础交互', 'Base Button', '基础按钮'),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/term-mismatch] WebUI/src/dev-preview/registry.json',
+              'section'], 'term mismatch invalid (section)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡'),
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/term-mismatch] WebUI/src/dev-preview/registry.json',
+              'en'], 'term mismatch invalid (order swap)')
+
     # tokens/generated-drift：生成产物与 DesignTokens/tokens.json 不一致必须失败；一致则通过。
     token_source = {
         'version': 1,
@@ -903,6 +1357,20 @@ def self_test() -> bool:
         write_tree(root, {'WebUI/modules/motion.js': 'export const engine = {};\n'})
         failures = run_checks(root, None)
         cases.append(('token drift skipped without token surface', not failures, ' | '.join(failures)))
+    # 平铺目录的组件切片与生成产物共存时，漂移仍被逐字节比对拦截。
+    with tempfile.TemporaryDirectory() as inner:
+        root = Path(inner)
+        write_token_tree(root, stale_css=False)
+        (root / 'WebUI/src/components').mkdir(parents=True, exist_ok=True)
+        (root / 'WebUI/src/components/FocusCard.jsx').write_text(
+            "import { engine } from '../../modules/motion.js';\nexport const x = engine;\n")
+        failures = run_checks(root, None)
+        cases.append(('token drift valid with flat jsx components', not failures, ' | '.join(failures)))
+        stale_css = root / 'WebUI/styles/tokens.generated.css'
+        stale_css.write_text(stale_css.read_text().replace('28px', '24px'))
+        failures = run_checks(root, None)
+        cases.append(('token drift fails with flat jsx components',
+                      any('tokens/generated-drift' in f for f in failures), ' | '.join(failures)))
 
     # 基线元数据校验：空 reason/issue、未知规则、重复条目都必须失败。
     expect({

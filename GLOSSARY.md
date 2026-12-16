@@ -127,3 +127,17 @@ _Avoid_: 提交锁、防抖提交、乐观锁、自动重试队列
 **App Identity（应用身份）**:
 应用包的 Bundle ID，决定运行数据与偏好的归属而不依赖环境变量；正式版、开发版与测试宿主通过各自独立的身份隔离数据库与偏好域。
 _Avoid_: 构建变体、Flavor、Profile、打包环境
+
+### 开发预览
+
+**Dev Preview（开发预览）**:
+由根目录 `启动预览版.command` 统一启动的日常开发入口：Vite 开发服务默认打开 **Web Preview**，经切换控件或 `/workbench` 路由直达 **Component Workbench**；修改样式或兼容的组件实现时热更新并保留当前场景。
+_Avoid_: 静态预览、调试首页、导航首页、showcase
+
+**Web Preview（网页预览）**:
+**Dev Preview** 的默认页面，直接渲染生产 `index.html` 与生产模块；非原生环境下 `GboardBridge.js` 走内存预览适配器，用于在浏览器验证样式、布局与组件交互。
+_Avoid_: 演示站点、mock 页、调试壳层
+
+**Component Workbench（组件工作台）**:
+由生产页面承载的开发专用工作台，按 [GLOSSARY](GLOSSARY.md) 全量词条逐项加载：React 切片直接导入被测源码渲染，存量模块经生产公开入口进入真实宿主场景，并提供调试时钟、空布局探针与逐项加载检查；工作台壳、夹具、用例脚本与切换条不进入 Release 产物。
+_Avoid_: showcase、Storybook、隔离沙箱页、组件 playground
