@@ -113,6 +113,7 @@ JS_LAYER_RANK = {
     'WebUI/dev/palette-values.js': 6,
     'WebUI/src/shared/motionReact.js': 1,
     'WebUI/src/shared/focusScene.js': 1,
+    'WebUI/src/shared/checkIcon.jsx': 1,
     'WebUI/src/dev-preview/preview-switch.js': 5,
     'WebUI/src/dev-preview/registry.js': 5,
     'WebUI/src/dev-preview/workbench.jsx': 5,

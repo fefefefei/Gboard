@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { engine, TOKENS } from '../../../../modules/motion.js';
-import { ICONS } from '../../../../modules/icons.js';
+import { CheckIcon } from '../../../shared/checkIcon.jsx';
 import { createSpring, retargetSpring, stepSpring } from '../../../shared/motionReact.js';
 import styles from './BaseButton.module.css';
 
@@ -11,7 +11,7 @@ const variantClass = { default: '', primary: styles.primary, danger: styles.dang
 
 // React state 逐帧驱动实现：弹簧积分与输入状态机都在 React 侧维护，每帧把缩放写入 state
 // 触发重渲染；不使用 engine.acquire 句柄，也不经节点引用直写样式。
-function BaseButtonState({ label = '基础按钮', variant = 'default', disabled = false, icon = ICONS.check, onActivate }) {
+function BaseButtonState({ label = '基础按钮', variant = 'default', disabled = false, icon = <CheckIcon />, onActivate }) {
   const springRef = useRef(null);
   if (!springRef.current) springRef.current = createSpring({ value: REST_SCALE, params: TOKENS.buttonPress });
   const [scale, setScale] = useState(REST_SCALE);

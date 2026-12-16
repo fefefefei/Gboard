@@ -36,6 +36,46 @@ test('Vite Dev Preview 默认进入 Web Preview，/workbench 直达 Component Wo
   assert.ok(html.includes('rel="icon"'), '工作台不应产生 favicon 404 控制台错误');
 });
 
+test('Dev Preview 切换控件输出的链接不带内联 style，当前页由 Shadow DOM 样式和 aria-current 标记', async () => {
+  const shadow = { innerHTML: '' };
+  const host = {
+    id: '',
+    style: { cssText: '' },
+    setAttribute() {},
+    attachShadow: () => shadow
+  };
+  const marker = [];
+  const fakeDocument = {
+    getElementById: () => null,
+    createElement: () => host,
+    documentElement: {
+      setAttribute: (name, value) => marker.push([name, value]),
+      appendChild: () => {}
+    }
+  };
+  const previousDocument = globalThis.document;
+  const previousLocation = globalThis.location;
+  globalThis.document = fakeDocument;
+  globalThis.location = { pathname: '/dev/workbench.html' };
+  try {
+    await import(`../../WebUI/src/dev-preview/preview-switch.js?case=workbench-${Date.now()}`);
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.location = previousLocation;
+  }
+
+  const anchors = [...shadow.innerHTML.matchAll(/<a\b[^>]*>/g)].map(match => match[0]);
+  assert.equal(anchors.length, 2);
+  assert.ok(anchors.some(tag => tag.includes('href="/dev/workbench.html"') && tag.includes('aria-current="page"')), '当前页链接应标记 aria-current');
+  assert.ok(anchors.some(tag => tag.includes('href="/index.html"') && !tag.includes('aria-current')), '另一页链接不应标记当前页');
+  for (const tag of anchors) {
+    assert.ok(!/\sstyle=/.test(tag), '链接样式必须来自 Shadow DOM 样式表，不能使用内联 style');
+  }
+  assert.match(shadow.innerHTML, /\.link\[aria-current="page"\]/);
+  assert.match(shadow.innerHTML, /text-decoration:\s*none/);
+  assert.ok(marker.some(([name]) => name === 'data-dev-preview'), '注入后应标记文档以便工作台页面避让切换条');
+});
+
 test('Vite 构建产物按 Debug/Release 分离输入，Release 不含工作台/调色盘/浏览器预览壳层', () => {
   const config = read('vite.config.js');
   assert.ok(config.includes("stripDevPreviewImport"), '构建期应剥离浏览器预览面板加载分支');

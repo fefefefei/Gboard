@@ -158,6 +158,8 @@ function Workbench() {
   const [focusKey, setFocusKey] = useState(0);
   const [results, setResults] = useState(null);
   const [running, setRunning] = useState(false);
+  const [baseActivationCount, setBaseActivationCount] = useState(0);
+  const [focusActionCount, setFocusActionCount] = useState(0);
 
   const renderCountsRef = useRef({ base: 0, focus: 0 });
   const activationRef = useRef(0);
@@ -174,8 +176,15 @@ function Workbench() {
     return () => { window.__gbExperiment = undefined; };
   }, []);
 
-  const handleBaseActivate = useCallback(() => { activationRef.current += 1; }, []);
-  const handleFocusAction = useCallback(() => { actionRef.current += 1; }, []);
+  // 交互计数用于页面展示：用例运行期间只累计到 ref，避免 state 更新影响 Profiler 渲染计数。
+  const handleBaseActivate = useCallback(() => {
+    activationRef.current += 1;
+    if (!runningRef.current) setBaseActivationCount(activationRef.current);
+  }, []);
+  const handleFocusAction = useCallback(() => {
+    actionRef.current += 1;
+    if (!runningRef.current) setFocusActionCount(actionRef.current);
+  }, []);
   const handleExitSettled = useCallback(ids => {
     exitEventsRef.current.push({ ids, frame: exitEventsRef.current.length });
     setFocusCards(previous => previous.filter(card => !ids.includes(card.id)));
@@ -661,6 +670,8 @@ function Workbench() {
       resumeClock();
       runningRef.current = false;
       setRunning(false);
+      setBaseActivationCount(activationRef.current);
+      setFocusActionCount(actionRef.current);
     }
     result.finishedAt = new Date().toISOString();
     resultsRef.current = result;
@@ -740,7 +751,7 @@ function Workbench() {
                 />
                 disabled
               </label>
-              <span className="wb-tag">激活次数 {activationRef.current}</span>
+              <span className="wb-tag">激活次数 {baseActivationCount}</span>
               <span className="wb-count">当前渲染：{baseVariant === 'hook' ? '薄 Hook' : 'React state'} · {scheme === 'flat' ? '平铺' : '分层'}</span>
             </div>
           </article>
@@ -766,7 +777,7 @@ function Workbench() {
               )}
             </div>
             <div className="wb-row" style={{ marginTop: '12px' }}>
-              <span className="wb-tag">动作次数 {actionRef.current}</span>
+              <span className="wb-tag">动作次数 {focusActionCount}</span>
               <span className="wb-count">当前渲染：{focusVariant === 'hook' ? '薄 Hook' : 'React state'} · {scheme === 'flat' ? '平铺' : '分层'}</span>
             </div>
           </article>
@@ -776,21 +787,26 @@ function Workbench() {
       <h2 className="wb-section-title">术语清单（GLOSSARY.md 全量词条）</h2>
       <div className="wb-terms">
         {Object.entries(grouped).map(([section, entries]) => (
-          <div key={section} style={{ display: 'contents' }}>
-            {entries.map(entry => (
-              <div key={entry.id} className="wb-term" data-term-id={entry.id} data-status={entry.status}>
-                <span className="wb-term-en">{entry.term.en}</span>
-                <span className="wb-term-zh">{entry.term.zh}</span>
-                <span className="wb-term-status">{section} · {entry.status}</span>
-                {entry.sources ? (
-                  <span className="wb-term-status">源码：{entry.sources[scheme].join('、')}</span>
-                ) : null}
-                {entry.status === 'legacy' ? (
-                  <span className="wb-term-status">沿用旧模块：{entry.legacyModules.join('、')}</span>
-                ) : null}
-              </div>
-            ))}
-          </div>
+          <section key={section} className="wb-term-group" aria-label={section}>
+            <h3 className="wb-term-group-title">{section}</h3>
+            <div className="wb-term-grid">
+              {entries.map(entry => (
+                <div key={entry.id} className="wb-term" data-term-id={entry.id} data-status={entry.status}>
+                  <div className="wb-term-head">
+                    <span className="wb-term-en">{entry.term.en}</span>
+                    <span className="wb-term-zh">{entry.term.zh}</span>
+                    <span className="wb-term-badge">{entry.status}</span>
+                  </div>
+                  {entry.sources ? (
+                    <span className="wb-term-status">源码：{entry.sources[scheme].join('、')}</span>
+                  ) : null}
+                  {entry.status === 'legacy' ? (
+                    <span className="wb-term-status">沿用旧模块：{entry.legacyModules.join('、')}</span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
 

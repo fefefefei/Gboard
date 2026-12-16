@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createMotionEngine, TOKENS } from '../../WebUI/modules/motion.js';
+import { ICONS, CHECK_ICON_GEOMETRY } from '../../WebUI/modules/icons.js';
 import { createSpring, frameSettled, retargetSpring, stepSpring } from '../../WebUI/src/shared/motionReact.js';
 import { ACTION_REVEAL_DELAY, CARD_GAP, CARD_HEIGHT, cardTargets, layoutHomes } from '../../WebUI/src/shared/focusScene.js';
 
@@ -62,6 +63,21 @@ test('Focus Card 场景几何与目标表：退场卡不占位、兄弟补位、
   assert.equal(ACTION_REVEAL_DELAY, 0.08);
   assert.equal(frameSettled({ value: 1.005, target: 1, velocity: 0 }), true);
   assert.equal(frameSettled({ value: 1.02, target: 1, velocity: 0 }), false);
+});
+
+test('检查图标几何仅由 icons.js 定义，React 切片通过共享 CheckIcon 组件渲染', () => {
+  assert.equal(ICONS.check, `<svg viewBox="${CHECK_ICON_GEOMETRY.viewBox}"><path d="${CHECK_ICON_GEOMETRY.path}" /></svg>`);
+  const icon = read('WebUI/src/shared/checkIcon.jsx');
+  assert.ok(icon.includes('CHECK_ICON_GEOMETRY'), 'React 图标组件应复用 icons.js 的单一定义');
+  for (const scheme of ['flat', 'layered']) {
+    const base = scheme === 'flat' ? 'WebUI/src/components' : 'WebUI/src/layers/base/BaseButton';
+    const sharedDepth = scheme === 'flat' ? '../' : '../../../';
+    for (const name of ['BaseButtonHook.jsx', 'BaseButtonState.jsx']) {
+      const source = read(`${base}/${name}`);
+      assert.ok(source.includes(`from '${sharedDepth}shared/checkIcon.jsx'`), `${scheme} ${name} 应使用共享 CheckIcon JSX 组件`);
+      assert.ok(!source.includes('dangerouslySetInnerHTML'), 'React 切片不得用 dangerouslySetInnerHTML 注入旧 SVG 字符串');
+    }
+  }
 });
 
 test('双方案隔离：薄 Hook 复用共享动效引擎/生产模块，React state 方案自持积分与状态', () => {
