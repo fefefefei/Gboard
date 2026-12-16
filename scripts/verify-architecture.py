@@ -9,9 +9,14 @@
 - motion/engine-state-write   除 motion.js 外不得写 engine.reduceMotion/timeScale/paused/activeToken 等状态
                               （调试面板经 setDebugClock 公共接口控制）。
 - motion/untokenized-spring   除 motion.js 外 mk/tune/acquire 不得使用数字字面量弹簧参数。
-- motion/react-frame-state    WebUI/src（dev-preview 除外）不得在共享引擎帧回调里更新 React state 或派发，
-                              不得绕过引擎直接使用 requestAnimationFrame。
-- deps/assembly-outside-root  装配入口（mount*/connect*）只能在组合根 WebUI/modules/app.js 调用。
+- motion/react-frame-state    WebUI/src（dev-preview 除外）不得在共享引擎帧回调（含 modules 的
+                              rAF 封装回调）里更新 React state 或派发；帧回调必须内联或指向本文件
+                              的无状态函数（无法解析即判违规，fail closed）；不得绕过引擎直接使用
+                              requestAnimationFrame。
+- deps/assembly-outside-root  组合根专属的装配入口（mountPerspectiveDock/mountFocusCard/
+                              mountInitialViewLayer/connectEventEditor/connectAppSettings/
+                              connectNativeState/connectInspector）只能在组合根 WebUI/modules/app.js
+                              调用；可复用的组件级挂载（如 mountButton）不在管制内。
 - workbench/display-copy      GLOSSARY 术语组件只能在规范路径 WebUI/src/components/<Term>.jsx 声明；
                               开发目录（src/dev-preview、dev）不得手搭生产 DOM 骨架（data-module 字面量）。
 - workbench/term-mismatch     WebUI/src/dev-preview/registry.json 清单须与 GLOSSARY.md 词条的
@@ -60,8 +65,8 @@ RULE_DESCRIPTIONS = {
     'motion/direct-spring-write': '在 motion.js 之外写入弹簧字段或增删 engine.springs/frameHooks（.x/.v/.t 按语法保守拦截，不限接收对象）',
     'motion/engine-state-write': '在 motion.js 之外写 engine 运行状态',
     'motion/untokenized-spring': '在 motion.js 之外用数字字面量指定弹簧参数',
-    'motion/react-frame-state': '在 WebUI/src（dev-preview 除外）的共享引擎帧回调里更新 React state 或派发，或绕过引擎直接使用 requestAnimationFrame',
-    'deps/assembly-outside-root': '装配入口（mount*/connect*）在组合根 app.js 之外被调用',
+    'motion/react-frame-state': '在 WebUI/src（dev-preview 除外）的共享引擎帧回调（含 rAF 封装回调）里更新 React state 或派发，或绕过引擎直接使用 requestAnimationFrame',
+    'deps/assembly-outside-root': '组合根专属的装配入口在 app.js 之外被调用（可复用的组件级挂载如 mountButton 不在管制内）',
     'workbench/display-copy': '术语组件在规范路径之外声明，或开发目录手搭生产 DOM 骨架（data-module 字面量）',
     'workbench/term-mismatch': 'registry.json 清单与 GLOSSARY.md 的术语写法、所属 section 或出现顺序不一致',
     'deps/swift-framework-boundary': 'Swift 模块导入了超出目录边界的框架或引用了越界符号',
@@ -175,11 +180,18 @@ ON_FRAME_CALLBACK = re.compile(r'\bonFrame\s*\(')
 REQUEST_ANIMATION_FRAME = re.compile(r'\brequestAnimationFrame\s*\(')
 REACT_SRC_PREFIX = 'WebUI/src/'
 DEV_PREVIEW_PREFIX = 'WebUI/src/dev-preview/'
+# fail closed 的内联回调识别：箭头/async/function 开头，或单参数箭头 `x =>`。
+INLINE_CALLBACK = re.compile(r'^(\(|async\s|function\s|[A-Za-z_$][\w$]*\s*=>)')
+BARE_IDENTIFIER = re.compile(r'^[A-Za-z_$][\w$]*$')
+IMPORT_BINDING = re.compile(r'\bimport\s*\{([^}]*)\}\s*from\s*[\'"]([^\'"\n]+)[\'"]')
+EXPORT_LIST = re.compile(r'\bexport\s*\{([^}]*)\}')
+EXPORT_FUNCTION = re.compile(r'\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)')
+EXPORT_CONST = re.compile(r'\bexport\s+const\s+([A-Za-z_$][\w$]*)')
 
 ASSEMBLY_ROOT = 'WebUI/modules/app.js'
 ASSEMBLY_CALL = re.compile(
-    r'\b(mountPerspectiveDock|mountFocusCard|connectEventEditor|connectAppSettings|'
-    r'connectNativeState|connectInspector)\s*\(')
+    r'\b(mountPerspectiveDock|mountFocusCard|mountInitialViewLayer|connectEventEditor|'
+    r'connectAppSettings|connectNativeState|connectInspector)\s*\(')
 
 DEV_DIRS = ('WebUI/src/dev-preview/', 'WebUI/dev/')
 COMPONENTS_DIR = 'WebUI/src/components/'
@@ -490,9 +502,71 @@ def term_identifier(en: str) -> str:
     return ''.join(part[:1].upper() + part[1:] for part in re.split(r'[\s-]+', en))
 
 
+def state_writer_names(stripped: str, frames: list[tuple[str, int, int]]) -> set[str]:
+    """本文件内函数体含 React state 写入或派发的函数名（含组件函数本身）。"""
+    starts = line_starts(stripped)
+    writers = set()
+    for name, start, end in frames:
+        finish = starts[end] if end < len(starts) else len(stripped)
+        body = stripped[starts[start - 1]:finish]
+        if REACT_STATE_WRITE_CALL.search(body) or DISPATCH_CALL.search(body):
+            writers.add(name)
+    return writers
+
+
+def span_writes_react_state(span: str, writers: set[str]) -> str | None:
+    """回调片段内的 React state 写入：直接 setter/派发，或对本文件 state 写入函数的调用。"""
+    for pattern in (REACT_STATE_WRITE_CALL, DISPATCH_CALL):
+        m = pattern.search(span)
+        if m:
+            return m.group(0).strip()
+    for writer in sorted(writers):
+        if re.search(r'\b' + re.escape(writer) + r'\s*\(', span):
+            return writer
+    return None
+
+
+def exported_names(stripped: str) -> set[str]:
+    names = set()
+    for m in EXPORT_LIST.finditer(stripped):
+        for part in m.group(1).split(','):
+            part = part.strip()
+            if not part:
+                continue
+            aliased = re.match(r'([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$', part)
+            names.add(aliased.group(2) if aliased else part)
+    for m in EXPORT_FUNCTION.finditer(stripped):
+        names.add(m.group(1))
+    for m in EXPORT_CONST.finditer(stripped):
+        names.add(m.group(1))
+    return names
+
+
+def frame_wrapper_exports(root: Path) -> dict[str, set[str]]:
+    """模块文件 → 导出函数名集合：函数体内直接使用 requestAnimationFrame 的导出（rAF 封装）。"""
+    wrappers: dict[str, set[str]] = {}
+    for path in sorted((root / 'WebUI').rglob('*.js')):
+        if 'vendor' in path.relative_to(root).parts:
+            continue
+        rel = path.relative_to(root).as_posix()
+        stripped = strip_js_noise(path.read_text())
+        if REQUEST_ANIMATION_FRAME.search(stripped) is None:
+            continue
+        starts = line_starts(stripped)
+        raf_lines = {line_of(starts, m.start()) for m in REQUEST_ANIMATION_FRAME.finditer(stripped)}
+        owners = {name for name, start, end in collect_function_frames(stripped)
+                  if any(start <= line <= end for line in raf_lines)}
+        hits = owners & exported_names(stripped)
+        if hits:
+            wrappers[rel] = hits
+    return wrappers
+
+
 def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], starts: list[int],
-                   violations: list[Violation], adopters: list[tuple[str, int]]) -> None:
+                   violations: list[Violation], adopters: list[tuple[str, int]],
+                   wrapper_map: dict[str, set[str]] | None = None) -> None:
     stripped = strip_js_noise(source)
+    wrapper_map = wrapper_map or {}
 
     def fn(line: int) -> str:
         return enclosing_function(frames, line)
@@ -561,18 +635,72 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
                 f'retarget 调用使用未令牌化弹簧参数 {params}；请在 WebUI/modules/motion.js TOKENS 定义语义令牌后引用'))
 
     # motion/react-frame-state：动效值经共享引擎句柄与节点引用直写，不逐帧落入 React state；
-    # 帧泵由公共动效机制独占。dev-preview 调试层除外。
+    # 帧泵由公共动效机制独占。dev-preview 调试层除外。回调必须内联或指向本文件的无状态函数，
+    # 无法解析时 fail closed（确需放行在 scripts/architecture-baseline.json 登记并写明理由）。
     if rel.startswith(REACT_SRC_PREFIX) and not rel.startswith(DEV_PREVIEW_PREFIX):
+        writers = state_writer_names(stripped, frames)
+        local_functions = {name for name, _, _ in frames}
         for m in ON_FRAME_CALLBACK.finditer(stripped):
-            end = balanced_range(stripped, m.end() - 1)
+            open_pos = m.end() - 1
+            end = balanced_range(stripped, open_pos)
             if end is None:
                 continue
+            span = stripped[m.end():end]
             for pattern, label in ((REACT_STATE_WRITE_CALL, 'state'), (DISPATCH_CALL, 'dispatch')):
-                for sm in pattern.finditer(stripped[m.end():end]):
+                for sm in pattern.finditer(span):
                     line = line_of(starts, m.end() + sm.start())
                     violations.append(Violation(
                         'motion/react-frame-state', rel, f'{fn(line)}:{sm.group(0).strip()}', line,
                         f'在 {fn(line)} 的共享引擎帧回调里更新 React {label}（{sm.group(0).strip()}）；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+            for writer in sorted(writers):
+                wm = re.search(r'\b' + re.escape(writer) + r'\s*\(', span)
+                if wm:
+                    line = line_of(starts, m.end() + wm.start())
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{writer}', line,
+                        f'在 {fn(line)} 的共享引擎帧回调里调用含 React state 写入的函数 {writer}；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+            callback = (split_call_args(stripped, open_pos) or [''])[0].strip()
+            if callback and not INLINE_CALLBACK.match(callback):
+                line = line_of(starts, m.start())
+                if BARE_IDENTIFIER.match(callback) and callback in writers:
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{callback}', line,
+                        f'在 {fn(line)} 把含 React state 写入的函数 {callback} 传入共享引擎帧回调；'
+                        '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
+                elif not (BARE_IDENTIFIER.match(callback) and callback in local_functions):
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{callback}', line,
+                        f'在 {fn(line)} 的共享引擎帧回调 {callback} 在本文件内无法解析（fail closed）；'
+                        '回调须内联或指向本文件的无状态函数，确需放行在 scripts/architecture-baseline.json 登记并写明理由'))
+        imported_wrappers: dict[str, str] = {}
+        for im in IMPORT_BINDING.finditer(strip_js_noise(source, keep_strings=True)):
+            spec, target = im.group(1), im.group(2)
+            if not target.startswith('.'):
+                continue
+            resolved = os.path.normpath(Path(rel).parent.joinpath(target).as_posix())
+            for exported in sorted(wrapper_map.get(resolved, set())):
+                for part in spec.split(','):
+                    part = part.strip()
+                    if not part:
+                        continue
+                    aliased = re.match(r'([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$', part)
+                    source_name = aliased.group(1) if aliased else part
+                    local = aliased.group(2) if aliased else part
+                    if source_name == exported:
+                        imported_wrappers[local] = exported
+        for local, exported in sorted(imported_wrappers.items()):
+            for cm in re.finditer(r'\b' + re.escape(local) + r'\s*\(', stripped):
+                call_end = balanced_range(stripped, cm.end() - 1)
+                if call_end is None:
+                    continue
+                hit = span_writes_react_state(stripped[cm.end():call_end], writers)
+                if hit:
+                    line = line_of(starts, cm.start())
+                    violations.append(Violation(
+                        'motion/react-frame-state', rel, f'{fn(line)}:{local}', line,
+                        f'在 {fn(line)} 经 rAF 封装 {local}（{exported}）的回调里更新 React state（{hit}）；'
                         '动效值须经共享 engine 句柄获取并经节点引用直写，不逐帧进入 React 状态'))
         for m in REQUEST_ANIMATION_FRAME.finditer(stripped):
             line = line_of(starts, m.start())
@@ -588,7 +716,8 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
             line = line_of(starts, m.start())
             violations.append(Violation(
                 'deps/assembly-outside-root', rel, f'{fn(line)}:{m.group(1)}', line,
-                f'在 {fn(line)} 调用装配入口 {m.group(1)}；装配只属于组合根 WebUI/modules/app.js'))
+                f'在 {fn(line)} 调用组合根专属装配入口 {m.group(1)}；装配只属于 WebUI/modules/app.js，'
+                '可复用的组件级挂载（如 mountButton）不受此限制'))
 
     for m in CLIENT_EXECUTE.finditer(stripped):
         line = line_of(starts, m.start())
@@ -733,12 +862,13 @@ def scan_tree(root: Path) -> tuple[list[Violation], list[str]]:
             errors.append(f'unclassified JS/JSX module (add it to JS_LAYER_RANK): {rel}')
     if errors:
         return violations, errors
+    wrapper_map = frame_wrapper_exports(root)
     for path, rel in zip(js_files, js_rels):
         source = path.read_text()
         stripped = strip_js_noise(source)
         starts = line_starts(stripped)
         frames = collect_function_frames(stripped)
-        scan_js_module(rel, source, frames, starts, violations, adopters)
+        scan_js_module(rel, source, frames, starts, violations, adopters, wrapper_map)
     scan_workbench(root, js_rels, violations)
     if sources_dir.is_dir():
         for path in sorted(sources_dir.rglob('*.swift')):
@@ -1057,6 +1187,47 @@ def self_test() -> bool:
         'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
             "export function FocusCard() { engine.onFrame(() => { el.setAttribute('data-x', '1'); engine.setDebugClock({}); }); }\n",
     }, None, [], 'frame state width (setAttribute/setDebugClock are not state writes)')
+    # 引用形态：把含 state 写入的本文件函数传入 onFrame 为违规；无状态函数引用合法。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "function update() { setScale(1); }\n"
+            "export function FocusCard() { engine.onFrame(update); }\n",
+    }, None, ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+              'update'], 'frame state invalid (state-writing reference passed to onFrame)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "function paint() { el.style.opacity = '1'; }\n"
+            "export function FocusCard() { engine.onFrame(paint); }\n",
+    }, None, [], 'frame state valid (stateless local reference passed to onFrame)')
+    # 帧回调在本文件内无法解析时 fail closed；基线登记（写明理由）是唯一放行通道。
+    fail_closed_files = {
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/src/components/FocusCard.jsx': "import { engine } from '../../modules/motion.js';\n"
+            "export function FocusCard() { engine.onFrame(mystery); }\n",
+    }
+    expect(dict(fail_closed_files), None,
+           ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+            'fail closed'], 'frame state invalid (unresolvable callback fails closed)')
+    expect(dict(fail_closed_files), {'version': 1, 'entries': [
+        {'rule': 'motion/react-frame-state', 'file': 'WebUI/src/components/FocusCard.jsx',
+         'anchor': 'FocusCard:mystery', 'reason': '演示放行清单的登记格式', 'issue': '#113'}]},
+           [], 'frame state valid (baseline registers unresolvable callback)')
+    # modules 的 rAF 封装：src 导入封装并在回调里更新 state 为违规；节点引用直写合法。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/view-effects.js': 'export function bindScrollEdgeFade(el, cb) { requestAnimationFrame(cb); }\n',
+        'WebUI/src/components/FocusCard.jsx': "import { bindScrollEdgeFade } from '../../modules/view-effects.js';\n"
+            "export function FocusCard() { bindScrollEdgeFade(el, () => setCount(1)); }\n",
+    }, None, ['new violation: [motion/react-frame-state] WebUI/src/components/FocusCard.jsx',
+              'bindScrollEdgeFade'], 'frame state invalid (state update via rAF wrapper)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/view-effects.js': 'export function bindScrollEdgeFade(el, cb) { requestAnimationFrame(cb); }\n',
+        'WebUI/src/components/FocusCard.jsx': "import { bindScrollEdgeFade } from '../../modules/view-effects.js';\n"
+            "export function FocusCard() { bindScrollEdgeFade(el, () => { node.style.opacity = '1'; }); }\n",
+    }, None, [], 'frame state valid (node-ref write via rAF wrapper)')
 
     # deps/assembly-outside-root：装配入口只能在组合根 app.js 调用；模块自身的 function 声明不算调用。
     expect({
@@ -1076,6 +1247,18 @@ def self_test() -> bool:
         'WebUI/src/dev-preview/hostScenes.js': "import { mountFocusCard } from '../../modules/focus-card.js';\nmountFocusCard({});\n",
     }, None, ['new violation: [deps/assembly-outside-root] WebUI/src/dev-preview/hostScenes.js',
               'mountFocusCard'], 'assembly invalid (workbench stage calls assembly)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/desktop-board.js': 'export function mountInitialViewLayer() {}\n',
+        'WebUI/modules/overview.js': "import { mountInitialViewLayer } from './desktop-board.js';\nmountInitialViewLayer();\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/modules/overview.js',
+              'mountInitialViewLayer'], 'assembly invalid (initial view layer outside root)')
+    # 可复用的组件级挂载（如 mountButton，React 切片复用生产实现）不在装配管制内。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/button.js': 'export function mountButton(el) { return el; }\n',
+        'WebUI/src/components/BaseButton.jsx': "import { mountButton } from '../../modules/button.js';\nmountButton(el);\n",
+    }, None, [], 'assembly valid (reusable component-level mount outside root)')
 
     # workbench/display-copy：词表组件在规范路径之外声明、开发目录手搭生产 DOM 骨架为违规；
     # 规范路径声明与选择器字符串引用合法。
