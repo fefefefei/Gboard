@@ -5,12 +5,12 @@ import { simNow } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { saveWrittenIn, startEditorSave } from './editor-save.js';
-import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
-import { EVENT_TYPES, ICONS } from './icons.js';
+import { mountBaseSelectionSlot } from '../src/components/BaseSelection.jsx';
+import { mountBaseButtonSlot } from '../src/components/BaseButton.jsx';
+import { EVENT_TYPES } from './icons.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { mountScheduleFields, renderScheduleFields } from './alert-switch.js';
 import { renderTagPickerSection } from './tag-picker.js';
-import { buttonHtml, mountButton } from './button.js';
 import { viewDisposers } from './view-effects.js';
 
 let onSwitchView;
@@ -37,10 +37,10 @@ function renderEditorView(container) {
   container.innerHTML = `
     <div class="subview-card" data-module="event-editor">
       <div class="subview-head">
-        ${isNew ? renderToggleSwitchHtml(EVENT_TYPES, { label: '循环计划' }) : `
+        ${isNew ? '<span class="editor-type-slot"></span>' : `
           <span class="subview-title">${d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
         `}
-        ${buttonHtml({ id: 'btnEditorSave', className: 'md primary', label: '保存', type: 'submit', form: 'eventForm', icon: ICONS.check })}
+        <span class="editor-save-slot"></span>
       </div>
       <form class="editor-stack" id="eventForm" novalidate>
         <div class="editor-block">
@@ -79,10 +79,8 @@ function renderEditorView(container) {
   }
 
   function setSaveBusy(busy) {
-    saveButton.setEnabled(!busy);
-    const button = container.querySelector('#btnEditorSave');
-    if (busy) button.setAttribute('aria-busy', 'true');
-    else button.removeAttribute('aria-busy');
+    saveBridge.setEnabled(!busy);
+    saveBridge.setBusy(busy);
   }
 
   function showSaveError(message) {
@@ -143,14 +141,30 @@ function renderEditorView(container) {
     clearError();
   }));
 
-  mountToggleSwitch(container.querySelector('.subview-head .editor-intent'), EVENT_TYPES, () => draft.snapshot().type, next => {
-    draft.change({ field: 'type', value: next });
-    scheduleControls.syncMode();
-    clearError();
-  });
+  if (isNew) {
+    const typeBridge = mountBaseSelectionSlot(container.querySelector('.editor-type-slot'), {
+      kind: 'switch',
+      label: '循环计划',
+      options: Object.entries(EVENT_TYPES).map(([key, { label, icon }]) => ({ key, label, icon })),
+      value: draft.snapshot().type,
+      onSelect: next => {
+        draft.change({ field: 'type', value: next });
+        scheduleControls.syncMode();
+        clearError();
+      }
+    });
+    viewDisposers.push(typeBridge.dispose);
+  }
 
-  const saveButton = mountButton(container.querySelector('#btnEditorSave'));
-  viewDisposers.push(saveButton.dispose);
+  const saveBridge = mountBaseButtonSlot(container.querySelector('.editor-save-slot'), {
+    id: 'btnEditorSave',
+    label: '保存',
+    size: 'md',
+    variant: 'primary',
+    type: 'submit',
+    form: 'eventForm'
+  });
+  viewDisposers.push(saveBridge.dispose);
 
   container.querySelector('#eventForm').addEventListener('submit', e => {
     e.preventDefault();
