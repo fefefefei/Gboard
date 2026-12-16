@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 WEBUI = ROOT / 'WebUI'
 MANIFEST = ROOT / 'scripts' / 'webui-resources.txt'
 DEV_PREFIX = 'dev/'
+# Vite + React 源目录由 Vite 编译进离线产物，不属于旧零构建资源清单；src/ 下源码、
+# CSS Modules 与 JSX 不得混入旧发行包，旧打包面只继续比对既有零散源码。
+VITE_SOURCE_PREFIX = 'src/'
 
 
 def resource_suffixes():
@@ -24,8 +27,16 @@ def resource_suffixes():
 
 
 def tree_files(webui):
-    return {p.relative_to(webui).as_posix() for p in webui.rglob('*')
-            if p.is_file() and (p.suffix in resource_suffixes() or p.name.endswith('-LICENSE'))}
+    files = set()
+    for path in webui.rglob('*'):
+        if not path.is_file():
+            continue
+        name = path.relative_to(webui).as_posix()
+        if name.startswith(VITE_SOURCE_PREFIX):
+            continue
+        if path.suffix in resource_suffixes() or path.name.endswith('-LICENSE'):
+            files.add(name)
+    return files
 
 
 def dev_files(webui=WEBUI):

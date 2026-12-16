@@ -16,6 +16,7 @@ static_checks() {
     python3 "$project_dir/scripts/design_tokens.py" --self-test
     python3 "$project_dir/scripts/webui_resources.py" --self-test
     python3 "$project_dir/scripts/verify-architecture.py" --self-test
+    python3 "$project_dir/scripts/verify-vite-bundle.py" --self-test
     python3 "$project_dir/scripts/release_notes.py" --self-test
     python3 "$project_dir/scripts/verify-architecture.py"
     require_tool biome "brew install biome"
@@ -55,7 +56,7 @@ for pattern in ('test_*.py', 'test_*.sh'):
 if failures:
     raise SystemExit('\n'.join(failures))
 PY
-    for script in "$project_dir"/scripts/*.sh "$project_dir/启动开发版.command"; do /bin/bash -n "$script"; done
+    for script in "$project_dir"/scripts/*.sh "$project_dir"/*.command; do /bin/bash -n "$script"; done
     /bin/bash -n "$project_dir/.githooks/pre-commit"
     git -C "$project_dir" diff --check
     git -C "$project_dir" diff --cached --check
