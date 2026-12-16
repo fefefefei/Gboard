@@ -39,7 +39,6 @@ test('duplicate submissions of the same intent are blocked while one is in fligh
   });
   commit.start();
   commit.start();
-  commit.retry();
   assert.equal(commit.state, 'submitting');
   assert.equal(sends.length, 1);
   settle();
@@ -47,40 +46,8 @@ test('duplicate submissions of the same intent are blocked while one is in fligh
   assert.equal(commit.state, 'committed');
 });
 
-test('a definite failure restores retryability and reuses the same send identity', async () => {
-  const clock = fakeClock();
-  const sends = [];
-  const commit = createSaveCommit({
-    send: () => { sends.push('same-payload'); return Promise.reject(new Error('bridge unavailable')); },
-    schedule: clock.schedule
-  });
-  commit.start();
-  await flush();
-  assert.equal(commit.state, 'failed');
-  commit.retry();
-  await flush();
-  assert.equal(commit.state, 'failed');
-  assert.deepEqual(sends, ['same-payload', 'same-payload']);
-});
-
-test('retrying from a definite failure keeps the operation identity until committed', async () => {
-  const clock = fakeClock();
-  const sends = [];
-  let failNext = true;
-  const commit = createSaveCommit({
-    send: () => { sends.push('same-payload'); return failNext ? Promise.reject(new Error('lost')) : Promise.resolve(); },
-    verify: async () => false,
-    schedule: clock.schedule
-  });
-  commit.start();
-  await flush();
-  assert.equal(commit.state, 'failed');
-  failNext = false;
-  commit.retry();
-  await flush();
-  assert.equal(commit.state, 'committed');
-  assert.deepEqual(sends, ['same-payload', 'same-payload']);
-});
+// 同一意图跨「明确失败」的重试不驻留本实例：编排层（editor-save 重新 start、record-commits
+// 同 id 重建）以相同载荷发起新提交，操作身份由载荷保持（record-commits/event-draft 套件覆盖）。
 
 test('a timed out reply is resolved by verifying the authoritative result', async () => {
   const clock = fakeClock();

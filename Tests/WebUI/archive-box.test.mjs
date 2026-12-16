@@ -135,3 +135,52 @@ test('清理明确失败立即恢复：错误上报，不进入退场', async ()
     viewState.confirmFeedbacks = 0;
   }
 });
+
+test('重渲染丢弃旧清理挂载：销毁在途挂载，提交结算即收口，不等过期反馈回调', async () => {
+  let resolvePurge;
+  const execute = command => {
+    if (command === 'purgeArchive') return new Promise(resolve => { resolvePurge = resolve; });
+    return Promise.resolve({ buckets: { archiveRecords: [], archiveCompleted: [] } });
+  };
+  try {
+    const first = freshArchive({ execute, inactiveId: 'teardown-a', historyId: 'done-a' });
+    fire(first.purge, 'pointerdown');
+    tick(0.85);
+    assert.equal(viewState.confirmFeedbacks, 1, '确认反馈入账');
+
+    freshArchive({ execute, inactiveId: 'teardown-b', historyId: 'done-b' });
+    resolvePurge();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(viewState.confirmFeedbacks, 0, '挂载销毁后提交结算即收口，过期反馈回调不再触达旧闭包');
+    tick(2);
+    assert.equal(viewState.confirmFeedbacks, 0, '旧反馈窗口走完也不产生第二次收口');
+  } finally {
+    viewState.confirmFeedbacks = 0;
+  }
+});
+
+test('提交中重渲染后再长按：提交实例跨渲染存活，反馈计数不孤儿化', async () => {
+  let resolvePurge;
+  const execute = (command, payload) => {
+    if (command === 'purgeArchive') return new Promise(resolve => { resolvePurge = resolve; });
+    return Promise.resolve({ buckets: { archiveRecords: [], archiveCompleted: [] } });
+  };
+  try {
+    const first = freshArchive({ execute, inactiveId: 'orphan-a', historyId: 'done-a' });
+    fire(first.purge, 'pointerdown');
+    tick(0.95);
+    assert.equal(viewState.confirmFeedbacks, 1, '首次确认反馈入账');
+
+    const second = freshArchive({ execute, inactiveId: 'orphan-b', historyId: 'done-b' });
+    fire(second.purge, 'pointerdown');
+    tick(0.95);
+    assert.equal(viewState.confirmFeedbacks, 1, '同一提交在途时再次确认不叠加反馈计数');
+
+    resolvePurge();
+    await new Promise(resolve => setImmediate(resolve));
+    tick(0.6);
+    assert.equal(viewState.confirmFeedbacks, 0, '提交解析后反馈计数归零');
+  } finally {
+    viewState.confirmFeedbacks = 0;
+  }
+});

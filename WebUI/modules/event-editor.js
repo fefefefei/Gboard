@@ -4,7 +4,7 @@ import { createEventDraft } from './event-draft.js';
 import { simNow } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
-import { startEditorSave } from './editor-save.js';
+import { saveWrittenIn, startEditorSave } from './editor-save.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { EVENT_TYPES, ICONS } from './icons.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
@@ -92,7 +92,9 @@ function renderEditorView(container) {
     error.hidden = false;
   }
 
-  // 保存经写入契约（save-commit）：失败/结果未知时保留草稿与操作身份，可去重重试
+  // 保存经写入契约（save-commit）：失败/结果未知时保留草稿与操作身份，可去重重试。
+  // 编辑的记录本就存在，unknown 核对按本次写入的字段比对权威快照；新建仍只要求记录出现
+  // （原生命令会补齐 kind/status 等派生字段）。
   function saveEditor(prepared) {
     clearError();
     const saved = prepared.command === 'saveRule' ? prepared.payload.rule : prepared.payload.event;
@@ -103,7 +105,7 @@ function renderEditorView(container) {
       verify: async () => {
         const state = await nativeCommand('syncCalendar');
         const records = prepared.command === 'saveRule' ? state.rules : state.events;
-        return records.some(record => record.id === saved.id);
+        return isNew ? records.some(record => record.id === saved.id) : saveWrittenIn(records, saved);
       },
       editorOpen: () => ui.editorDraft === draft,
       onNavigate: target => {

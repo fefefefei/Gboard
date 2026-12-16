@@ -352,7 +352,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       bindHoldConfirmBtn(btnEl, {
         ...bindOpts,
         onConfirm: () => {
-          viewState.confirmFeedbacks += 1;
+          // 反馈计数只在提交身份成立时入账：同记录提交中再确认不叠加（否则计数永不回落，状态同步被无限推迟）
           session.ownsExit = recordCommits.start({
             id: `${command}:${recordId}`,
             command,
@@ -362,6 +362,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
             onFailed: error => giveUp(error?.message || '操作失败'),
             onUnknown: () => giveUp('操作结果未确认')
           });
+          if (session.ownsExit) viewState.confirmFeedbacks += 1;
         },
         onFeedbackEnd: () => {
           if (!session.ownsExit || session.exitSettled) return;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startEditorSave } from '../../WebUI/modules/editor-save.js';
+import { saveWrittenIn, startEditorSave } from '../../WebUI/modules/editor-save.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -97,4 +97,66 @@ test('a timeout resolves through the authoritative snapshot without disturbing t
   assert.deepEqual(observed.navigations, ['overview']);
   assert.deepEqual(observed.errors, []);
   assert.deepEqual(observed.busy, [true, false]);
+});
+
+// —— 权威核对（ADR-0006「已写入但未收到回复」）：编辑的记录本就存在，只看 id 会漏掉静默未写入 ——
+
+test('saveWrittenIn requires the written fields to match for edits, not just existence', () => {
+  const saved = { id: 'one', title: 'New title', note: 'updated', tagId: 'health', dueAt: null, reminderLevel: 'silent', remindAt: null };
+  assert.equal(saveWrittenIn([{ id: 'one', title: 'New title', note: 'updated', tagId: 'health', dueAt: null, reminderLevel: 'silent', remindAt: null }], saved), true);
+  assert.equal(saveWrittenIn([{ id: 'one', title: 'Old title', note: '', tagId: 'default', dueAt: null, reminderLevel: 'silent', remindAt: null }], saved), false,
+    '静默未写入的编辑（快照仍是旧值）不得核验为已写入');
+  assert.equal(saveWrittenIn([{ id: 'other', title: 'New title' }], saved), false);
+  assert.equal(saveWrittenIn([], saved), false);
+  const rule = { id: 'r1', title: 'Read', defaultNote: '', tagId: 'health', reminderLevel: 'alert', schedule: { kind: 'weekly', weekdays: [1, 3], time: '07:30' } };
+  assert.equal(saveWrittenIn([{ id: 'r1', title: 'Read', defaultNote: '', tagId: 'health', reminderLevel: 'alert',
+    schedule: { time: '07:30', weekdays: [3, 1], kind: 'weekly' } }], rule), true, 'weekdays 按无序集合、schedule 按键序无关比较');
+  assert.equal(saveWrittenIn([{ id: 'r1', title: 'Read', defaultNote: '', tagId: 'health', reminderLevel: 'alert',
+    schedule: { kind: 'weekly', weekdays: [1], time: '07:30' } }], rule), false);
+});
+
+test('an edit lost in flight with stale snapshot values is not reported committed', async () => {
+  const clock = fakeClock();
+  const draft = { commit: null };
+  const observed = { navigations: [], errors: [], busy: [] };
+  const prepared = { command: 'saveEvent', payload: { event: { id: 'one', title: 'New title' } }, target: 'overview' };
+  startEditorSave({
+    draft,
+    prepared,
+    send: () => new Promise(() => {}),
+    // 回复丢失后的权威快照仍是被编辑前的旧值
+    verify: async () => saveWrittenIn([{ id: 'one', title: 'Old title' }], prepared.payload.event),
+    editorOpen: () => true,
+    onNavigate: target => observed.navigations.push(target),
+    onError: message => observed.errors.push(message),
+    onBusyChange: busy => observed.busy.push(busy),
+    schedule: clock.schedule
+  });
+  await clock.timers[0].fire();
+  await clock.timers[1].fire();
+  assert.deepEqual(observed.navigations, [], '编辑未落库不得报告 committed 并导航离开');
+  assert.deepEqual(observed.errors, ['保存失败'], '核验为未写入时明确失败并保留草稿');
+  assert.deepEqual(observed.busy, [true, false]);
+  assert.equal(draft.commit, null, '草稿恢复可编辑（同一意图可再次保存）');
+});
+
+test('an edit lost in flight but present in the authoritative snapshot still commits', async () => {
+  const clock = fakeClock();
+  const draft = { commit: null };
+  const observed = { navigations: [], errors: [] };
+  const prepared = { command: 'saveRule', payload: { rule: { id: 'r1', title: 'New title', defaultNote: '', tagId: 'health', reminderLevel: 'silent', schedule: { kind: 'daily', weekdays: [], time: '09:00' } } }, target: 'plans' };
+  startEditorSave({
+    draft,
+    prepared,
+    send: () => new Promise(() => {}),
+    verify: async () => saveWrittenIn([prepared.payload.rule], prepared.payload.rule),
+    editorOpen: () => true,
+    onNavigate: target => observed.navigations.push(target),
+    onError: message => observed.errors.push(message),
+    onBusyChange: () => {},
+    schedule: clock.schedule
+  });
+  await clock.timers[0].fire();
+  assert.deepEqual(observed.navigations, ['plans'], '已写入但未收到回复时核验成功并照常导航');
+  assert.deepEqual(observed.errors, []);
 });

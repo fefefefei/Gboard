@@ -65,11 +65,6 @@ function createSaveCommit({ send, verify = null, onStateChange = null, timeoutMs
       if (state !== 'idle') return;
       attempts = 0;
       submit();
-    },
-    retry() {
-      if (state !== 'failed' && state !== 'unknown') return;
-      attempts = 0;
-      submit();
     }
   };
 }

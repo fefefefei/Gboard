@@ -1,5 +1,22 @@
 import { createSaveCommit } from './save-commit.js';
 
+// 依据 ADR-0006：unknown 核对须覆盖「已写入但未收到回复」。编辑的记录本就存在，只看 id 会把
+// 静默未写入的保存误判为成功，因此编辑按本次载荷的字段逐一核对（参照 tag-save.tagWrittenIn）；
+// 集合字段（weekdays）按无序集合、对象字段（schedule）按键序无关比较，原生补充字段不参与。
+const sameFieldValue = (written, stored) => {
+  if (Array.isArray(written)) return Array.isArray(stored) && written.length === stored.length && written.every(item => stored.includes(item));
+  if (written && typeof written === 'object') {
+    return Boolean(stored) && typeof stored === 'object' && !Array.isArray(stored)
+      && Object.entries(written).every(([field, value]) => sameFieldValue(value, stored[field]));
+  }
+  return written === stored;
+};
+
+function saveWrittenIn(records, saved) {
+  return (records || []).some(record => record.id === saved.id
+    && Object.entries(saved).every(([field, value]) => sameFieldValue(value, record[field])));
+}
+
 // 编排 Event Editor 的一次保存意图：拦截重复、核对未知结果、恢复可编辑（ADR-0006）
 function startEditorSave({ draft, prepared, send, verify, editorOpen, onNavigate, onError, onBusyChange, schedule }) {
   if (draft.commit) return false;
@@ -30,4 +47,4 @@ function startEditorSave({ draft, prepared, send, verify, editorOpen, onNavigate
   return true;
 }
 
-export { startEditorSave };
+export { saveWrittenIn, startEditorSave };

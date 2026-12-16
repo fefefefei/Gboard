@@ -870,3 +870,57 @@ test('Plans 停用整条 Rule：Rule 卡归档命令携带 kind rule，身份为
   assert.deepEqual(built.renders, ['render'], 'Rule 停用提交与退场完成后收尾');
   boardState.store = { ...storeBackup };
 });
+
+// 生产重渲染路径（renderCurrentView → reset + registerContainer，不重新 mountFocusCard），
+// record-commits 实例与其活跃表跨渲染存活：提交中再确认同一记录按同一操作身份被拦截。
+const refreshHoldList = built => {
+  const next = buildFocusList({ root: docRoot, cardIds: built.cards.map(entry => entry.card.dataset.cardId) });
+  next.cards.forEach(entry => {
+    entry.actions = {};
+    ['data-hold-complete'].forEach(attr => {
+      const btn = new StubElement('button');
+      btn.setAttribute(attr, '');
+      const prog = new StubElement('circle');
+      prog.classList.add('hold-ring-prog');
+      prog.setAttribute('r', '16.5');
+      btn.appendChild(prog);
+      entry.more.querySelector('.ex-actions').appendChild(btn);
+      entry.actions[attr] = btn;
+    });
+    entry.complete = entry.actions['data-hold-complete'];
+  });
+  docRoot.appendChild(next.scroller);
+  focusDeck().reset();
+  focusDeck().registerContainer(next.list, next.list.dataset.list);
+  docRoot.removeChild(built.scroller);
+  return next;
+};
+
+test('提交中重渲染后对同一记录再次确认：同一操作身份被拦截，反馈计数不孤儿化', async () => {
+  let resolveCommit;
+  const clock = fakeClock();
+  const execute = (command, payload) => {
+    if (command === 'completeEvent') return new Promise(resolve => { resolveCommit = resolve; });
+    return Promise.resolve({ events: [{ id: 'e0', status: 'open', completedAt: null }], rules: [] });
+  };
+  const built = freshHoldList({ execute, schedule: clock.schedule });
+  try {
+    fire(built.cards[0].complete, 'pointerdown');
+    tick(0.95);
+    assert.equal(viewState.confirmFeedbacks, 1, '首次确认反馈入账');
+
+    const next = refreshHoldList(built);
+    fire(next.cards[0].complete, 'pointerdown');
+    tick(0.95);
+    assert.equal(viewState.confirmFeedbacks, 1, '同一记录提交中再次确认不叠加反馈计数');
+
+    resolveCommit();
+    await flush();
+    tick(3);
+    assert.equal(viewState.confirmFeedbacks, 0, '提交解析后反馈计数归零');
+    assert.equal(focusDeck().hasPendingExits(), false);
+  } finally {
+    viewState.confirmFeedbacks = 0;
+    boardState.store = { ...storeBackup };
+  }
+});
