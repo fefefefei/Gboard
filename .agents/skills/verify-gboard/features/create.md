@@ -14,10 +14,12 @@
 
 Preconditions: 空库，今日待办为空。按技能设置 B、RUN 和 db。
 
-- **起点。** 执行 `"$B" shot "$RUN" before`，再执行 `await hit('新建事件')`。
-- **输入。** 执行 `await hit('标题')`、`await app.typeText('Verify-01')`、`await app.getAXState()`。确认默认 Tag 已选，循环计划和排期关闭。执行 `"$B" shot "$RUN" draft` 和 `sqlite3 -readonly "$db" 'SELECT count(*) FROM events' > "$RUN/pre-save.txt"`，应为 0。
-- **保存。** 执行 `await hit('保存')`。今日待办显示 Verify-01。按技能保存 saved 截图及 saved.txt，必须恰有一行，标题 Verify-01、类型 adhoc、状态 open。
+- **起点。** 读树确认有「今日待办」且没有卡片，执行 `await hit('新建事件')`。
+- **输入。** 执行 `await hit('标题')`、`await app.typeText('Verify-01')`，读回 `textfield 标题 = Verify-01`。确认默认 Tag 已选，循环计划和排期关闭，「提醒」不可用。保存前查询 events 应为 0，存入 pre-save.txt。
+- **保存。** 执行 `await hit('保存')`。今日待办显示带「完成打卡」「归档」「编辑」的卡片。保存 saved 截图及 saved.txt，必须恰有一行，标题 Verify-01、类型 adhoc、状态 open。
+
+在 Web Preview 里走同一路径只能证明卡片出现在列表：预览是种子数据，没有空库，也不落 SQLite。
 
 ## Gotchas
 
-编辑器里的标题只证明草稿存在。默认 Tag 缺失或空库已有事件都应记录为前置条件失败。
+标题为空时点「保存」只显示「请输入标题」，不落库。`setValue` 写不进标题栏，点中后用 `typeText`。编辑器里的标题只证明草稿存在。默认 Tag 缺失或空库已有事件都应记录为前置条件失败。

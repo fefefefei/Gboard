@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Own one Dev Preview server until stop. Run from the repo root."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess as sp
+import sys
+import tempfile
+import time
+import urllib.request
+
+root = Path(__file__).resolve().parents[3]
+os.chdir(root)
+base = root / 'build/verify'
+entry = root / '启动预览版.command'
+probe = Path('WebUI/styles/desktop-board.css')
+switch = '/src/dev-preview/preview-switch.js'
+stage = '/src/dev-preview/workbench.jsx'
+
+
+def output(*args):
+    return sp.check_output(args, text=True).strip()
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def sessions():
+    found = []
+    for path in sorted(base.glob('preview-*/session.json')):
+        meta = json.loads(path.read_text())
+        line = sp.run(['ps', '-p', str(meta['pid']), '-o', 'command='], capture_output=True, text=True).stdout
+        # 只认本轮登记的 Vite：仓库路径、同一端口与 strictPort，不碰每日实例或复用的 PID
+        if f'{root}/node_modules/.bin/vite' in line and f"--port {meta['port']} --strictPort" in line:
+            found.append((path.parent, meta))
+    return found
+
+
+def native_session():
+    with (Path(tempfile.gettempdir()) / f'gboard-verify-{os.getuid()}.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    return False
+
+
+def page(url):
+    with urllib.request.urlopen(url, timeout=10) as response:
+        require(response.status == 200, f'{url} answered {response.status}')
+        return response.read().decode()
+
+
+def doctor(run):
+    found = dict(sessions()).get(run)
+    require(found is not None, 'this run has no live Dev Preview server')
+    listeners = sp.run(['lsof', '-nP', f"-iTCP:{found['port']}", '-sTCP:LISTEN', '-Fp'], capture_output=True, text=True).stdout
+    require({line[1:] for line in listeners.splitlines() if line.startswith('p')} == {str(found['pid'])},
+            'port is not owned by this server')
+    for route, layers in (('/', [switch]), ('/workbench', [switch, stage])):
+        html = page(found['url'] + route)
+        require('id="boardWindow"' in html, f'{route} is not the production page')
+        for layer in layers:
+            require(layer in html, f'{route} lacks {layer}')
+    require(stage not in page(found['url'] + '/'), 'Web Preview injects the workbench layer')
+    errors = [line for line in (run / 'preview.log').read_text().splitlines() if 'error' in line.lower()]
+    require(not errors, 'server log reports errors: ' + ' | '.join(errors[:3]))
+    require(output('git', 'rev-parse', 'HEAD') == found['head'], 'commit changed since launch')
+    print('READY', found['pid'], found['url'], found['head'], flush=True)
+    return found
+
+
+def project_lock():
+    """Vite allows one dev server per checkout (node_modules/.vite/lock); report it instead of bypassing."""
+    for path in sorted((root / 'node_modules/.vite/lock').glob('*.json')):
+        try:
+            record = json.loads(path.read_text())
+        except ValueError:
+            continue
+        if record.get('command') != 'dev':
+            continue
+        try:
+            os.kill(record['pid'], 0)
+        except (KeyError, OSError):
+            continue
+        return record
+    return None
+
+
+def launch(port):
+    live = [str(run) for run, _ in sessions()]
+    require(not live, 'Dev Preview session still running: ' + ', '.join(live))
+    require(not native_session(), 'a native verification session holds the lock')
+    held = project_lock()
+    if held is not None:
+        raise RuntimeError(f"this checkout already runs Dev Preview (PID {held['pid']}); "
+                           'verify from a separate worktree of the commit under test, never --bypass-lock')
+    base.mkdir(parents=True, exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix='preview-', dir=base))
+    print('RUN=' + str(run), flush=True)
+    head = output('git', 'rev-parse', 'HEAD')
+    status = output('git', 'status', '--short')
+    (run / 'status.txt').write_text(status)
+    inputs = [Path(p) for p in ('package.json', 'package-lock.json', 'vite.config.js', '启动预览版.command',
+                                'scripts/dev-preview.sh', 'scripts/build-core.sh')]
+    inputs += [p for p in Path('WebUI').rglob('*') if p.is_file() and p.name != '.DS_Store']
+    (run / 'inputs.json').write_text(json.dumps({str(p): digest(p) for p in sorted(inputs)}, indent=2))
+    with (run / 'preview.log').open('w') as log:
+        # 根目录入口原样启动；独立进程组，stop 只结束本轮服务与它的子进程
+        child = sp.Popen([str(entry), '--port', str(port)], stdin=sp.DEVNULL, stdout=log,
+                         stderr=sp.STDOUT, start_new_session=True)
+        (run / 'session.json').write_text(json.dumps(
+            dict(pid=child.pid, port=port, url=f'http://127.0.0.1:{port}', head=head, dirty=bool(status)), indent=2))
+        try:
+            for _ in range(600):
+                require(child.poll() is None, 'server exited, see preview.log')
+                try:
+                    urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=2).close()
+                    break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise RuntimeError('server not ready, see preview.log')
+            doctor(run)
+        except BaseException:
+            stop(run)
+            raise
+
+
+def stop(run):
+    meta = json.loads((run / 'session.json').read_text())
+    live = lambda: [path for path, _ in sessions()]
+    for action in (signal.SIGTERM, signal.SIGKILL):
+        if run not in live():
+            break
+        try:
+            os.killpg(meta['pid'], action)
+        except ProcessLookupError:
+            break
+        for _ in range(50):
+            if run not in live():
+                break
+            time.sleep(.1)
+    require(run not in live(), 'server still running')
+    require(not sp.run(['pgrep', '-g', str(meta['pid'])], capture_output=True, text=True).stdout.strip(),
+            'process group still alive')
+    port = sp.run(['lsof', '-nP', f"-iTCP:{meta['port']}", '-sTCP:LISTEN', '-t'], capture_output=True, text=True).stdout
+    require(not port.strip(), f"port {meta['port']} is still in use")
+    (run / 'exit.txt').write_text(f"{meta['pid']} stopped\n")
+    (run / 'cleanup.txt').write_text(f"Stopped this run's Dev Preview server; port {meta['port']} released.\n")
+    print('STOPPED', meta['pid'], f"port {meta['port']} released", flush=True)
+
+
+def hmr(run):
+    """Bump one stylesheet's mtime; content stays byte-identical, so git and daily instances see no change."""
+    doctor(run)
+    before = digest(probe)
+    os.utime(probe, None)
+    require(digest(probe) == before, 'probe changed content')
+    (run / 'hmr.txt').write_text(f'{probe} mtime bumped {time.time():.3f}; sha256 unchanged {before}\n')
+    print('HMR probe', probe, flush=True)
+
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+
+if __name__ == '__main__':
+    action, args = sys.argv[1] if len(sys.argv) > 1 else '', sys.argv[2:]
+    try:
+        if action == 'launch':
+            signal.signal(signal.SIGTERM, interrupt)
+            signal.signal(signal.SIGHUP, interrupt)
+            launch(int(args[0]) if args else 5183)
+        elif action == 'doctor':
+            doctor(Path(args[0]))
+        elif action == 'stop':
+            stop(Path(args[0]))
+        elif action == 'hmr':
+            hmr(Path(args[0]))
+        else:
+            sys.exit('preview launch [PORT] | doctor RUN | hmr RUN | stop RUN')
+    except RuntimeError as error:
+        sys.exit(str(error))

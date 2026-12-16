@@ -17,6 +17,9 @@ root = Path(__file__).resolve().parents[3]
 os.chdir(root)
 base = root / 'build/verify'
 bundle = 'com.fefefefei.Gboard.verify'
+# 离线 WebUI 产物的构建链路输入，与 project.yml 的 postBuildScript inputFiles 对齐
+chain = [Path(p) for p in ('package.json', 'package-lock.json', 'vite.config.js', 'scripts/build-core.sh',
+                           'scripts/package-webui-vite.sh', 'scripts/verify-vite-bundle.py')]
 
 
 def output(*args):
@@ -32,26 +35,91 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def tree(directory):
+    return {p.relative_to(directory).as_posix(): digest(p) for p in sorted(directory.rglob('*')) if p.is_file()}
+
+
+def live_preview():
+    for path in sorted(base.glob('preview-*/session.json')):
+        meta = json.loads(path.read_text())
+        line = sp.run(['ps', '-p', str(meta['pid']), '-o', 'command='], capture_output=True, text=True).stdout
+        if f'{root}/node_modules/.bin/vite' in line and f"--port {meta['port']} --strictPort" in line:
+            return path.parent
+    return None
+
+
+def identify(run, debug):
+    """包内 WebUI 必须是当前源码经同一条 Vite 链路生成的离线产物：先过隔离门禁，再新鲜构建逐文件比对。"""
+    webui = run / 'Gboard.app/Contents/Resources/WebUI'
+    mode = 'Debug' if debug else 'Release'
+    gate = sp.run([sys.executable, 'scripts/verify-vite-bundle.py', str(webui), *(['--debug'] if debug else [])],
+                  capture_output=True, text=True)
+    (run / 'identity.txt').write_text(gate.stdout + gate.stderr)
+    require(gate.returncode == 0, 'WebUI isolation gate failed, see identity.txt')
+    fresh = run / 'webui-fresh'
+    built = sp.run(['bash', 'scripts/package-webui-vite.sh', str(fresh), mode], capture_output=True, text=True)
+    require(built.returncode == 0, f'fresh WebUI build failed: {(built.stderr.strip() or built.stdout).splitlines()[-1]}')
+    record = dict(configuration=mode, app=tree(webui), fresh=tree(fresh))
+    (run / 'webui.json').write_text(json.dumps(record, indent=2))
+    require(record['app'] == record['fresh'], 'bundled WebUI differs from a fresh build of the current source')
+    print(f'WEBUI {mode}: {len(record["app"])} files identical to a fresh build', flush=True)
+
+
+def same_prefs(a, b):
+    """Compare two preference files by content; cfprefsd may rewrite the byte format."""
+    read = lambda p: sp.check_output(['plutil', '-convert', 'xml1', '-o', '-', str(p)])
+    return read(a) == read(b)
+
+
+def snapshot_prefs(run):
+    """CFFIXED_USER_HOME 不接管偏好设置：验证身份的偏好写在真实用户目录，记下启动前的样子。"""
+    prefs = Path.home() / 'Library/Preferences' / f'{bundle}.plist'
+    existed = prefs.exists()
+    if existed:
+        shutil.copy2(prefs, run / 'prefs-before.plist')
+    (run / 'prefs.json').write_text(json.dumps(dict(domain=bundle, path=str(prefs), existed=existed), indent=2))
+
+
+def restore_prefs(run):
+    meta = json.loads((run / 'prefs.json').read_text())
+    require(meta['domain'].endswith('.verify'), 'refusing to touch a preference domain that is not the verification identity')
+    prefs = Path(meta['path'])
+    before = run / 'prefs-before.plist'
+    if meta['existed'] and prefs.exists() and same_prefs(before, prefs):
+        return 'unchanged'
+    sp.run(['defaults', 'delete', meta['domain']], capture_output=True)
+    if meta['existed']:
+        sp.run(['defaults', 'import', meta['domain'], str(before)], check=True)
+        require(prefs.exists() and same_prefs(before, prefs), 'restore did not reproduce the pre-run content')
+        return 'restored to the pre-run snapshot'
+    require(not prefs.exists(), f'{prefs.name} still exists')
+    return 'removed; it did not exist before this run'
+
+
 def doctor(run):
     meta = json.loads((run / 'session.json').read_text())
     pid, app = str(meta['pid']), Path(meta['app'])
     binary = app / 'Contents/MacOS/Gboard'
     db = Path(meta['db'])
-    require(output('ps', '-p', pid, '-o', 'comm=') == str(binary), 'wrong process')
+    alive = sp.run(['ps', '-p', pid, '-o', 'comm='], capture_output=True, text=True).stdout.strip()
+    require(alive != '', 'verification app is not running; see ~/Library/Logs/DiagnosticReports for a crash report')
+    require(alive == str(binary), 'wrong process')
     require(digest(binary) == meta['binary'], 'build changed')
     require(output('plutil', '-extract', 'CFBundleIdentifier', 'raw', app / 'Contents/Info.plist') == bundle, 'wrong identity')
     log = (run / 'app.log').read_text()
-    require(f"[GBOARD_READY] pid={pid} commit={meta['head']} app={app}" in log, 'not ready')
-    require('[GBOARD_RUNTIME_ERROR]' not in log, 'runtime error')
+    if meta.get('configuration', 'Debug') == 'Debug':
+        require(f"[GBOARD_READY] pid={pid} commit={meta['head']} app={app}" in log, 'not ready')
+        require('[GBOARD_RUNTIME_ERROR]' not in log, 'runtime error')
     files = output('lsof', '-nP', '-p', pid, '-Fn').splitlines()
     require({p[1:] for p in files if p.endswith('/gboard.sqlite')} == {str(db)}, 'unexpected SQLite path')
+    require(tree(app / 'Contents/Resources/WebUI') == json.loads((run / 'webui.json').read_text())['app'],
+            'WebUI artifact changed')
     print('READY', pid, app, db, flush=True)
     return pid
 
 
-def shot(run, label):
-    pid = doctor(run)
-    window = output('swift', '-e', '''
+def window(pid):
+    return output('swift', '-e', '''
 import CoreGraphics
 let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly,kCGNullWindowID) as! [[String:Any]]
 for w in windows where w["kCGWindowOwnerPID"] as? Int == ''' + pid + ''' {
@@ -60,34 +128,58 @@ for w in windows where w["kCGWindowOwnerPID"] as? Int == ''' + pid + ''' {
         print(w["kCGWindowNumber"] as! Int)
     }
 }''')
-    require(window.isdecimal(), 'expected one visible board')
+
+
+def shot(run, label):
+    pid = doctor(run)
+    found = window(pid).splitlines()
+    require(len(found) == 1, 'expected one visible board')
     require(label.replace('-', '').isalnum(), 'use letters, digits and hyphens')
     dest = run / (label + '.png')
     require(not dest.exists(), 'choose a fresh label')
-    sp.run(['screencapture', '-x', '-o', '-l', window, dest], check=True)
+    sp.run(['screencapture', '-x', '-o', '-l', found[0], dest], check=True)
 
 
-def launch():
+def ready(run, meta):
+    # Debug 打印就绪行；Release 没有该信号，以进程打开本轮 SQLite 为准
+    if meta['configuration'] == 'Debug':
+        return '[GBOARD_READY]' in (run / 'app.log').read_text()
+    files = sp.run(['lsof', '-nP', '-p', str(meta['pid']), '-Fn'], capture_output=True, text=True).stdout
+    return 'n' + meta['db'] in files.splitlines()
+
+
+def launch(release):
+    preview = live_preview()
+    require(preview is None, f'Dev Preview session still running: {preview}; run preview stop first')
     base.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix='board-', dir=base))
     print('RUN=' + str(run), flush=True)
+    snapshot_prefs(run)
     head = output('git', 'rev-parse', 'HEAD')
     (run / 'status.txt').write_text(output('git', 'status', '--short'))
-    inputs = [Path('project.yml'), Path('scripts/webui-resources.txt')]
+    inputs = [Path('project.yml'), Path('scripts/webui-resources.txt'), *chain]
     for directory in ('Sources', 'WebUI', 'Resources'):
         inputs.extend(p for p in Path(directory).rglob('*') if p.is_file())
     (run / 'inputs.json').write_text(json.dumps({str(p): digest(p) for p in sorted(inputs)}, indent=2))
     try:
-        build(run)
-        session(run, head)
+        build(run, release)
+        identify(run, not release)
+        session(run, head, 'Release' if release else 'Debug')
     finally:
-        for path in (run / 'Gboard.app', run / 'home'):
+        for path in (run / 'Gboard.app', run / 'home', run / 'webui-fresh'):
             if path.exists():
                 shutil.rmtree(path)
-        (run / 'cleanup.txt').write_text('Removed app and home.\n')
+        try:
+            note = 'Preferences ' + restore_prefs(run)
+        except (RuntimeError, sp.CalledProcessError) as error:
+            note = f'Preferences NOT restored: {error}'
+        (run / 'cleanup.txt').write_text(f'Removed app and home.\n{note}.\n')
+        print(note, flush=True)
+    return note
 
 
-def build(run):
+def build(run, release):
+    configuration = 'Release' if release else 'Debug'
     with (run / 'build.log').open('w') as log:
         sp.run(['bash', '-ec', '''
 source scripts/build-core.sh
@@ -99,12 +191,12 @@ if [[ ! -e "$cache/SourcePackages" && -f build/test/DerivedData/SourcePackages/w
     mkdir -p "$cache"
     cp -R build/test/DerivedData/SourcePackages "$cache/"
 fi
-xcodebuild -project Gboard.xcodeproj -scheme Gboard -configuration Debug -derivedDataPath "$cache" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO GBOARD_IDENTITY_SUFFIX=.verify build
-cp -R "$cache/Build/Products/Debug/Gboard.app" "$1/"
+xcodebuild -project Gboard.xcodeproj -scheme Gboard -configuration ''' + configuration + ''' -derivedDataPath "$cache" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO GBOARD_IDENTITY_SUFFIX=.verify build
+cp -R "$cache/Build/Products/''' + configuration + '''/Gboard.app" "$1/"
 ''', 'build', run], stdout=log, stderr=sp.STDOUT, check=True)
 
 
-def session(run, head):
+def session(run, head, configuration):
     app = run / 'Gboard.app'
     home = run / 'home'
     home.mkdir()
@@ -122,20 +214,25 @@ def session(run, head):
         child = sp.Popen([binary, '-hotkey', hotkey],
                          env=env, stdout=log, stderr=sp.STDOUT)
         try:
-            meta = dict(pid=child.pid, app=str(app), head=head, db=str(db), binary=digest(binary))
+            meta = dict(pid=child.pid, launcher=os.getpid(), app=str(app), head=head, db=str(db), binary=digest(binary),
+                        configuration=configuration)
             (run / 'session.json').write_text(json.dumps(meta, indent=2))
             for _ in range(200):
                 require(child.poll() is None, 'launch failed, see app.log')
-                if '[GBOARD_READY]' in (run / 'app.log').read_text():
+                if ready(run, meta):
                     break
                 time.sleep(.1)
+            if configuration == 'Release':
+                time.sleep(1.5)
             doctor(run)
-            print('Enter to finish', flush=True)
-            input()
+            print('STOP with: board stop ' + str(run), flush=True)
+            # 常驻到 board stop、终端 Ctrl-C 或挂断；收尾统一走 finally
+            signal.pause()
             if child.poll() is None:
                 doctor(run)
             else:
-                require(child.returncode == 0, 'unexpected app exit')
+                raise RuntimeError(f'app exited on its own with code {child.returncode}; see exit.txt and '
+                                   '~/Library/Logs/DiagnosticReports for a crash report')
         finally:
             if child.poll() is None:
                 child.terminate()
@@ -147,21 +244,51 @@ def session(run, head):
             (run / 'exit.txt').write_text(f'{child.pid} exited {child.returncode}\n')
 
 
+def stop(run):
+    """End this run's launcher. It terminates its own app, removes the copies and restores preferences."""
+    if not (run / 'session.json').exists():
+        raise RuntimeError('this run has no app session; if launch failed, nothing is running and build.log says why')
+    meta = json.loads((run / 'session.json').read_text())
+    if 'launcher' in meta:
+        try:
+            os.kill(meta['launcher'], signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    for _ in range(150):
+        note = (run / 'cleanup.txt').read_text() if (run / 'cleanup.txt').exists() else ''
+        alive = sp.run(['ps', '-p', str(meta['pid']), '-o', 'pid='], capture_output=True, text=True).stdout.strip()
+        if 'Preferences' in note and not alive:
+            break
+        time.sleep(.1)
+    else:
+        raise RuntimeError('launcher did not finish; check the launch terminal and app.log')
+    print('STOPPED', meta['pid'], '|', note.splitlines()[-1], flush=True)
+
+
 def interrupt(*_):
     raise KeyboardInterrupt
 
 
 if __name__ == '__main__':
-    action, *args = sys.argv[1:]
-    if action == 'launch':
-        signal.signal(signal.SIGTERM, interrupt)
-        signal.signal(signal.SIGHUP, interrupt)
-        with (Path(tempfile.gettempdir()) / f'gboard-verify-{os.getuid()}.lock').open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            launch()
-    elif action == 'doctor':
-        doctor(Path(args[0]))
-    elif action == 'shot':
-        shot(Path(args[0]), args[1])
-    else:
-        sys.exit('board launch | doctor RUN | shot RUN LABEL')
+    action, args = sys.argv[1] if len(sys.argv) > 1 else '', sys.argv[2:]
+    try:
+        if action == 'launch':
+            signal.signal(signal.SIGTERM, interrupt)
+            signal.signal(signal.SIGHUP, interrupt)
+            with (Path(tempfile.gettempdir()) / f'gboard-verify-{os.getuid()}.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                note = launch('--release' in args)
+                require('NOT restored' not in note, 'preference restore failed, see cleanup.txt')
+        elif action == 'doctor':
+            doctor(Path(args[0]))
+        elif action == 'stop':
+            stop(Path(args[0]))
+        elif action == 'shot':
+            shot(Path(args[0]), args[1])
+        else:
+            sys.exit('board launch [--release] | doctor RUN | stop RUN | shot RUN LABEL')
+    except RuntimeError as error:
+        sys.exit(str(error))
+    except KeyboardInterrupt:
+        # board stop、Ctrl-C 或挂断：应用与偏好已在 finally 里收尾
+        pass
