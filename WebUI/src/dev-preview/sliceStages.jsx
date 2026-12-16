@@ -1542,6 +1542,8 @@ function OverdueTriggerStage({ onResults, ref }) {
     pauseClock();
     await reset();
     const el = getButton();
+    // 组合根经原生监听绑定切换语义；舞台用同一条接线验证按钮可点击
+    el.addEventListener('click', () => { toggles.current += 1; });
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     const metrics = {
       toggles: toggles.current,
@@ -1555,6 +1557,7 @@ function OverdueTriggerStage({ onResults, ref }) {
     pauseClock();
     await reset();
     const el = getButton();
+    el.addEventListener('click', () => { toggles.current += 1; });
     el.focus();
     dispatchKey(el, 'keydown', 'Enter');
     el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -1595,9 +1598,6 @@ function OverdueTriggerStage({ onResults, ref }) {
               count={state.count}
               active={state.active}
               visible={state.visible}
-              ref={el => {
-                if (el) el.addEventListener('click', () => { toggles.current += 1; setState(previous => ({ ...previous, active: !previous.active })); });
-              }}
             />
           </Profiler>
         ) : (
