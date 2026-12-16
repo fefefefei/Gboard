@@ -54,6 +54,14 @@ package_release() {
     build_signed_app "$package_root"
     version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$built_app/Contents/Info.plist")
     build_number=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$built_app/Contents/Info.plist")
+    if [[ -n "${GBOARD_RELEASE_VERSION:-}" && "$version" != "$GBOARD_RELEASE_VERSION" ]]; then
+        printf 'Built app version %s does not match requested %s\n' "$version" "$GBOARD_RELEASE_VERSION" >&2
+        return 1
+    fi
+    if [[ -n "${GBOARD_RELEASE_BUILD_NUMBER:-}" && "$build_number" != "$GBOARD_RELEASE_BUILD_NUMBER" ]]; then
+        printf 'Built app build number %s does not match requested %s\n' "$build_number" "$GBOARD_RELEASE_BUILD_NUMBER" >&2
+        return 1
+    fi
     architecture=$(/usr/bin/lipo -archs "$built_app/Contents/MacOS/Gboard")
     archive="Gboard-v$version-macos-$architecture.zip"
     /usr/bin/ditto -c -k --norsrc --keepParent "$built_app" "$output_dir/$archive"

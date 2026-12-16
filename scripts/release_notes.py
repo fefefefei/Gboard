@@ -14,21 +14,49 @@ CURRENT_PROJECT_VERSION_RE = re.compile(r'^\s*CURRENT_PROJECT_VERSION:\s*"?([^"#
 PLACEHOLDER_RE = re.compile(r'\{\{[^{}]+\}\}')
 
 
-def parse_version_info(project_yml_text: str) -> dict[str, str]:
+def parse_version_info(
+    project_yml_text: str,
+    version_override: str = '',
+    build_number_override: str = '',
+    run_number: str = '',
+) -> dict[str, str]:
     """Extract and validate MARKETING_VERSION and CURRENT_PROJECT_VERSION."""
     version_match = MARKETING_VERSION_RE.search(project_yml_text)
     if not version_match:
         raise ValueError('MARKETING_VERSION not found in project.yml')
-    version = version_match.group(1).strip()
-    if not SEMVER_RE.fullmatch(version):
-        raise ValueError(f'Invalid MARKETING_VERSION: {version!r}')
+    base_version = version_match.group(1).strip()
+    if not SEMVER_RE.fullmatch(base_version):
+        raise ValueError(f'Invalid MARKETING_VERSION: {base_version!r}')
 
     build_match = CURRENT_PROJECT_VERSION_RE.search(project_yml_text)
     if not build_match:
         raise ValueError('CURRENT_PROJECT_VERSION not found in project.yml')
-    build_number = build_match.group(1).strip()
-    if not BUILD_NUMBER_RE.fullmatch(build_number):
-        raise ValueError(f'Invalid CURRENT_PROJECT_VERSION: {build_number!r}')
+    base_build = build_match.group(1).strip()
+    if not BUILD_NUMBER_RE.fullmatch(base_build):
+        raise ValueError(f'Invalid CURRENT_PROJECT_VERSION: {base_build!r}')
+
+    clean_version = version_override.strip()
+    if clean_version:
+        if clean_version.startswith(('v', 'V')):
+            clean_version = clean_version[1:]
+        if not SEMVER_RE.fullmatch(clean_version):
+            raise ValueError(f'Invalid version override: {version_override!r}')
+        version = clean_version
+    else:
+        version = base_version
+
+    clean_build = build_number_override.strip()
+    clean_run_number = run_number.strip()
+    if clean_build:
+        if not BUILD_NUMBER_RE.fullmatch(clean_build):
+            raise ValueError(f'Invalid build number override: {build_number_override!r}')
+        build_number = clean_build
+    elif version != base_version and clean_run_number:
+        if not BUILD_NUMBER_RE.fullmatch(clean_run_number):
+            raise ValueError(f'Invalid run number: {run_number!r}')
+        build_number = str(int(base_build) + int(clean_run_number))
+    else:
+        build_number = base_build
 
     return {
         'version': version,
@@ -67,7 +95,13 @@ def render_release_notes(
 
 def cmd_read_version(args: argparse.Namespace) -> None:
     text = Path(args.project_yml).read_text(encoding='utf-8')
-    print(json.dumps(parse_version_info(text)))
+    info = parse_version_info(
+        text,
+        version_override=args.version,
+        build_number_override=args.build_number,
+        run_number=args.run_number,
+    )
+    print(json.dumps(info))
 
 
 def cmd_render(args: argparse.Namespace) -> None:
@@ -102,6 +136,26 @@ targets:
         'buildNumber': '8',
         'tag': 'v0.4.1',
     }
+    assert parse_version_info(sample_yml, version_override='0.5.0', run_number='2') == {
+        'version': '0.5.0',
+        'buildNumber': '10',
+        'tag': 'v0.5.0',
+    }
+    assert parse_version_info(sample_yml, version_override='v0.5.0', run_number='2') == {
+        'version': '0.5.0',
+        'buildNumber': '10',
+        'tag': 'v0.5.0',
+    }
+    assert parse_version_info(
+        sample_yml,
+        version_override='0.5.0',
+        build_number_override='12',
+        run_number='2',
+    ) == {
+        'version': '0.5.0',
+        'buildNumber': '12',
+        'tag': 'v0.5.0',
+    }
 
     for bad_yml in (
         'CURRENT_PROJECT_VERSION: "8"\n',
@@ -115,6 +169,21 @@ targets:
             pass
         else:
             raise AssertionError(f'Expected ValueError for {bad_yml!r}')
+
+    for bad_version in ('0.5', 'vv0.5.0', 'abc'):
+        try:
+            parse_version_info(sample_yml, version_override=bad_version)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f'Expected ValueError for version_override={bad_version!r}')
+
+    try:
+        parse_version_info(sample_yml, version_override='0.5.0', build_number_override='abc')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Expected ValueError for invalid build_number_override')
 
     template = '# Gboard {{版本号}}\n\n{{本版更新摘要}}\n\nDownload `Gboard-v{{版本号}}-macos-arm64.zip`\n'
     only_generated = render_release_notes(template, '0.5.0', generated_notes='## What\'s Changed\n* Fix bug\n')
@@ -143,6 +212,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     read_ver = sub.add_parser('read-version')
     read_ver.add_argument('--project-yml', required=True)
+    read_ver.add_argument('--version', default='')
+    read_ver.add_argument('--build-number', default='')
+    read_ver.add_argument('--run-number', default='')
 
     render = sub.add_parser('render')
     render.add_argument('--template', required=True)

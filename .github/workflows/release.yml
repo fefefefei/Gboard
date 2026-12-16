@@ -3,6 +3,16 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: '发布版本号（如 0.5.0 或 v0.5.0；留空则使用 project.yml 中的版本号）'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: '可选：构建号 CFBundleVersion（留空时按 project.yml 与运行次数自动递增）'
+        required: false
+        type: string
+        default: ''
       summary:
         description: '可选：本版更新摘要（留空则直接使用 GitHub 自动生成的变更说明）'
         required: false
@@ -43,6 +53,9 @@ jobs:
         id: meta
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          VERSION_INPUT: ${{ inputs.version }}
+          BUILD_NUMBER_INPUT: ${{ inputs.build_number }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
           GITHUB_REF: ${{ github.ref }}
           GH_TOKEN: ${{ github.token }}
           GBOARD_SIGNING_CERT_P12: ${{ secrets.GBOARD_SIGNING_CERT_P12 }}
@@ -58,7 +71,11 @@ jobs:
             exit 1
           fi
 
-          version_json=$(python3 scripts/release_notes.py read-version --project-yml project.yml)
+          version_json=$(python3 scripts/release_notes.py read-version \
+            --project-yml project.yml \
+            --version "$VERSION_INPUT" \
+            --build-number "$BUILD_NUMBER_INPUT" \
+            --run-number "$GITHUB_RUN_NUMBER")
           version=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["version"])' "$version_json")
           build_number=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["buildNumber"])' "$version_json")
           tag=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["tag"])' "$version_json")
@@ -66,11 +83,11 @@ jobs:
 
           if [[ "$DRY_RUN" != "true" ]]; then
             if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
-              printf 'Tag %s already exists. Bump MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml first.\n' "$tag" >&2
+              printf 'Tag %s already exists. Provide a new version input (e.g. 0.5.0) or bump project.yml.\n' "$tag" >&2
               exit 1
             fi
             if gh release view "$tag" >/dev/null 2>&1; then
-              printf 'GitHub Release %s already exists. Bump MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml first.\n' "$tag" >&2
+              printf 'GitHub Release %s already exists. Provide a new version input (e.g. 0.5.0) or bump project.yml.\n' "$tag" >&2
               exit 1
             fi
           fi
@@ -112,6 +129,8 @@ jobs:
         env:
           GBOARD_OUTPUT_DIR: ${{ steps.meta.outputs.output_dir }}
           GBOARD_SIGNING_IDENTITY: Gboard
+          GBOARD_RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          GBOARD_RELEASE_BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
         run: |
           set -Eeuo pipefail
           bash scripts/package-release.sh
@@ -212,4 +231,5 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Clean up signing keychain
         if: always()
+        timeout-minutes: 2
         run: bash scripts/ci-signing.sh cleanup

@@ -87,16 +87,11 @@ setup_signing() {
 }
 
 cleanup_signing() {
-    local signing_identity signing_dir keychain_path pem_path
-    signing_identity="${GBOARD_SIGNING_IDENTITY:-Gboard}"
+    local signing_dir keychain_path
     signing_dir="${GBOARD_SIGNING_DIR:-${RUNNER_TEMP:-/tmp}/gboard-signing}"
     keychain_path="$signing_dir/gboard-release.keychain-db"
-    pem_path="$signing_dir/signing-cert.pem"
 
-    if [[ -f "$pem_path" ]]; then
-        sudo /usr/bin/security remove-trusted-cert -d "$pem_path" 2>/dev/null || true
-        sudo /usr/bin/security delete-certificate -c "$signing_identity" /Library/Keychains/System.keychain 2>/dev/null || true
-    fi
+    # GitHub-hosted runner 每次运行后销毁；仅清理含私钥的临时钥匙串与目录，避免操作 System.keychain 触发无头授权阻塞
     if [[ -f "$keychain_path" ]]; then
         /usr/bin/security delete-keychain "$keychain_path" 2>/dev/null || true
     fi
