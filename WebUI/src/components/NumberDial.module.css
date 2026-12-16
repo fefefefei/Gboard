@@ -1,0 +1,23 @@
+.scope {
+  display: inline-flex;
+}
+
+/* 触发按钮即拨盘读数：等宽数字与玻璃填充沿用全局令牌；film 的数字层样式
+   由生产模块的 number-dial 类承载（styles/alert-switch.css），不在组件内复制。 */
+.dial {
+  appearance: none;
+  border: none;
+  background: var(--glass-fill);
+  color: var(--text);
+  border-radius: 8px;
+  min-height: 28px;
+  min-width: 44px;
+  padding: 4px 10px;
+  font-family: var(--font);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.dial:focus-visible {
+  outline: 1px solid var(--seg-icon);
+}
