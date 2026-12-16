@@ -472,7 +472,9 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const scroll = pane?.querySelector('.ex-list-scroll');
     if (!scroll) return null;
     return {
-      scroll,
+      width: scroll.clientWidth,
+      left: scroll.offsetLeft,
+      top: scroll.offsetTop,
       height: scroll.clientHeight,
       listTop: scroll.querySelector('.ex-list').offsetTop - scroll.scrollTop,
       badgeSize: parseFloat(getComputedStyle(scroll).getPropertyValue('--tag-size'))
@@ -623,7 +625,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const carriedLayers = previousDetailLayers
       .filter(layer => layer !== returningLayer)
       .map(layer => ({ layer, motion: takeDetailMotion(layer) }));
-    const { scroll, height, listTop, badgeSize } = getRailMetrics(rail);
+    // 重渲染会替换并脱离旧滚动区，浏览器随后把其布局读数归零；下落层只能使用切换前的快照。
+    const { width, left, top, height, listTop, badgeSize } = getRailMetrics(rail);
     // 下落层参数取自旧 rail 布局；层与句柄在重渲染（内部 reset 清理在途层）之后创建并挂载
     const railRows = rows.filter(row => row.colType === 'overview-rail');
     const railFalls = railRows.map((row, idx) => {
@@ -655,8 +658,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       layer.setAttribute('aria-hidden', 'true');
       layer.inert = true;
       Object.assign(layer.style, {
-        inset: `${scroll.offsetTop}px auto auto ${scroll.offsetLeft}px`,
-        width: `${scroll.clientWidth}px`,
+        inset: `${top}px auto auto ${left}px`,
+        width: `${width}px`,
         height: `${height}px`,
         borderRadius: '0'
       });

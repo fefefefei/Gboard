@@ -321,6 +321,74 @@ test('卸载收口：reset 释放在途的下落层与详情淡变，无残留�
   viewState.activePane = null;
 });
 
+test('分栏切换：旧 rail 滚动区随重渲染脱离后，下落层仍沿用切换前几何而非被压成 0 宽', () => {
+  const view = buildOverviewPane();
+  const values = {
+    clientWidth: 80,
+    clientHeight: 600,
+    offsetLeft: 4,
+    offsetTop: 0
+  };
+  for (const [property, value] of Object.entries(values)) {
+    let current = value;
+    Object.defineProperty(view.scroller, property, {
+      configurable: true,
+      get: () => view.scroller.isConnected ? current : 0,
+      set: next => { current = Number(next); }
+    });
+  }
+  const renderOverview = () => {
+    [...view.detail.children].forEach(child => { if (!child.classList.contains('column-fall-layer')) child.remove(); });
+    const nextContent = new StubElement('section');
+    nextContent.classList.add('detail-content');
+    view.detail.appendChild(nextContent);
+
+    const nextScroller = new StubElement('div');
+    nextScroller.classList.add('ex-list-scroll');
+    nextScroller.clientHeight = 600;
+    nextScroller.clientWidth = 80;
+    nextScroller.offsetLeft = 4;
+    const nextList = new StubElement('div');
+    nextList.classList.add('ex-list');
+    nextList.setAttribute('data-list', 'overview-rail');
+    nextList.setAttribute('data-rail-key', 'rail');
+    ['n0', 'n1', 'n2'].forEach(id => {
+      const card = new StubElement('div');
+      card.classList.add('ex-card');
+      card.setAttribute('data-card-id', id);
+      const head = new StubElement('div');
+      head.classList.add('ex-head');
+      head.offsetHeight = 44;
+      card.appendChild(head);
+      nextList.appendChild(card);
+    });
+    nextScroller.appendChild(nextList);
+    view.railPane.replaceChildren(nextScroller);
+    focusDeck().reset();
+    focusDeck().registerContainer(nextList, 'overview-rail');
+  };
+
+  focusDeck().reset();
+  focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview });
+  viewState.activePane = view.pane;
+  ui.activeCol = 'pending';
+  ui.focusedId = null;
+  focusDeck().registerContainer(view.list, 'overview-rail');
+  tick(1);
+
+  focusDeck().switchColumns('completed');
+  const layers = view.railPane.children.filter(child => child.classList.contains('column-fall-layer'));
+  assert.equal(layers.length, 3, '旧 rail 每张可见卡片都应进入退场层');
+  assert.ok(layers.every(layer => layer.style.width === '80px'),
+    `离场层应保留切换前 rail 宽度 80px，实际 ${layers.map(layer => layer.style.width).join(', ')}`);
+  assert.ok(layers.every(layer => layer.style.inset === '0px auto auto 4px'),
+    `离场层应保留切换前 rail 横向位置 4px，实际 ${layers.map(layer => layer.style.inset).join(' | ')}`);
+  tick(0.05);
+  assert.ok(layers.some(layer => layer.children[0].style.transform !== 'translateY(0px)'),
+    '退场层有非零宽度后应驱动克隆卡片向下离开');
+  viewState.activePane = null;
+});
+
 test('快速换栏 A→B→A→B：多元素详情共享淡变句柄，退场捕获层不因句柄被误释放而滞留', () => {
   const view = buildOverviewPane();
   focusDeck().reset();
