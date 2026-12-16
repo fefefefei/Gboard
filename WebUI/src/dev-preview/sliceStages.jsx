@@ -1226,7 +1226,8 @@ function HoldStage({ onResults, ref, stageId, stageLabel, stageVariant, confetti
     dispatchPointer(el, 'pointerdown');
     for (let i = 0; i < 20; i += 1) frame();
     const midOffset = ringOffset();
-    releasePointer();
+    // 生产 mountHoldConfirm 在按钮上监听 pointerup；松手必须派发到按钮本身
+    dispatchPointer(el, 'pointerup');
     for (let i = 0; i < 4; i += 1) frame();
     const metrics = {
       midOffset,
