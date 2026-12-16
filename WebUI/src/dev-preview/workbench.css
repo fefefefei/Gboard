@@ -122,6 +122,14 @@ html[data-dev-preview-workbench] .stage {
   margin: 2px 0 10px;
 }
 
+.wb-usages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
 .wb-muted {
   color: var(--muted);
   font-size: 12px;

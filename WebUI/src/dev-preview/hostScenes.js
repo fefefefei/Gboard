@@ -156,3 +156,14 @@ export function engineCounts(engine) {
     frameHooks: engine.frameHooks.size
   };
 }
+
+export const hostSceneOf = entry => entry.host?.scene ?? entry.scene;
+export const hostFocusOf = entry => entry.host?.focus ?? entry.focus;
+
+// 词条定位：工具词条没有生产宿主场景，返回 skipped 而不是把 undefined 场景当缺陷抛出。
+export async function locateEntry(entry, drainErrors = () => []) {
+  const scene = hostSceneOf(entry);
+  if (!scene) return { skipped: true };
+  await runHostScene(scene);
+  return { ...probeFocus(hostFocusOf(entry)), errors: drainErrors() };
+}

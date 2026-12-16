@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { engine } from '../../modules/motion.js';
 import registry from './registry.json';
-import { engineCounts, focusOutline, loadProduction, probeFocus, runHostScene, showHost } from './hostScenes.js';
+import { engineCounts, focusOutline, hostFocusOf, loadProduction, locateEntry, runHostScene, showHost } from './hostScenes.js';
 import { REACT_STAGES } from './sliceStages.jsx';
 import './workbench.css';
 
@@ -21,9 +21,6 @@ console.error = (...args) => {
   originalError.apply(console, args);
 };
 
-const hostSceneOf = entry => entry.host?.scene ?? entry.scene;
-const hostFocusOf = entry => entry.host?.focus ?? entry.focus;
-
 // 清单声明的生产源码必须能由 Dev Preview 开发服务按同一路径加载。
 async function checkSources(entry) {
   const results = [];
@@ -37,8 +34,7 @@ async function checkSources(entry) {
 
 async function locate(entry) {
   drainErrors();
-  await runHostScene(hostSceneOf(entry));
-  return { ...probeFocus(hostFocusOf(entry)), errors: drainErrors() };
+  return locateEntry(entry, drainErrors);
 }
 
 const readClock = () => ({ paused: engine.paused, timeScale: engine.timeScale, reduceMotion: engine.reduceMotion });
@@ -159,12 +155,10 @@ function Workbench() {
         drainErrors();
         const itemSources = await checkSources(item);
         let itemProbe = null;
-        if (hostSceneOf(item)) {
-          try {
-            itemProbe = await locate(item);
-          } catch (error) {
-            itemProbe = { error: error.message };
-          }
+        try {
+          itemProbe = await locateEntry(item, drainErrors);
+        } catch (error) {
+          itemProbe = { error: error.message };
         }
         report.terms.push({ id: item.id, term: item.term.en, source: item.source, sources: itemSources, probe: itemProbe, errors: drainErrors() });
       }
@@ -179,7 +173,8 @@ function Workbench() {
     report.finishedAt = new Date().toISOString();
     report.summary = {
       total: report.terms.length,
-      failed: report.terms.filter(item => item.error || item.errors.length || item.probe?.error || (item.probe && !item.probe.visible)).length,
+      failed: report.terms.filter(item => item.error || item.errors.length || item.probe?.error
+        || (item.probe && !item.probe.skipped && !item.probe.visible)).length,
       unresolvedSources: report.terms.flatMap(item => item.sources).filter(item => item.status !== 200).length,
       engineReleased: Object.keys(report.engine.before).every(key => report.engine.before[key] === report.engine.after[key])
     };
@@ -235,6 +230,19 @@ function Workbench() {
         <header className="wb-panel-head">
           <h1>{entry.term.en}<span className="wb-title-zh">{entry.term.zh}</span></h1>
           <p className="wb-muted">{entry.section} · {KIND_LABEL[entry.kind]} · {SOURCE_LABEL[entry.source]}</p>
+          {entry.usages?.length ? (
+            <p className="wb-usages">
+              <span className="wb-muted">领域用法</span>
+              {entry.usages.map(id => {
+                const usage = registry.find(item => item.id === id);
+                return (
+                  <button key={id} type="button" className="wb-chip" title={usage?.term.zh} onClick={() => selectTerm(id)}>
+                    {usage?.term.en ?? id}
+                  </button>
+                );
+              })}
+            </p>
+          ) : null}
         </header>
 
         <fieldset className="wb-controls">
@@ -277,12 +285,14 @@ function Workbench() {
               {locating ? <span className="wb-muted">定位中…</span> : null}
             </div>
             {probe ? (
-              <p className={`wb-verdict${probe.error || !probe.visible ? ' fail' : ''}`} data-wb-probe="">
+              <p className={`wb-verdict${probe.error || (!probe.skipped && !probe.visible) ? ' fail' : ''}`} data-wb-probe="">
                 {probe.error
                   ? `加载失败：${probe.error}`
-                  : probe.visible
-                    ? `已在生产宿主中定位：${probe.visible}/${probe.matched} 处可见，首处 ${probe.width}×${probe.height}`
-                    : `未占位：匹配 ${probe.matched} 处，可见 0 处`}
+                  : probe.skipped
+                    ? '工具词条没有生产宿主场景，跳过定位'
+                    : probe.visible
+                      ? `已在生产宿主中定位：${probe.visible}/${probe.matched} 处可见，首处 ${probe.width}×${probe.height}`
+                      : `未占位：匹配 ${probe.matched} 处，可见 0 处`}
                 {probe.errors?.length ? ` · 运行期错误 ${probe.errors.length} 条` : ''}
               </p>
             ) : null}
