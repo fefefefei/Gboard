@@ -1,8 +1,10 @@
 
+const CHECK_ICON_GEOMETRY = { viewBox: '0 0 24 24', path: 'm4 12 5 5L20 6' };
+
 const ICONS = {
   overview: `<svg viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1" ry="1" /><rect width="7" height="5" x="14" y="3" rx="1" ry="1" /><rect width="7" height="9" x="14" y="12" rx="1" ry="1" /><rect width="7" height="5" x="3" y="16" rx="1" ry="1" /></svg>`,
   plus: `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5" /><line x1="5" y1="12" x2="19" y2="12" /></svg>`,
-  check: `<svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></svg>`,
+  check: `<svg viewBox="${CHECK_ICON_GEOMETRY.viewBox}"><path d="${CHECK_ICON_GEOMETRY.path}" /></svg>`,
   checkCircle: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>`,
   alarm: `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="14" y1="15" x2="12" y2="13" /><path d="M5 3 2 6" /><path d="m22 6-3-3" /><path d="M6.38 18.7 4 21" /><path d="M17.64 18.67 20 21" /></svg>`,
   overdue: `<svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>`,
@@ -66,4 +68,4 @@ const SCHEDULE_FREQUENCIES = {
 };
 
 const TAG_ICON_KEYS = Object.keys(TAG_ICONS);
-export { ICONS, EVENT_TYPES, TAG_ICONS, SCHEDULE_FREQUENCIES, TAG_ICON_KEYS };
+export { ICONS, EVENT_TYPES, TAG_ICONS, SCHEDULE_FREQUENCIES, TAG_ICON_KEYS, CHECK_ICON_GEOMETRY };
