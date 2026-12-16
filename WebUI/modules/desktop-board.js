@@ -14,17 +14,28 @@ import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { TOKENS, clamp, engine } from './motion.js';
 
+// Overdue Trigger 状态投影桥由组合根连接；未连接时（直测替身宿主）回写旧骨架 DOM（#119 收口移除）。
+let overdueTriggerBridge = null;
+function connectOverdueTrigger(bridge) {
+  overdueTriggerBridge = bridge;
+}
+
 function updateTopBarUI() {
   const { overdue } = getBuckets();
   viewState.lastOverdue = overdue.map(ev => ev.id).join(',');
-  const wrap = document.getElementById('overdueTriggerWrap');
-  const ovBtn = document.getElementById('btnOverdueToggle');
   const showOverdue = overdue.length > 0 || ui.view === 'overdue';
-  wrap.classList.toggle('hidden', !showOverdue);
-  ovBtn.disabled = !showOverdue;
-  ovBtn.setAttribute('aria-pressed', String(ui.view === 'overdue'));
-  ovBtn.classList.toggle('active', ui.view === 'overdue');
-  ovBtn.innerHTML = `${ICONS.overdue}<span class="overdue-badge-num tabular">${overdue.length}</span>`;
+  const active = ui.view === 'overdue';
+  if (overdueTriggerBridge) {
+    overdueTriggerBridge.sync({ count: overdue.length, active, visible: showOverdue });
+  } else {
+    const wrap = document.getElementById('overdueTriggerWrap');
+    const ovBtn = document.getElementById('btnOverdueToggle');
+    wrap.classList.toggle('hidden', !showOverdue);
+    ovBtn.disabled = !showOverdue;
+    ovBtn.setAttribute('aria-pressed', String(active));
+    ovBtn.classList.toggle('active', active);
+    ovBtn.innerHTML = `${ICONS.overdue}<span class="overdue-badge-num tabular">${overdue.length}</span>`;
+  }
 
   document.getElementById('btnToolNew').classList.toggle('active-tool', ui.view === 'editor');
   document.getElementById('btnToolSettings').classList.toggle('active-tool', ui.view === 'settings');
@@ -115,4 +126,4 @@ function resetBoardFrame() {
   focusDeck.remeasureTargets();
 }
 
-export { updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };
+export { connectOverdueTrigger, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };

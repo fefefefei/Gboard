@@ -1,7 +1,9 @@
 import { renderOverview } from './overview.js';
-import { mountPerspectiveDock, perspectiveDock } from './perspective-dock.js';
+import { perspectiveDock } from './perspective-dock.js';
+import { mountPerspectiveDockSlot } from '../src/components/PerspectiveDock.jsx';
+import { mountOverdueTriggerSlot } from '../src/components/OverdueTrigger.jsx';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
-import { boardWindow, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
+import { boardWindow, connectOverdueTrigger, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { clamp, engine } from './motion.js';
@@ -22,7 +24,9 @@ connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
-mountPerspectiveDock({ switchWindowView });
+mountPerspectiveDockSlot(document.getElementById('viewDockSlot'), { switchWindowView });
+const overdueTriggerBridge = mountOverdueTriggerSlot(document.getElementById('overdueTriggerSlot'), { visible: false });
+connectOverdueTrigger(overdueTriggerBridge);
 mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
 connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
   updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording });
@@ -101,7 +105,7 @@ window.addEventListener('resize', () => {
 
 const toolNew = document.getElementById('btnToolNew');
 const toolSet = document.getElementById('btnToolSettings');
-const overdueBtn = document.getElementById('btnOverdueToggle');
+const overdueBtn = overdueTriggerBridge.button;
 toolNew.innerHTML = ICONS.plus;
 toolSet.innerHTML = ICONS.settings;
 mountButton(toolNew);

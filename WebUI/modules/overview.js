@@ -1,6 +1,5 @@
 import { getBuckets } from './calendar.js';
 import { railPress, ui } from './state.js';
-import { getTag, renderTagBadgeHtml } from './tag.js';
 import { registerFocusLists, renderRecordContent, renderTieredRecordList } from './record-components.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { setActiveCol } from './focus-card.js';
@@ -35,7 +34,7 @@ function renderOverview(container) {
       <div class="col-pane compressed" data-module="tag-rail" role="button" tabindex="0" aria-label="${railLabel}" title="${railLabel}">
         <div class="ex-list-scroll" data-scroll="overview-rail">
           <div class="ex-list" data-list="overview-rail" data-rail-key="${railKey}" aria-hidden="true">
-            ${rail.map(ev => `<div class="ex-card rail-card" data-card-id="${ev.id}"><div class="ex-head">${renderTagBadgeHtml(getTag(ev.tagId))}</div></div>`).join('')}
+            ${rail.map(ev => `<div class="ex-card rail-card" data-card-id="${ev.id}"><div class="ex-head"><span class="tag-badge-slot" data-tag-slot data-tag-id="${ev.tagId ?? ''}" data-tag-cls="tag-badge"></span></div></div>`).join('')}
           </div>
         </div>
       </div>
