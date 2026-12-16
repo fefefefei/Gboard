@@ -2,8 +2,10 @@
 """架构门禁检查器（Spec #88 阶段 1，Issue #90 AC2/AC3/AC4；阶段 3 扩展见 Issue #92）。
 
 扫描 WebUI ES Modules 与 Swift 源码，拦截新增的架构违规：
-- deps/js-layer-reverse       ES Module 导入边不得从低层指向高层（层映射见 JS_LAYER_RANK）。
+- deps/js-layer-reverse       ES Module 导入边不得从低层指向高层（层映射见 JS_LAYER_RANK；
+                              导入在剥离注释后的代码上识别）。
 - motion/direct-spring-write  除 motion.js 外不得写入弹簧字段 .x/.v/.t，不得增删 engine.springs/frameHooks。
+                              .x/.v/.t 按语法保守拦截（不限接收对象，几何等同名字段同样命中）；自测钉住该宽度。
 - motion/engine-state-write   除 motion.js 外不得写 engine.reduceMotion/timeScale/paused/activeToken 等状态
                               （调试面板经 setDebugClock 公共接口控制）。
 - motion/untokenized-spring   除 motion.js 外 mk/tune/acquire 不得使用数字字面量弹簧参数。
@@ -48,7 +50,7 @@ BASELINE_VERSION = 1
 
 RULE_DESCRIPTIONS = {
     'deps/js-layer-reverse': 'JS 模块导入边从低层指向高层',
-    'motion/direct-spring-write': '在 motion.js 之外写入弹簧字段或增删 engine.springs/frameHooks',
+    'motion/direct-spring-write': '在 motion.js 之外写入弹簧字段或增删 engine.springs/frameHooks（.x/.v/.t 按语法保守拦截，不限接收对象）',
     'motion/engine-state-write': '在 motion.js 之外写 engine 运行状态',
     'motion/untokenized-spring': '在 motion.js 之外用数字字面量指定弹簧参数',
     'deps/swift-framework-boundary': 'Swift 模块导入了超出目录边界的框架或引用了越界符号',
@@ -162,10 +164,41 @@ class Violation:
         return (self.rule, self.file, self.anchor)
 
 
-def strip_js_noise(src: str) -> str:
-    """把注释与字符串/模板字面量内容替换为空格（保留换行与偏移），只留代码结构。
+REGEX_PRECEDERS = set('([,:=!&|?{};')
+
+
+def starts_regex_literal(src: str, pos: int) -> bool:
+    """保守判定 pos 处的 `/` 是否为正则字面量起点（紧随注释/字符串之后的代码位）。
+
+    依前置语法位判断：`( , = : [ ! & | ? { ;` 之后、`return` 之后或行首为正则；
+    其余（标识符、数字、`)`、`]` 等）按除法处理。残余盲区：`)`/标识符之后也可合法出现
+    正则（如 `if (x) /re/.test(s)`、跨行除法），此时正则体会被当作代码或除法扫描——
+    引号可能再度开启字符串模式；规则样例与基线评审须留意该类写法。
+    """
+    j = pos - 1
+    while j >= 0 and src[j] in ' \t':
+        j -= 1
+    if j < 0 or src[j] == '\n':
+        return True
+    if src[j] in REGEX_PRECEDERS:
+        return True
+    if src[j].isalpha() or src[j] in '_$':
+        k = j
+        while k >= 0 and (src[k].isalnum() or src[k] in '_$'):
+            k -= 1
+        if src[k + 1:j + 1] == 'return':
+            return True
+    return False
+
+
+def strip_js_noise(src: str, keep_strings: bool = False) -> str:
+    """把注释与字符串/模板/正则字面量内容替换为空格（保留换行与偏移），只留代码结构。
 
     模板字面量的 ${...} 插值属于代码：其表达式保留，插值语法字符 ${ 与 } 置空。
+    正则字面量按 starts_regex_literal 的保守前置位启发式整体跳过（含转义与字符类），
+    避免正则体内的引号把剥离器带进字符串模式而截断其后代码；残余盲区见该函数 docstring。
+    keep_strings=True 时保留字符串/模板/正则字面量原文（仅剥离注释），供仍需匹配
+    字面量内容的扫描使用——如导入目标本身是字符串，须保留才能识别依赖边。
     """
     out = list(src)
     n = len(src)
@@ -185,8 +218,15 @@ def strip_js_noise(src: str) -> str:
                 stack.append('block')
                 i += 2
                 continue
+            if c == '/' and nxt != '/' and nxt != '*' and starts_regex_literal(src, i):
+                if not keep_strings:
+                    out[i] = ' '
+                stack.append('regex')
+                i += 1
+                continue
             if c in ('\'', '"', '`'):
-                out[i] = ' '
+                if not keep_strings:
+                    out[i] = ' '
                 stack.append({'\'': 'sq', '"': 'dq', '`': 'tpl'}[c])
                 i += 1
                 continue
@@ -197,7 +237,8 @@ def strip_js_noise(src: str) -> str:
                     if brace_depths[-1] == 0:
                         stack.pop()
                         brace_depths.pop()
-                        out[i] = ' '
+                        if not keep_strings:
+                            out[i] = ' '
                     else:
                         brace_depths[-1] -= 1
             i += 1
@@ -221,31 +262,62 @@ def strip_js_noise(src: str) -> str:
             continue
         if mode in ('sq', 'dq'):
             if c == '\\' and i + 1 < n:
-                out[i] = out[i + 1] = ' '
+                if not keep_strings:
+                    out[i] = out[i + 1] = ' '
                 i += 2
                 continue
-            out[i] = ' '
+            if not keep_strings:
+                out[i] = ' '
             if (mode == 'sq' and c == '\'') or (mode == 'dq' and c == '"'):
                 stack.pop()
             i += 1
             continue
+        if mode in ('regex', 'regex-class'):
+            if c == '\\' and i + 1 < n:
+                if not keep_strings:
+                    out[i] = out[i + 1] = ' '
+                i += 2
+                continue
+            if c == '[' and mode == 'regex':
+                if not keep_strings:
+                    out[i] = ' '
+                stack.append('regex-class')
+                i += 1
+                continue
+            if c == ']' and mode == 'regex-class':
+                if not keep_strings:
+                    out[i] = ' '
+                stack.pop()
+                i += 1
+                continue
+            if c == '/' and mode == 'regex':
+                stack.pop()
+                i += 1
+                continue
+            if c != '\n' and not keep_strings:
+                out[i] = ' '
+            i += 1
+            continue
         if mode == 'tpl':
             if c == '\\' and i + 1 < n:
-                out[i] = out[i + 1] = ' '
+                if not keep_strings:
+                    out[i] = out[i + 1] = ' '
                 i += 2
                 continue
             if c == '`':
-                out[i] = ' '
+                if not keep_strings:
+                    out[i] = ' '
                 stack.pop()
                 i += 1
                 continue
             if c == '$' and nxt == '{':
-                out[i] = out[i + 1] = ' '
+                if not keep_strings:
+                    out[i] = out[i + 1] = ' '
                 stack.append('expr')
                 brace_depths.append(0)
                 i += 2
                 continue
-            if c != '\n':
+            if c != '\n' and not keep_strings:
                 out[i] = ' '
             i += 1
             continue
@@ -440,7 +512,9 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
             'bridge/execute-bypass', rel, anchor, line,
             f"在 {fn(line)} 直接调用 client.execute('{command}')；请使用 native-state.js 的 nativeCommand 包装"))
 
-    for m in JS_IMPORT.finditer(source):
+    # 导入边在剥离注释后的代码上识别：注释里引用的 import 不构成层间依赖。
+    # 字面量内容保留——导入目标本身是字符串。
+    for m in JS_IMPORT.finditer(strip_js_noise(source, keep_strings=True)):
         target = m.group(1) or m.group(2)
         if not target.startswith('.'):
             continue
@@ -515,7 +589,7 @@ def test_imported_modules(root: Path) -> set[str]:
         return covered
     for path in sorted(tests_dir.glob('*.test.mjs')):
         source = path.read_text()
-        for m in JS_IMPORT.finditer(source):
+        for m in JS_IMPORT.finditer(strip_js_noise(source, keep_strings=True)):
             target = m.group(1) or m.group(2)
             if not target.startswith('.'):
                 continue
@@ -615,15 +689,28 @@ def self_test() -> bool:
 
     # deps/js-layer-reverse：L1 公共机制导入数据层为违规；同层/向下导入合法。
     expect({
-        'WebUI/modules/motion.js': 'export const engine = {};',
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
         'WebUI/modules/glass-edge.js': "import { client } from './environment.js';\nexport const x = client;\n",
         'WebUI/modules/environment.js': 'export const client = {};\n',
     }, None, ['new violation: [deps/js-layer-reverse] WebUI/modules/glass-edge.js'], 'layer-reverse invalid')
     expect({
-        'WebUI/modules/motion.js': 'export const engine = {};',
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
         'WebUI/modules/glass-edge.js': "import { engine } from './motion.js';\nexport const x = engine;\n",
         'WebUI/modules/environment.js': "import { engine } from './motion.js';\nexport const client = engine;\n",
     }, None, [], 'layer-reverse valid')
+    # 注释里的 import 不构成层间依赖边（导入扫描先剥离注释）。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/state.js': "import { TOKENS } from './motion.js';\n"
+            "// import { focusDeck } from './focus-card.js';\nexport const x = TOKENS;\n",
+        'WebUI/modules/focus-card.js': 'export const focusDeck = {};\n',
+    }, None, [], 'commented-out import is not a layer edge')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/state.js': "import { TOKENS } from './motion.js';\n"
+            "/* import { focusDeck } from './focus-card.js'; */\nexport const x = TOKENS;\n",
+        'WebUI/modules/focus-card.js': 'export const focusDeck = {};\n',
+    }, None, [], 'block-commented import is not a layer edge')
 
     # motion/direct-spring-write：业务模块写弹簧字段/增删集合为违规；读字段合法。
     expect({
@@ -637,6 +724,22 @@ def self_test() -> bool:
         'WebUI/modules/motion.js': 'export const engine = { springs: new Set() };\nexport const mk = x => x;\n',
         'WebUI/modules/overview.js': "import { mk } from './motion.js';\nconst rail = mk(1);\nfunction press() { return rail.t < 1; }\n",
     }, None, [], 'spring-write valid (read only)')
+    # 规则按语法保守拦截：任何对象的 .x/.v/.t 写入都计为弹簧字段写入（比语义更宽），
+    # 几何等非弹簧字段同样须改走公共接口或在评审中另行说明——钉住这一宽度防静默收紧。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/overview.js': "function place(point) { point.t = 3; }\n",
+    }, None, ['new violation: [motion/direct-spring-write] WebUI/modules/overview.js',
+              '(place:point.t)'], 'spring-write conservative width (non-spring .t flagged)')
+
+    # 正则字面量不把剥离器带进字符串模式：含引号的正则之后的违规必须照常上报。
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\nexport const mk = x => x;\n',
+        'WebUI/modules/overview.js': "import { mk } from './motion.js';\n"
+            "const quoted = note.match(/\"[^\"]*\"/g);\n"
+            "const rail = mk(1);\nfunction press() { rail.t = 0.97; }\n",
+    }, None, ['new violation: [motion/direct-spring-write] WebUI/modules/overview.js',
+              '(press:rail.t)'], 'violation after regex literal containing a quote reported')
 
     # motion/engine-state-write
     expect({
@@ -729,6 +832,10 @@ def self_test() -> bool:
     expect({**adopter_files,
             'Tests/WebUI/motion-contract.test.mjs': "import { createMotionEngine } from '../../WebUI/modules/motion.js';\nconsole.log(createMotionEngine);\n",
            }, None, [], 'contract coverage valid (suite imports motion)')
+    expect({**adopter_files,
+            'Tests/WebUI/motion-contract.test.mjs': "// import { createMotionEngine } from '../../WebUI/modules/motion.js';\n",
+           }, None, ['new violation: [contracts/motion-contract-coverage] WebUI/modules/state.js',
+                     'shared-motion-contract-suite'], 'commented test import is not contract coverage')
 
     # tokens/generated-drift：生成产物与 DesignTokens/tokens.json 不一致必须失败；一致则通过。
     token_source = {
