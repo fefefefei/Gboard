@@ -1,4 +1,4 @@
-import { Profiler, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Profiler, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { TOKENS, engine } from '../../modules/motion.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
@@ -1083,9 +1083,23 @@ function TagStage({ onResults, ref }) {
   const rootRef = useRef(null);
   const [mounted, setMounted] = useState(true);
   const harness = useStageHarness({ schema: 'gboard-workbench-tag/1', component: 'Tag', onResults });
-  const slotRef = useRef(null);
-  const bridgeRef = useRef(null);
+  const slotHostRef = useRef(null);
   const CUSTOM_TAG = { color: '#BF5AF2', icon: 'heart' };
+
+  // 挂载桥只在异步用例上下文里创建/销毁（flushSync 不得进入 React 生命周期）；
+  // 槽位挂在舞台根下的命令式容器里，不属于 React 管理的子树。
+  const withBridgeSlot = async run => {
+    const slot = document.createElement('span');
+    slot.className = 'tag-badge-slot';
+    slotHostRef.current.appendChild(slot);
+    const bridge = mountTagSlot(slot, { tagId: 'work', className: 'tag-badge' });
+    try {
+      return await run(slot, bridge);
+    } finally {
+      bridge.dispose();
+      slot.remove();
+    }
+  };
 
   const readBadge = el => {
     if (!el) return null;
@@ -1107,25 +1121,14 @@ function TagStage({ onResults, ref }) {
     harness.renderCount.current = 0;
   };
 
-  useEffect(() => {
-    if (!mounted || !slotRef.current) return undefined;
-    if (!bridgeRef.current) bridgeRef.current = mountTagSlot(slotRef.current, { tagId: 'work', className: 'tag-badge' });
-    return () => {
-      if (bridgeRef.current) {
-        bridgeRef.current.dispose();
-        bridgeRef.current = null;
-      }
-    };
-  }, [mounted]);
-
   const runParity = async () => {
     pauseClock();
     await reset();
-    const metrics = {
+    const metrics = await withBridgeSlot(async (slot, bridge) => ({
       default: badge(),
       custom: readBadge(rootRef.current?.querySelector('[data-exp-tag].custom')),
-      slot: slotBadge()
-    };
+      slot: readBadge(slot.querySelector('[data-exp-tag]'))
+    }));
     await reset();
     return metrics;
   };
@@ -1133,21 +1136,23 @@ function TagStage({ onResults, ref }) {
   const runSlotSync = async () => {
     pauseClock();
     await reset();
-    const before = slotBadge();
-    bridgeRef.current?.sync('heart');
-    const after = slotBadge();
-    bridgeRef.current?.dispose();
-    bridgeRef.current = null;
-    const disposedSlot = slotRef.current?.textContent;
-    bridgeRef.current = mountTagSlot(slotRef.current, { tagId: 'work', className: 'tag-badge' });
-    const remounted = slotBadge();
-    const metrics = {
-      before,
-      afterSync: after,
-      backgroundChanged: before?.background !== after?.background,
-      disposedSlotEmpty: disposedSlot === '',
-      remounted
-    };
+    const metrics = await withBridgeSlot(async (slot, bridge) => {
+      const before = readBadge(slot.querySelector('[data-exp-tag]'));
+      bridge.sync('writing');
+      const after = readBadge(slot.querySelector('[data-exp-tag]'));
+      bridge.dispose();
+      const disposedSlot = slot.textContent;
+      const remount = mountTagSlot(slot, { tagId: 'work', className: 'tag-badge' });
+      const remounted = readBadge(slot.querySelector('[data-exp-tag]'));
+      remount.dispose();
+      return {
+        before,
+        afterSync: after,
+        backgroundChanged: before?.background !== after?.background,
+        disposedSlotEmpty: disposedSlot === '',
+        remounted
+      };
+    });
     await reset();
     return metrics;
   };
@@ -1180,10 +1185,7 @@ function TagStage({ onResults, ref }) {
           <Profiler id="tag" onRender={harness.onRender}>
             <Tag tag={getTag(null)} />
             <Tag tag={CUSTOM_TAG} className="tag-badge custom" />
-            <span
-              ref={el => { slotRef.current = el; }}
-              className="tag-badge-slot"
-            />
+            <span ref={el => { slotHostRef.current = el; }} aria-hidden="true" />
           </Profiler>
         ) : (
           <span className="wb-muted">组件已卸载</span>
