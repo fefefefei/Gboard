@@ -3,25 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { FocusCard } from '../../WebUI/src/components/FocusCard.jsx';
+import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+import { INITIAL_CARDS } from '../../WebUI/src/dev-preview/sliceStages.jsx';
 
-// Focus Card 切片行为测试：Seam 为组件公开 props（cards/exitingIds/onExitSettled/onAction）
-// 与卡片节点的内联 transform/opacity/交互权。通过共享 engine 的 setDebugClock 手动逐帧推进，
-// 观察重定目标瞬间的值连续、退场留存与恰一次提交、卸载释放；不断言像素、帧数或弹簧耗时。
+// Seam 是组件公开 props 与卡片节点的内联 transform/opacity/交互权；经调试时钟逐帧推进观察。
 
 const FRAME = 1 / 60;
-const CARDS = [
-  { id: 'a', title: '晨间补水与维生素', meta: '每日 07:30 · 空腹温水 300ml' },
-  { id: 'b', title: '早间服药', meta: '每日 08:00 · 饭后 15 分钟' },
-  { id: 'c', title: '每日写作 30 分钟', meta: '每日 10:00 · 先写草稿不回头改' },
-  { id: 'd', title: '晚间服药', meta: '每日 21:00 · 睡前 1 小时' }
-];
-
-const engineCounts = () => ({
-  handles: engine.handles.size,
-  springs: engine.springs.size,
-  timers: engine.timers.length,
-  frameHooks: engine.frameHooks.size
-});
 const advance = seconds => act(() => { engine.advance(seconds); });
 
 const readCard = (container, id) => {
@@ -44,7 +31,7 @@ const readCard = (container, id) => {
 const readCards = (container, ids) => Object.fromEntries(ids.map(id => [id, readCard(container, id)]));
 
 let page = null;
-const mountDeck = ({ cards = CARDS, exitingIds = [], onExitSettled, onAction } = {}) => {
+const mountDeck = ({ cards = INITIAL_CARDS, exitingIds = [], onExitSettled, onAction } = {}) => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -124,7 +111,7 @@ describe('Focus Card 切片', () => {
     advance(1);
     const beforeExit = readCards(page.container, ['a', 'b', 'c', 'd']);
 
-    page.render({ cards: CARDS, exitingIds: ['b'], onExitSettled: settle });
+    page.render({ cards: INITIAL_CARDS, exitingIds: ['b'], onExitSettled: settle });
     const during = readCards(page.container, ['a', 'b', 'c', 'd']);
     expect(during.b).not.toBeNull();
     expect(during.b.inert, '退场卡立即停止接收输入').toBe(true);
@@ -143,7 +130,7 @@ describe('Focus Card 切片', () => {
 
     // 家长确认移除后卡片离场，剩余卡片补位；再次推进不重复提交
     const settledOnce = settled;
-    page.render({ cards: CARDS.filter(card => card.id !== 'b'), exitingIds: [], onExitSettled: settle });
+    page.render({ cards: INITIAL_CARDS.filter(card => card.id !== 'b'), exitingIds: [], onExitSettled: settle });
     advance(1);
     expect(readCard(page.container, 'b')).toBeNull();
     expect(readCard(page.container, 'c').y).toBe(68);
@@ -152,12 +139,12 @@ describe('Focus Card 切片', () => {
   });
 
   test('卸载释放句柄：句柄计数回到基线', () => {
-    const baseline = engineCounts();
+    const baseline = engineCounts(engine);
     mountDeck();
     clickHead(page.container, 'a');
     advance(FRAME * 2);
     page.unmount();
     advance(0.2);
-    expect(engineCounts()).toEqual(baseline);
+    expect(engineCounts(engine)).toEqual(baseline);
   });
 });

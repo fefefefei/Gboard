@@ -3,30 +3,18 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { BaseButton } from '../../WebUI/src/components/BaseButton.jsx';
+import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+import { buttonScale, dispatchKey, dispatchPointer, leavePointer, releasePointer } from '../../WebUI/src/dev-preview/sliceStages.jsx';
 
-// Base Button 行为测试：Seam 为组件公开 props（label/disabled/onActivate）与生产 mountButton
-// 写入的 --button-scale。通过共享 engine 的 setDebugClock 手动逐帧推进，观察最终目标、激活
-// 回调与卸载释放；不断言像素、帧数或弹簧耗时。
+// Seam 是组件公开 props 与生产 mountButton 写入的 --button-scale；经调试时钟逐帧推进观察。
 
 const FRAME = 1 / 60;
-
-const engineCounts = () => ({
-  handles: engine.handles.size,
-  springs: engine.springs.size,
-  timers: engine.timers.length,
-  frameHooks: engine.frameHooks.size
-});
 const advance = seconds => act(() => { engine.advance(seconds); });
-
-const press = el => el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
-const moveOut = el => {
-  // React 的 onPointerLeave 由 pointerout/over 合成，原生 mountButton 直接监听 pointerleave；两者同时派发。
-  el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, cancelable: true, relatedTarget: document.body }));
-  el.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, cancelable: true }));
-};
-const release = () => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
-const key = (el, type, value) => el.dispatchEvent(new KeyboardEvent(type, { key: value, bubbles: true, cancelable: true }));
-const scaleOf = el => Number.parseFloat(el.style.getPropertyValue('--button-scale'));
+const press = el => dispatchPointer(el, 'pointerdown');
+const moveOut = el => leavePointer(el);
+const release = () => releasePointer();
+const key = (el, type, value) => dispatchKey(el, type, value);
+const scaleOf = el => buttonScale(el);
 
 let page = null;
 const mount = initialProps => {
@@ -119,12 +107,12 @@ describe('Base Button', () => {
   });
 
   test('卸载后句柄回到基线', () => {
-    const baseline = engineCounts();
+    const baseline = engineCounts(engine);
     mount({ label: '保存' });
     press(page.el());
     advance(FRAME * 2);
     page.unmount();
     advance(0.2);
-    expect(engineCounts()).toEqual(baseline);
+    expect(engineCounts(engine)).toEqual(baseline);
   });
 });

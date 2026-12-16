@@ -6,7 +6,7 @@ import { FocusCard } from '../components/FocusCard.jsx';
 import { engineCounts, nextTick } from './hostScenes.js';
 
 const DT = 1 / 60;
-const INITIAL_CARDS = [
+export const INITIAL_CARDS = [
   { id: 'a', title: '晨间补水与维生素', meta: '每日 07:30 · 空腹温水 300ml' },
   { id: 'b', title: '早间服药', meta: '每日 08:00 · 饭后 15 分钟' },
   { id: 'c', title: '每日写作 30 分钟', meta: '每日 10:00 · 先写草稿不回头改' },
@@ -28,19 +28,53 @@ const restoreClock = () => {
 };
 
 const frame = () => { flushSync(() => { engine.advance(DT); }); };
-const dispatchPointer = (el, type) => el.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true, cancelable: true }));
+export const dispatchPointer = (el, type) => el.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true, cancelable: true }));
 // React 的 onPointerLeave 由 pointerout/over 合成，原生 mountButton 直接监听 pointerleave；两者同时派发。
-const leavePointer = el => {
+export const leavePointer = el => {
   el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, cancelable: true, relatedTarget: document.body }));
   el.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, cancelable: true }));
 };
-const dispatchKey = (el, type, key) => el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
-const releasePointer = () => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-const buttonScale = el => {
+export const dispatchKey = (el, type, key) => el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+export const releasePointer = () => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+export const buttonScale = el => {
   const raw = el?.style.getPropertyValue('--button-scale');
   const value = raw ? Number.parseFloat(raw) : 1;
   return Number.isFinite(value) ? value : 1;
 };
+
+// 两个 Stage 的同形脚手架：运行守卫、调试时钟接管、提交计数与结果收集收口在一处，不逐 Stage 复制。
+function useStageHarness({ schema, component, onResults }) {
+  const runningRef = useRef(false);
+  const renderCount = useRef(0);
+  const actionCount = useRef(0);
+  const [results, setResults] = useState(null);
+  const [count, setCount] = useState(0);
+  const onRender = useCallback(() => { renderCount.current += 1; }, []);
+  const countAction = useCallback(() => {
+    actionCount.current += 1;
+    if (!runningRef.current) setCount(actionCount.current);
+  }, []);
+  const runAll = useCallback(async ({ reset, cases }) => {
+    if (runningRef.current) return null;
+    runningRef.current = true;
+    pauseClock();
+    const result = { schema, component, startedAt: new Date().toISOString() };
+    try {
+      result.cases = await cases();
+    } finally {
+      restoreClock();
+      runningRef.current = false;
+      setCount(actionCount.current);
+    }
+    result.finishedAt = new Date().toISOString();
+    setResults(result);
+    onResults?.(result);
+    await reset();
+    return result;
+  }, [schema, component, onResults]);
+
+  return { runningRef, renderCount, actionCount, onRender, results, count, countAction, runAll };
+}
 
 const seriesContinuity = (series, events) => {
   let maxStep = 0;
@@ -116,17 +150,7 @@ function BaseButtonStage({ onResults, ref }) {
   const [disabled, setDisabled] = useState(false);
   const [mounted, setMounted] = useState(true);
   const [remountKey, setRemountKey] = useState(0);
-  const [results, setResults] = useState(null);
-  const [activationCount, setActivationCount] = useState(0);
-  const renderCount = useRef(0);
-  const activations = useRef(0);
-  const runningRef = useRef(false);
-
-  const onRender = useCallback(() => { renderCount.current += 1; }, []);
-  const handleActivate = useCallback(() => {
-    activations.current += 1;
-    if (!runningRef.current) setActivationCount(activations.current);
-  }, []);
+  const harness = useStageHarness({ schema: 'gboard-workbench-base-button/1', component: 'Base Button', onResults });
 
   const getButton = () => rootRef.current?.querySelector('[data-exp-button]') ?? null;
   const reset = async () => {
@@ -136,14 +160,14 @@ function BaseButtonStage({ onResults, ref }) {
       setRemountKey(key => key + 1);
     });
     await nextTick();
-    renderCount.current = 0;
+    harness.renderCount.current = 0;
   };
 
   const runPressCancel = async () => {
     pauseClock();
     await reset();
     const el = getButton();
-    const before = activations.current;
+    const before = harness.actionCount.current;
     const series = [buttonScale(el)];
     const events = [];
     dispatchPointer(el, 'pointerdown');
@@ -154,12 +178,12 @@ function BaseButtonStage({ onResults, ref }) {
     releasePointer();
     const metrics = {
       frames: 124,
-      activations: activations.current - before,
+      activations: harness.actionCount.current - before,
       finalScale: Number(series.at(-1).toFixed(5)),
       minScale: Number(Math.min(...series).toFixed(5)),
       maxScale: Number(Math.max(...series).toFixed(5)),
       continuity: seriesContinuity(series, events),
-      renders: renderCount.current
+      renders: harness.renderCount.current
     };
     await reset();
     return metrics;
@@ -169,7 +193,7 @@ function BaseButtonStage({ onResults, ref }) {
     pauseClock();
     await reset();
     const el = getButton();
-    const before = activations.current;
+    const before = harness.actionCount.current;
     const series = [buttonScale(el)];
     const events = [];
     el.focus();
@@ -196,11 +220,11 @@ function BaseButtonStage({ onResults, ref }) {
     for (let i = 0; i < 60; i += 1) { frame(); series.push(buttonScale(el)); }
     const metrics = {
       frames: 148,
-      activations: activations.current - before,
+      activations: harness.actionCount.current - before,
       suppressedClicks: traversedClicks,
       finalScale: Number(series.at(-1).toFixed(5)),
       continuity: seriesContinuity(series, events),
-      renders: renderCount.current
+      renders: harness.renderCount.current
     };
     await reset();
     return metrics;
@@ -212,7 +236,7 @@ function BaseButtonStage({ onResults, ref }) {
     flushSync(() => setDisabled(true));
     await nextTick();
     let el = getButton();
-    const before = activations.current;
+    const before = harness.actionCount.current;
     const series = [buttonScale(el)];
     dispatchPointer(el, 'pointerdown');
     for (let i = 0; i < 10; i += 1) { frame(); series.push(buttonScale(el)); }
@@ -222,7 +246,7 @@ function BaseButtonStage({ onResults, ref }) {
     for (let i = 0; i < 10; i += 1) { frame(); series.push(buttonScale(el)); }
     dispatchKey(el, 'keyup', ' ');
     for (let i = 0; i < 10; i += 1) { frame(); series.push(buttonScale(el)); }
-    const disabledActivations = activations.current - before;
+    const disabledActivations = harness.actionCount.current - before;
     const disabledRange = [Number(Math.min(...series).toFixed(5)), Number(Math.max(...series).toFixed(5))];
     flushSync(() => setDisabled(false));
     await nextTick();
@@ -237,11 +261,11 @@ function BaseButtonStage({ onResults, ref }) {
     const metrics = {
       frames: 93,
       disabledActivations,
-      enabledActivations: activations.current - before - disabledActivations,
+      enabledActivations: harness.actionCount.current - before - disabledActivations,
       disabledScaleRange: disabledRange,
       finalScale: Number(series.at(-1).toFixed(5)),
       continuity: seriesContinuity(series, events),
-      renders: renderCount.current
+      renders: harness.renderCount.current
     };
     await reset();
     return metrics;
@@ -251,7 +275,7 @@ function BaseButtonStage({ onResults, ref }) {
     pauseClock();
     await reset();
     const el = getButton();
-    const before = activations.current;
+    const before = harness.actionCount.current;
     const series = [buttonScale(el)];
     const events = [];
     dispatchPointer(el, 'pointerdown');
@@ -273,10 +297,10 @@ function BaseButtonStage({ onResults, ref }) {
     for (let i = 0; i < 90; i += 1) { frame(); series.push(buttonScale(el)); }
     const metrics = {
       frames: 99,
-      activations: activations.current - before,
+      activations: harness.actionCount.current - before,
       finalScale: Number(series.at(-1).toFixed(5)),
       continuity: seriesContinuity(series, events),
-      renders: renderCount.current
+      renders: harness.renderCount.current
     };
     await reset();
     return metrics;
@@ -287,7 +311,7 @@ function BaseButtonStage({ onResults, ref }) {
     await reset();
     engine.setReduceMotion(true);
     const el = getButton();
-    const before = activations.current;
+    const before = harness.actionCount.current;
     const series = [buttonScale(el)];
     dispatchPointer(el, 'pointerdown');
     for (let i = 0; i < 30; i += 1) { frame(); series.push(buttonScale(el)); }
@@ -297,11 +321,11 @@ function BaseButtonStage({ onResults, ref }) {
     const releaseMax = Math.max(...series.slice(31));
     const metrics = {
       frames: 90,
-      activations: activations.current - before,
+      activations: harness.actionCount.current - before,
       pressMin: Number(pressMin.toFixed(5)),
       releaseMax: Number(releaseMax.toFixed(5)),
       finalScale: Number(series.at(-1).toFixed(5)),
-      renders: renderCount.current
+      renders: harness.renderCount.current
     };
     await reset();
     return metrics;
@@ -326,50 +350,33 @@ function BaseButtonStage({ onResults, ref }) {
     return metrics;
   };
 
-  const runAll = async () => {
-    if (runningRef.current) return null;
-    runningRef.current = true;
-    pauseClock();
-    const result = { schema: 'gboard-workbench-base-button/1', component: 'Base Button', startedAt: new Date().toISOString() };
-    try {
-      result.cases = {
-        'press-cancel': await runPressCancel(),
-        keyboard: await runKeyboard(),
-        disabled: await runDisabled(),
-        'interrupt-reversal': await runInterrupt(),
-        'reduced-motion': await runReduced(),
-        'unmount-cleanup': await runCleanup()
-      };
-    } finally {
-      restoreClock();
-      runningRef.current = false;
-      setActivationCount(activations.current);
-    }
-    result.finishedAt = new Date().toISOString();
-    setResults(result);
-    onResults?.(result);
-    await reset();
-    return result;
-  };
+  const runCases = async () => ({
+    'press-cancel': await runPressCancel(),
+    keyboard: await runKeyboard(),
+    disabled: await runDisabled(),
+    'interrupt-reversal': await runInterrupt(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
 
-  useImperativeHandle(ref, () => ({ runAll }));
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
 
   return (
     <div className="wb-stage" data-wb-stage="base-button" ref={rootRef}>
       <div className="wb-demo wb-demo-button">
         {mounted ? (
-          <Profiler id="base-button" onRender={onRender}>
-            <BaseButton key={remountKey} label="基础按钮" disabled={disabled} onActivate={handleActivate} />
+          <Profiler id="base-button" onRender={harness.onRender}>
+            <BaseButton key={remountKey} label="基础按钮" disabled={disabled} onActivate={harness.countAction} />
           </Profiler>
         ) : (
           <span className="wb-muted">组件已卸载</span>
         )}
       </div>
       <div className="wb-row">
-        <span className="wb-tag">激活次数 {activationCount}</span>
+        <span className="wb-tag">激活次数 {harness.count}</span>
         <span className="wb-muted">运动期间 React 提交次数见结果 renders</span>
       </div>
-      {results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(results, null, 2)}</pre> : null}
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
     </div>
   );
 }
@@ -380,18 +387,9 @@ function FocusCardStage({ onResults, ref }) {
   const [exitingIds, setExitingIds] = useState([]);
   const [mounted, setMounted] = useState(true);
   const [remountKey, setRemountKey] = useState(0);
-  const [results, setResults] = useState(null);
-  const [actionCount, setActionCount] = useState(0);
-  const renderCount = useRef(0);
-  const actions = useRef(0);
   const exits = useRef([]);
-  const runningRef = useRef(false);
+  const harness = useStageHarness({ schema: 'gboard-workbench-focus-card/1', component: 'Focus Card', onResults });
 
-  const onRender = useCallback(() => { renderCount.current += 1; }, []);
-  const handleAction = useCallback(() => {
-    actions.current += 1;
-    if (!runningRef.current) setActionCount(actions.current);
-  }, []);
   const handleExitSettled = useCallback(ids => {
     exits.current.push({ ids });
     setCards(previous => previous.filter(card => !ids.includes(card.id)));
@@ -407,7 +405,7 @@ function FocusCardStage({ onResults, ref }) {
       setRemountKey(key => key + 1);
     });
     await nextTick();
-    renderCount.current = 0;
+    harness.renderCount.current = 0;
   };
 
   const clickHead = async id => {
@@ -439,7 +437,7 @@ function FocusCardStage({ onResults, ref }) {
     for (let i = 0; i < 90; i += 1) { frame(); rec.record(); }
     const metrics = {
       frames: 140,
-      renders: renderCount.current,
+      renders: harness.renderCount.current,
       eventPositionJump,
       continuity: focusContinuity(rec.frames, ids, ['s', 'o', 'a'], events),
       final: finalOf(ids)
@@ -480,7 +478,7 @@ function FocusCardStage({ onResults, ref }) {
     for (let i = 0; i < 120; i += 1) { frame(); rec.record(); }
     const metrics = {
       frames: 131,
-      renders: renderCount.current,
+      renders: harness.renderCount.current,
       eventPositionJump: Math.max(...jumps),
       continuity: focusContinuity(rec.frames, ids, ['s', 'o', 'a'], events),
       final: finalOf(ids)
@@ -524,7 +522,7 @@ function FocusCardStage({ onResults, ref }) {
     for (let i = 0; i < 10; i += 1) { frame(); rec.record(); }
     const metrics = {
       frames: 60 + commitFrame + 10,
-      renders: renderCount.current,
+      renders: harness.renderCount.current,
       exitCommitFrame: commitFrame,
       retainedFrames,
       exitingPresentBeforeCommit,
@@ -560,7 +558,7 @@ function FocusCardStage({ onResults, ref }) {
     for (let i = 0; i < 90; i += 1) { frame(); rec.record(); }
     const metrics = {
       frames: 98,
-      renders: renderCount.current,
+      renders: harness.renderCount.current,
       eventPositionJump: refreshPositionJump,
       focusedPreserved: rootRef.current.querySelector('[data-focus-deck]')?.dataset.focusedId === 'a',
       newCard: newCard ? { y: newCard.y, s: newCard.s, o: newCard.o } : null,
@@ -587,7 +585,7 @@ function FocusCardStage({ onResults, ref }) {
     const final = finalOf(ids);
     const metrics = {
       frames: 120,
-      renders: renderCount.current,
+      renders: harness.renderCount.current,
       maxFocusedScale: Number(maxFocusedScale.toFixed(5)),
       minRecessedOpacity: Number(minRecessedOpacity.toFixed(5)),
       final: Object.fromEntries(ids.map(id => [id, { s: final[id]?.s, o: final[id]?.o, a: final[id]?.a }]))
@@ -614,45 +612,28 @@ function FocusCardStage({ onResults, ref }) {
     return metrics;
   };
 
-  const runAll = async () => {
-    if (runningRef.current) return null;
-    runningRef.current = true;
-    pauseClock();
-    const result = { schema: 'gboard-workbench-focus-card/1', component: 'Focus Card', startedAt: new Date().toISOString() };
-    try {
-      result.cases = {
-        'cross-card-switch': await runCrossSwitch(),
-        'interrupt-reversal': await runInterrupt(),
-        'exit-retention-backfill': await runExit(),
-        refresh: await runRefresh(),
-        'reduced-motion': await runReduced(),
-        'unmount-cleanup': await runCleanup()
-      };
-    } finally {
-      restoreClock();
-      runningRef.current = false;
-      setActionCount(actions.current);
-    }
-    result.finishedAt = new Date().toISOString();
-    setResults(result);
-    onResults?.(result);
-    await reset();
-    return result;
-  };
+  const runCases = async () => ({
+    'cross-card-switch': await runCrossSwitch(),
+    'interrupt-reversal': await runInterrupt(),
+    'exit-retention-backfill': await runExit(),
+    refresh: await runRefresh(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
 
-  useImperativeHandle(ref, () => ({ runAll }));
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
 
   return (
     <div className="wb-stage" data-wb-stage="focus-card" ref={rootRef}>
       <div className="wb-demo">
         {mounted ? (
-          <Profiler id="focus-card" onRender={onRender}>
+          <Profiler id="focus-card" onRender={harness.onRender}>
             <FocusCard
               key={remountKey}
               cards={cards}
               exitingIds={exitingIds}
               onExitSettled={handleExitSettled}
-              onAction={handleAction}
+              onAction={harness.countAction}
             />
           </Profiler>
         ) : (
@@ -660,9 +641,9 @@ function FocusCardStage({ onResults, ref }) {
         )}
       </div>
       <div className="wb-row">
-        <span className="wb-tag">动作次数 {actionCount}</span>
+        <span className="wb-tag">动作次数 {harness.count}</span>
       </div>
-      {results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(results, null, 2)}</pre> : null}
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
     </div>
   );
 }

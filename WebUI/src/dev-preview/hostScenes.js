@@ -1,5 +1,4 @@
-// Component Workbench 生产宿主导航：本页就是生产 index.html，app.js 已完成装配。
-// 这里只经生产公开入口把看板带到词条所在的真实宿主，不复制宿主结构，也不另接交互胶水。
+// 本页即生产 index.html：只经生产公开入口把看板带到词条所在的真实宿主，不复制宿主结构。
 
 let productionPromise = null;
 
