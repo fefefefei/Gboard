@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { engine, TOKENS } from '../../modules/motion.js';
-import { ACTION_REVEAL_DELAY, cardTargets, layoutHomes } from '../shared/focusScene.js';
-import { frameSettledHandle } from '../shared/motionReact.js';
+import { ACTION_REVEAL_DELAY, cardTargets, frameSettledHandle, layoutHomes } from './focusCardScene.js';
 import styles from './FocusCard.module.css';
 
 const EMPTY = [];
@@ -13,9 +12,8 @@ const releaseRow = row => {
   row.s.release();
 };
 
-// 薄 Hook 实现：复用共享 engine 弹簧句柄，每帧经节点引用写入 transform/opacity，
-// React 只在卡片集合、焦点与退场状态变化时渲染，运动期间零重渲染。
-function FocusCardHook({ cards, exitingIds = EMPTY, onExitSettled, onAction, variant = 'hook' }) {
+// 复用共享 engine 弹簧句柄，每帧经节点引用写入 transform/opacity，React 只在卡片集合、焦点与退场状态变化时渲染。
+function FocusCard({ cards, exitingIds = EMPTY, onExitSettled, onAction }) {
   const [focusedId, setFocusedId] = useState(null);
   const rowsRef = useRef(new Map());
   const refs = useRef(new Map());
@@ -137,7 +135,6 @@ function FocusCardHook({ cards, exitingIds = EMPTY, onExitSettled, onAction, var
       className={styles.deck}
       style={{ height: `${height}px` }}
       data-focus-deck=""
-      data-variant={variant}
       data-focused-id={effectiveFocused || ''}
     >
       {cards.map(card => {
@@ -201,4 +198,4 @@ function FocusCardHook({ cards, exitingIds = EMPTY, onExitSettled, onAction, var
   );
 }
 
-export { FocusCardHook };
+export { FocusCard };

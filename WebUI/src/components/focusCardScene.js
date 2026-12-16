@@ -1,8 +1,9 @@
-// Focus Card 垂直切片共享的场景几何与目标表：状态驱动与薄 Hook 两种实现共用，
-// 确保两者对比的只有动效驱动方式。切片采用固定 60px 卡高与单列布局。
+// Focus Card 切片的场景几何、目标表与逐帧收敛判定；切片采用固定 60px 卡高与单列布局。
 const CARD_HEIGHT = 60;
 const CARD_GAP = 8;
 const ACTION_REVEAL_DELAY = 0.08;
+const FRAME_SETTLED_POSITION = 0.01;
+const FRAME_SETTLED_VELOCITY = 0.04;
 
 function layoutHomes(cards, exitingIds = []) {
   const exiting = new Set(exitingIds);
@@ -23,4 +24,8 @@ function cardTargets({ id, focusedId, exiting = false }) {
   return { a: 0, o: 0.56, s: 0.968 };
 }
 
-export { CARD_HEIGHT, CARD_GAP, ACTION_REVEAL_DELAY, layoutHomes, cardTargets };
+const frameSettledHandle = handle =>
+  Math.abs(handle.x - handle.t) < FRAME_SETTLED_POSITION
+  && Math.abs(handle.v) < FRAME_SETTLED_VELOCITY;
+
+export { CARD_HEIGHT, CARD_GAP, ACTION_REVEAL_DELAY, frameSettledHandle, layoutHomes, cardTargets };

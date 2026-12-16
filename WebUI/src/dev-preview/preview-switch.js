@@ -6,10 +6,10 @@ if (!document.getElementById('gboard-dev-preview-switch')) {
   host.setAttribute('data-dev-preview-switch', '');
   host.style.cssText = 'position:fixed;top:10px;right:12px;z-index:2147483000;';
   const shadow = host.attachShadow({ mode: 'open' });
-  const isWorkbench = /\/workbench\/?$/.test(location.pathname) || location.pathname.endsWith('/workbench.html');
+  const isWorkbench = /\/workbench\/?$/.test(location.pathname);
   const routes = [
     { key: 'web-preview', label: 'Web Preview', href: '/index.html' },
-    { key: 'workbench', label: 'Component Workbench', href: '/dev/workbench.html' }
+    { key: 'workbench', label: 'Component Workbench', href: '/workbench' }
   ];
   const active = isWorkbench ? 'workbench' : 'web-preview';
   shadow.innerHTML = `
@@ -32,5 +32,6 @@ if (!document.getElementById('gboard-dev-preview-switch')) {
       ${routes.map(route => `<a href="${route.href}" class="link" data-preview-route="${route.key}" ${route.key === active ? 'aria-current="page"' : ''}>${route.label}</a>`).join('')}
     </nav>`;
   document.documentElement.setAttribute('data-dev-preview', '');
+  if (isWorkbench) document.documentElement.setAttribute('data-dev-preview-workbench', '');
   document.documentElement.appendChild(host);
 }
