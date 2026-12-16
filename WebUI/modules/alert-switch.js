@@ -1,7 +1,7 @@
 import { mountGenie } from './schedule-genie.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
-import { TOKENS, clamp, engine, f2, mk } from './motion.js';
+import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { syncTransient, viewDisposers } from './view-effects.js';
 import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
 import { mountScheduleCalendarPanel } from './schedule-calendar.js';
@@ -454,7 +454,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     }
     const clock = allowAllDay ? dueClock : createAnalogClock(d[timeField], value => setTime(timeField, value),
       { allowAllDay: false, minuteStep: 1 });
-    clockControls = mountAnalogClock(card.querySelector('.analog-clock'), clock, dial, { TOKENS, engine, f2, mk });
+    clockControls = mountAnalogClock(card.querySelector('.analog-clock'), clock, dial, { engine: motion });
   }
 
   const captureCard = key => {

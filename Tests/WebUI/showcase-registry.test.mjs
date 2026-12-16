@@ -57,6 +57,32 @@ test('领域用法标注必须指向术语表中的其他词条', () => {
   }
 });
 
+// 领域用法按组件定义与依赖推导校验（#88 Testing Decisions：避免手工平行清单）：
+// 统一交互组件词条的 usages 必须能用代码事实解释——要么与目标词条共享生产模块（同一
+// 模块实例化，如 record-components 同时承载 Hold Confirmation 与 Hold-to-*），要么存在
+// 直接生产导入边（组合，如 alert-switch 导入 number-dial）。视角词条（Overview 等）
+// 没有生产模块条目，仅要求存在于术语表（由上一条校验覆盖）。
+function directImports(modulePath) {
+  return [...readFileSync(`${root}${modulePath}`, 'utf8').matchAll(/from\s+'\.\/([\w.-]+\.js)'/g)]
+    .map(match => `WebUI/modules/${match[1]}`);
+}
+
+test('统一交互组件的领域用法可由模块共享或直接导入推导，非手工平行清单', () => {
+  const unified = new Set(unifiedInteractionTerms().map(term => term.en));
+  for (const entry of DEV_REGISTRY) {
+    const imported = new Set(entry.modules.flatMap(directImports));
+    for (const usage of entry.usages || []) {
+      if (!unified.has(usage)) continue;
+      const target = DEV_REGISTRY.find(other => other.term?.en === usage);
+      assert.ok(target, `领域用法 ${usage} 应有展示清单条目`);
+      const shared = target.modules.some(modulePath => entry.modules.includes(modulePath));
+      const composed = target.modules.some(modulePath => imported.has(modulePath));
+      assert.ok(shared || composed,
+        `${entry.id} → ${usage} 无法由模块共享或直接导入推导（手工平行清单嫌疑）`);
+    }
+  }
+});
+
 test('每条展示条目都声明展示用例标识与用途描述', () => {
   for (const entry of DEV_REGISTRY) {
     assert.equal(typeof entry.case, 'string');

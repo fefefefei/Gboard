@@ -314,6 +314,50 @@ ADR-0005:37 与 `CODING_STANDARDS.md` §8 已规定基线原则，落地建议�
 
 ---
 
+## 8. 落地核销记录（2026-12-16，#107 收尾）
+
+本节对照 §2.1/§2.2/§3.2 的首轮盘点逐项核销：已迁移项确认无残留、已删除项给出证据位置、无法安全删除或属行为变更的项登记为显式例外（理由 + 范围）。核销完成时 `verify-architecture.py` 存量基线清零（144 → 0，全程无自动扩充）。
+
+### 8.1 运动状态与旧机制（§2.2「直接改写弹簧」行及全部迁移票移交项）
+
+| 原偏差（首轮盘点位置） | 处置方式 | 证据位置 |
+| --- | --- | --- |
+| 131 处直接弹簧写入（focus-card/perspective-dock/tag-picker/alert-switch/analog-clock/number-dial/schedule-calendar/desktop-board/overview/app/view-effects） | #92/#95/#101/#102/#104/#105/#106 逐文件迁移到 `engine.acquire` 句柄 + `retarget/settle/cancel/release`；#107 grep 复核 `WebUI/modules/*.js` 无 motion.js 之外的 `.x/.v/.t` 写入与 `engine.springs/frameHooks` 增删 | 检查器 0 基线 PASS；`Tests/WebUI/motion-contract.test.mjs` 30 条契约 |
+| `app.js` 顶层 `engine.frameHooks.add`（#92 基线遗留） | 改 `engine.onFrame`（公共订阅接口，app 生命周期不退订） | `WebUI/modules/app.js`（装配根帧钩子段）；基线条目已删 |
+| `motion.js` 旧公开机制 `mk/tune/after`（盘点 §2.2「engine 暴露可变集合」行） | 删除（grep 确认零生产消费方；alert-switch 残留的 `mk` 导入与 mountAnalogClock 旧注入对象一并收口） | `WebUI/modules/motion.js` 导出面仅剩 `clamp/f2/TOKENS/engine/createMotionEngine`；verify-source 导出一致性 PASS |
+| `TOKENS.genieDuration`（#91 记录同值不同意图不合并；#104 删除余弦机制后零消费） | 删除令牌（确认无调用方） | `WebUI/modules/motion.js` TOKENS 块；grep 无引用 |
+| `syncFadeVar` 与 `--fade` 变量（§2.1「无 CSS 消费」行，#91 移交令牌审计） | 删除变量与函数（生产零消费）；dev 侧 showcase/preview-chrome 调用点同步移除 | motion.js 无 `--fade` 写入；`grep -rn 'syncFadeVar' WebUI/` 为空 |
+| `bell-button.js` 自建 rAF 只随 timeScale 缩放、不受暂停冻结（§2.2「自定义 rAF」行；#105 移交） | 迁 `engine.onFrame` 帧驱动（慢放随 timeScale、暂停随公共 tick 冻结、静止自静默退订、断连即停）；波纹 WAAPI 保留为样式过渡 | `WebUI/modules/bell-button.js`；`Tests/WebUI/bell-button.test.mjs` 4 条（含"不被墙钟驱动"钉子） |
+| `hold-confirm.js` 礼花粒子自建 `requestAnimationFrame` 帧泵（值读 clock 但驱动走墙钟） | 粒子驱动迁 `motion.onFrame`（慢放同放、暂停冻结、结束自退订） | `WebUI/modules/hold-confirm.js spawnConfetti`；`Tests/WebUI/hold-confirm.test.mjs`「礼花粒子随公共机制帧驱动」 |
+| `holdCommit`/`archive-box giveUp` 会话未终态化：失败晚于退场起点时残项收尾二次扣减 `confirmFeedbacks`、focus-card 多一次收尾渲染（#100 移交） | 收口：两处会话加 `done` 终态闩（与 restoreCommit 同构），失败与成功恰有一个收尾；TDD 红→绿 | `WebUI/modules/focus-card.js holdCommit`、`WebUI/modules/archive-box.js`；`Tests/WebUI/focus-card.test.mjs`「失败晚于退场起点」、`Tests/WebUI/archive-box.test.mjs` 同名用例 |
+| `glass-edge.js` 反向依赖 `environment.js`（§3.2 首行；#90 基线唯一依赖违规） | 解耦：模块顶层副作用移入 `initGlassEdges({ nativePointer })` 装配入口，指针来源由 composition root 注入（原生 `client.subscribe` / 浏览器 DOM pointermove）；L1 不再导入数据层；showcase 经同一公开接口接线 | `WebUI/modules/glass-edge.js`、`WebUI/modules/app.js`（装配根）、`WebUI/dev/showcase.js`；基线条目已删，`deps/js-layer-reverse` 0 违规 PASS |
+
+### 8.2 依赖、桥接与组件覆盖（§2.2/§3.2 其余行）
+
+| 原偏差 | 处置方式 | 证据位置 |
+| --- | --- | --- |
+| `tag-picker.js` 绕过 `nativeCommand` 直接 `client.execute`（2 条基线） | #106 迁 `nativeCommand`，基线已删 | `bridge/execute-bypass` 0 违规 PASS |
+| `pendingConfirmations` 全局阻塞链（§2.2「确认后延迟提交」行） | #99 根除（字段更名 `confirmFeedbacks` 窄语义），grep 无残留 | `Tests/WebUI/desktop-board.test.mjs`「confirmFeedbacks=1 时 switchWindowView 立即生效」 |
+| `data-module` 缺失 4 项（§1.3） | #96 补齐 Tag Rail/Hold Confirmation/Number Dial/Analog Clock | `WebUI/modules/{overview,hold-confirm,number-dial,analog-clock}.js` |
+| registry 领域用法仅 2 条声明（#96 移交） | 按「模块共享或直接导入」推导补齐 14 条条目；`showcase-registry.test.mjs` 新增邻接推导校验防手工平行清单漂移 | `WebUI/dev/registry.js`、`Tests/WebUI/showcase-registry.test.mjs` 第 6 用例 |
+| 测试替身语义未立契约（#101 合并暴露，DECISION-LOG D036） | stub-dom 头部立 5 条语义契约 + 独立契约自测（顺带修复 style 缺 `getPropertyValue` 的真实缺口） | `Tests/WebUI/helpers/stub-dom.js` 头注、`Tests/WebUI/stub-dom-contract.test.mjs` |
+
+### 8.3 显式例外（保留并注明理由与范围）
+
+| 例外 | 理由 | 范围 |
+| --- | --- | --- |
+| `buttons.css` 等 `.sym-btn` CSS 悬停/按压回退规则 | 11 个生产按钮入口尚未迁 `mountButton`（app-settings 3、alert-switch 4、record-components 恢复/编辑 3、tag-picker 新建 1），删除即视觉回归；挂载按钮已由 `[data-base-button]` 规则撤样式层缩放、改公共弹簧驱动 | `WebUI/styles/buttons.css:31-32`（`:hover/:active` 的 `--button-scale` 覆盖）及各组件同构规则；迁移剩余入口时逐文件删除并过 `verify-source` |
+| 主题淡变清理计时两端不一致（原生 `duration+0.25`≈670ms vs WebUI 480ms，§2.1 跨端重复参数行） | 统一会改变一端清理时机，属行为变更；#91/#107 按约束只登记不自行改 | `Sources/GboardApp/DesktopBoard.swift`（theme fade 清理）与 `WebUI/modules/app-settings.js setTheme` 的 480ms 定时器；待维护者决策后单独票处理 |
+| `view-effects.js:173` 一次性 `requestAnimationFrame`（bindScrollEdgeFade 首帧同步） | L1 公共机制内部的一次性调度，有 dispose 退订，非业务自建帧循环 | `WebUI/modules/view-effects.js` |
+| 同值不同意图令牌不合并清单（§2.1；种子色/`buttonPress` vs `tagOrb` 等） | ADR-0005「相同数值可以表达不同意图」；合机会改观感 | `DesignTokens/tokens.json` 与 `motion.js TOKENS` 的不合并决定随各票 notes 记录 |
+| `--muted/--muted-2/--text-2` 近似变量、`--btn-solid/--popover/--r-tile` 未消费变量 | 合并会改观感/删除需逐规则核对，属后续令牌审计票范围 | `WebUI/styles/tokens.css` |
+
+### 8.4 验收账本指针
+
+AC2 名称/展示/发行包核对、AC3 CI 覆盖证据、AC4 逐入口证据表与合并后的实机清单、AC5 维护者终审清单见 [design-system-acceptance-ledger.md](design-system-acceptance-ledger.md)。
+
+---
+
 ## 一手来源索引
 
 - GitHub Issues：[#88 建立统一设计系统，保障组件一致性与连续交互](https://github.com/fefefefei/Gboard/issues/88)、[#90 盘点设计系统并让 CI 拦截新增架构违规](https://github.com/fefefefei/Gboard/issues/90)、[#91](https://github.com/fefefefei/Gboard/issues/91)、[#96](https://github.com/fefefefei/Gboard/issues/96)、[#107](https://github.com/fefefefei/Gboard/issues/107)；PR [#89](https://github.com/fefefefei/Gboard/pull/89)

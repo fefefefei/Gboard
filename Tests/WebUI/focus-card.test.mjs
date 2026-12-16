@@ -628,6 +628,40 @@ test('明确失败立即恢复：卡片不退场，错误上报并收尾渲染�
   boardState.store = { ...storeBackup };
 });
 
+test('失败晚于退场起点：会话终态化，残项收尾不二次渲染、不重复扣减或吃掉其他卡的反馈保护', async () => {
+  const pending = {};
+  const built = freshHoldList({
+    execute: (command, payload) => new Promise((resolve, reject) => {
+      pending[payload.id] = { resolve, reject };
+    })
+  });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  // e0 先确认，e1 紧随其后确认；e0 的反馈窗口走完、退场弹簧尚在飞行时让 e0 失败。
+  fire(built.cards[0].complete, 'pointerdown');
+  tick(0.2);
+  fire(built.cards[1].complete, 'pointerdown');
+  tick(1.3);
+  assert.equal(viewState.confirmFeedbacks, 2, 'e0/e1 各自确认反馈入账');
+  assert.equal(focusDeck().hasPendingExits(), true, 'e0 反馈窗口走完已开始补位退场');
+
+  pending.e0.reject(new Error('late boom'));
+  await flush();
+  assert.deepEqual(built.renders, ['render'], '失败立即恢复只收尾一次');
+  assert.equal(viewState.confirmFeedbacks, 1, '只扣减失败会话自己的反馈');
+
+  tick(3);
+  assert.deepEqual(built.renders, ['render'], '在途退场残项不得触发第二次收尾');
+  assert.equal(viewState.confirmFeedbacks, 1, '退场残项收尾不得重复扣减或吃掉 e1 的反馈保护');
+
+  pending.e1.resolve();
+  await flush();
+  tick(3);
+  assert.equal(viewState.confirmFeedbacks, 0, 'e1 正常完成后计数归零');
+  assert.equal(focusDeck().hasPendingExits(), false);
+  boardState.store = { ...storeBackup };
+});
+
 test('确认后立即卸载仍提交成功：重渲染不取消已发起的提交', async () => {
   const commands = [];
   let resolveCommit;

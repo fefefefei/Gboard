@@ -20,15 +20,17 @@ function renderArchiveView(container, { execute } = {}) {
         renderRecordSection('history', '历史已完成', history, 'archive'), actions)}
     </div>
   `;
-  const session = { ownsExit: false, commitSettled: false, exitSettled: false, rendered: false };
+  // done 终态闩：giveUp（含失败晚于退场起点）与 settle 恰有一个收尾会话，反馈计数恰扣一次。
+  const session = { ownsExit: false, commitSettled: false, exitSettled: false, done: false };
   const settle = () => {
-    if (!session.commitSettled || !session.exitSettled || session.rendered) return;
-    session.rendered = true;
+    if (!session.commitSettled || !session.exitSettled || session.done) return;
+    session.done = true;
     viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
   };
   const giveUp = message => {
+    if (session.done) return;
+    session.done = true;
     session.ownsExit = false;
-    session.commitSettled = true;
     viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
     ui.lastAction = `error:${message}`;
     reportNativeError(new Error(message));

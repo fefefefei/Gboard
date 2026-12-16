@@ -36,7 +36,7 @@ const fire = (el, type, event = {}) => {
   (el.listeners[type] || []).forEach(fn => fn({ button: 0, key: '', repeat: false, preventDefault() {}, stopPropagation() {}, ...event }));
 };
 
-const freshArchive = ({ execute }) => {
+const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done' } = {}) => {
   const root = installBrowserStubs().docRoot;
   boardState.store = {
     tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }],
@@ -44,8 +44,8 @@ const freshArchive = ({ execute }) => {
     rules: [],
     prefs: { theme: 'system' },
     buckets: {
-      archiveRecords: [{ id: 'dropped', title: 'Dropped', status: 'archived' }],
-      archiveCompleted: [{ id: 'done', title: 'Done', status: 'completed', completedAt: '2026-12-03T10:00:00' }],
+      archiveRecords: [{ id: inactiveId, title: 'Dropped', status: 'archived' }],
+      archiveCompleted: [{ id: historyId, title: 'Done', status: 'completed', completedAt: '2026-12-03T10:00:00' }],
       overviewPending: [], overviewCompleted: [], overdue: []
     }
   };
@@ -83,6 +83,38 @@ test('归档箱清理确认即提交：阈值瞬间执行命令，反馈窗口�
     // 替身已解析 innerHTML：整箱补位退场真实播放，给足弹簧收敛时间。
     tick(0.6);
     assert.equal(viewState.confirmFeedbacks, 0, '提交与退场都完成后确认反馈计数归零');
+  } finally {
+    viewState.confirmFeedbacks = 0;
+  }
+});
+
+test('清理失败晚于退场起点：会话终态化，残项收尾不重复扣减其他反馈保护', async () => {
+  let rejectPurge;
+  // 独立记录 id：避免沿用上一条用例经 focusDeck 身份迁移残留的 exiting 行（否则退场无法重新发起）。
+  const { purge } = freshArchive({
+    inactiveId: 'dropped-late',
+    historyId: 'done-late',
+    execute: command => {
+      if (command === 'purgeArchive') return new Promise((_, reject) => { rejectPurge = reject; });
+      return Promise.resolve({});
+    }
+  });
+  viewState.confirmFeedbacks = 1; // 模拟另一张卡的确认反馈仍在保护窗口内
+  try {
+    fire(purge, 'pointerdown');
+    tick(0.95);
+    assert.equal(viewState.confirmFeedbacks, 2, '清理反馈入账');
+    tick(0.25);
+    assert.equal(focusCard.focusDeck.hasPendingExits(), true, '警示反馈窗口走完已开始退场');
+
+    rejectPurge(new Error('late purge boom'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(ui.lastAction, /error:late purge boom/);
+    assert.equal(viewState.confirmFeedbacks, 1, '只扣减清理会话自己的反馈');
+
+    tick(2);
+    assert.equal(focusCard.focusDeck.hasPendingExits(), false);
+    assert.equal(viewState.confirmFeedbacks, 1, '退场残项收尾不得重复扣减');
   } finally {
     viewState.confirmFeedbacks = 0;
   }

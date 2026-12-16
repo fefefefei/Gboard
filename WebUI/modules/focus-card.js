@@ -331,18 +331,20 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
 
     // Hold 确认动作（打卡/归档/清理）：确认即提交，独立于组件生命周期；提交成功后反馈窗口走完
     // 再补位退场，提交终态与退场都完成才收尾渲染；明确失败立即恢复并放弃退场。
+    // done 终态闩：giveUp（含失败晚于退场起点）与 conclude 恰有一个收尾会话，反馈计数恰扣一次。
     const holdCommit = (btnEl, { command, verify, ...bindOpts }) => {
       if (!btnEl) return;
-      const session = { ownsExit: false, commitSettled: false, exitSettled: false, rendered: false };
+      const session = { ownsExit: false, commitSettled: false, exitSettled: false, done: false };
       const conclude = () => {
-        if (!session.commitSettled || !session.exitSettled || session.rendered) return;
-        session.rendered = true;
+        if (!session.commitSettled || !session.exitSettled || session.done) return;
+        session.done = true;
         viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
         finish();
       };
       const giveUp = message => {
+        if (session.done) return;
+        session.done = true;
         session.ownsExit = false;
-        session.commitSettled = true;
         viewState.confirmFeedbacks = Math.max(0, viewState.confirmFeedbacks - 1);
         ui.lastAction = `error:${message}`;
         renderCurrentView();

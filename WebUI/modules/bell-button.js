@@ -1,6 +1,10 @@
 import { engine } from './motion.js';
 
-function mountBellButton(btn, isSubscribed, onPress) {
+// 铃铛是「双体碰撞 + 定制绘制」的专用物理（铃身弹簧 + 铃舌间隙碰撞），不套用 engine.acquire
+// 单弹簧句柄；但帧驱动、时钟与生命周期遵循公共机制（ADR-0005 共存契约）：
+// 订阅 engine.onFrame 取引擎时间步（慢放随 timeScale、暂停随公共 tick 冻结），
+// 静止自静默退订，元素断连即停。波纹是一次性 WAAPI 样式过渡，时长随 timeScale 缩放。
+function mountBellButton(btn, isSubscribed, onPress, { engine: motion = engine } = {}) {
   const STEP = 1 / 240;
   const BELL_STIFFNESS = 380, BELL_DAMPING = 5;
   const CLAPPER_STIFFNESS = 150, CLAPPER_DAMPING = 4;
@@ -32,7 +36,7 @@ function mountBellButton(btn, isSubscribed, onPress) {
     bell: 0, bellSpeed: 0,
     clapper: 0, clapperSpeed: 0,
     muffled: !isSubscribed,
-    raf: 0, last: 0, carry: 0, lastNudge: 0
+    stopFrame: null, carry: 0, lastNudge: 0
   };
 
   function syncVisualState() {
@@ -43,7 +47,7 @@ function mountBellButton(btn, isSubscribed, onPress) {
   syncVisualState();
 
   function flare(side, strength) {
-    if (engine.reduceMotion) return;
+    if (motion.reduceMotion) return;
     const wave = side > 0 ? waveR : waveL;
     wave.animate(
       [
@@ -51,7 +55,7 @@ function mountBellButton(btn, isSubscribed, onPress) {
         { opacity: Math.min(1, strength), transform: 'scale(1.06)', offset: 0.25 },
         { opacity: 0, transform: 'scale(1.16)' }
       ],
-      { duration: 420 / engine.timeScale, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+      { duration: 420 / motion.timeScale, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
     );
   }
 
@@ -91,9 +95,18 @@ function mountBellButton(btn, isSubscribed, onPress) {
     }
   }
 
-  function loop(now) {
-    const dt = Math.min((now - sim.last) / 1000, 0.05) * engine.timeScale;
-    sim.last = now;
+  function stopLoop() {
+    if (sim.stopFrame) {
+      sim.stopFrame();
+      sim.stopFrame = null;
+    }
+  }
+
+  function step(dt) {
+    if (!btn.isConnected) {
+      stopLoop();
+      return;
+    }
     integrate(dt);
     draw();
     const quiet = Math.abs(sim.bell) < 0.05 && Math.abs(sim.bellSpeed) < 0.05 &&
@@ -101,19 +114,14 @@ function mountBellButton(btn, isSubscribed, onPress) {
     if (quiet) {
       sim.bell = sim.bellSpeed = sim.clapper = sim.clapperSpeed = 0;
       draw();
-      sim.raf = 0;
-      return;
+      stopLoop();
     }
-    sim.raf = requestAnimationFrame(loop);
   }
 
   function kick(speed) {
-    if (engine.reduceMotion) return;
+    if (motion.reduceMotion) return;
     sim.bellSpeed += speed;
-    if (!sim.raf) {
-      sim.last = performance.now();
-      sim.raf = requestAnimationFrame(loop);
-    }
+    if (!sim.stopFrame) sim.stopFrame = motion.onFrame(step);
   }
 
   btn.addEventListener('pointerenter', e => {

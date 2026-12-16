@@ -1,10 +1,14 @@
 // 组件展示环境主装配：术语清单、可控时间控制、弹簧遥测与转换结果日志。
 // 遥测只读 engine 公共状态；时间控制只经 engine.setDebugClock / engine.advance 公共接口。
-import { after, engine, syncFadeVar, TOKENS } from '../modules/motion.js';
+import { engine, TOKENS } from '../modules/motion.js';
 import { setReducedMotion, setTheme } from '../modules/app-settings.js';
 import { nativeCommand } from '../modules/native-state.js';
+import { initGlassEdges } from '../modules/glass-edge.js';
 import { DEV_REGISTRY } from './registry.js';
 import { mountCase } from './cases.js';
+
+// 展示环境与生产 app.js 走同一装配入口接玻璃边缘（浏览器指针路径）。
+initGlassEdges();
 
 const stage = document.getElementById('scStage');
 const springRows = document.getElementById('scSpringRows');
@@ -103,8 +107,12 @@ const ctx = {
     document.getElementById('scCaseControls').append(button);
   },
   later(seconds, fn) {
+    // 机制级 after 已收口：演示脚本用临时句柄的转换作用域延迟（engine 时钟，慢放同放），
+    // generation 守卫保证重置后旧脚本不生效。
     const captured = generation;
-    after(seconds, () => {
+    const scratch = engine.acquire();
+    scratch.after(seconds, () => {
+      scratch.release();
       if (captured !== generation) return;
       fn();
     });
@@ -168,7 +176,6 @@ document.getElementById('scReduceMotion').addEventListener('click', e => {
 });
 document.getElementById('scTimeScale').addEventListener('change', e => {
   engine.setDebugClock({ timeScale: Number(e.target.value) });
-  syncFadeVar();
 });
 document.getElementById('scPause').addEventListener('click', e => {
   engine.setDebugClock({ paused: !engine.paused });

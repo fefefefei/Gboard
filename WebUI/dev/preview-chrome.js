@@ -1,6 +1,6 @@
 // 浏览器预览专用调试面板（proto-bar 与状态遥测）。仅由 app.js 在非原生环境动态加载，
 // 正式发行包不含本模块与面板标记。hooks 由 app.js 注入依赖其模块内状态的演示操作。
-import { engine, syncFadeVar } from '../modules/motion.js';
+import { engine } from '../modules/motion.js';
 import { boardState, ui } from '../modules/state.js';
 import { THEMES, setReducedMotion } from '../modules/app-settings.js';
 import { nativeCommand, reportNativeError } from '../modules/native-state.js';
@@ -44,7 +44,6 @@ export function installPreviewChrome({ resetDemoData, nextPreviewDay }) {
 
   document.getElementById('btnSlowMo').addEventListener('click', e => {
     engine.setDebugClock({ timeScale: engine.timeScale === 1 ? 0.25 : 1 });
-    syncFadeVar();
     e.currentTarget.classList.toggle('on', engine.timeScale < 1);
     renderInspectorOnly();
   });

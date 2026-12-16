@@ -1,5 +1,19 @@
 // Focus Card 行为测试的最小 DOM 替身：只实现 focus-card.js 公开路径实际触及的结构，
 // 供可控时间（engine.advance）驱动；不模拟渲染、像素或真实帧率。
+//
+// 语义契约（Tests/WebUI/stub-dom-contract.test.mjs 逐条钉住；#101 合并时两种语义假设曾
+// 互相破坏——DECISION-LOG D036——共享替身的语义变更必须同步更新本契约并跑全部套件）：
+// 1. innerHTML 解析为结构化替身树：保留标签、class、属性（data-* 映射进 dataset），
+//    重复赋值先清空旧子树；文本节点不建模（textContent 恒空）。
+// 2. 样式与几何是注入的测试输入：style 属性直存直取，offset*/client*/scroll* 恒 0，
+//    除非测试显式赋值；不做布局、不解析 CSS。
+// 3. 事件按类型记录监听器，dispatchEvent 按注册顺序同步执行；不模拟捕获/冒泡与
+//    preventDefault/stopPropagation 的路由效果（对象方法原样可调用）。
+// 4. isConnected 仅在节点挂在 installBrowserStubs().docRoot（isRoot）之下为真；
+//    已知偏差：整棵 docRoot 被丢弃时旧节点 isConnected 仍为真（生产中会变 false），
+//    需要真实脱离语义的测试用 freshList 的「reset 旧闭包 → 重挂载」模式隔离。
+// 5. 画布与 Web Animation 是空能力边界：getContext() 返回 null（genie 组件退回
+//    非定制绘制路径），animate() 返回惰性句柄，getAnimations() 恒空。
 
 class ClassList {
   constructor(el) { this.el = el; this.set = new Set(); }
@@ -70,7 +84,8 @@ export class StubElement {
     this.style = {
       cssText: '',
       setProperty(name, value) { this[name] = value; },
-      removeProperty(name) { delete this[name]; }
+      removeProperty(name) { delete this[name]; },
+      getPropertyValue(name) { return this[name] === undefined ? '' : String(this[name]); }
     };
     this.listeners = {};
     this.clientHeight = 0;

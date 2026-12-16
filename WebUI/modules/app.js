@@ -8,6 +8,7 @@ import { clamp, engine } from './motion.js';
 import { boardState, nativeState, railPress, ui, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
+import { initGlassEdges } from './glass-edge.js';
 import { mountButton } from './button.js';
 import { ICONS } from './icons.js';
 import { formatYMD, getBuckets, weekdayNames } from './calendar.js';
@@ -57,7 +58,13 @@ boardWindow.addEventListener('pointerdown', e => {
   handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), { once: true });
 });
 
-engine.frameHooks.add(() => {
+// 玻璃边缘指针来源在装配根注入：原生宿主订阅 glassPointerDidMove，浏览器预览走 DOM pointermove
+//（L1 公共机制因此不依赖数据/传输层，见盘点 §3.2 glass-edge 行的处置）。
+initGlassEdges(client.capabilities.nativeWindow
+  ? { nativePointer: handler => client.subscribe(handler) }
+  : {});
+
+engine.onFrame(() => {
   renderViewMotion();
   perspectiveDock.frameRender();
   focusDeck.frameRender();

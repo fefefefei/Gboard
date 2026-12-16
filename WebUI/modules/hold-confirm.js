@@ -55,7 +55,7 @@ function createHoldConfirmCore({ engine: motion = engine, holdSeconds = HOLD_SEC
   return core;
 }
 
-function spawnConfetti(btnEl, tagColor) {
+function spawnConfetti(btnEl, tagColor, motion = engine) {
   const rect = btnEl.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
@@ -68,7 +68,7 @@ function spawnConfetti(btnEl, tagColor) {
     dot.className = 'confetti-dot';
     const size = 5 + (i % 3);
     const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.35;
-    const dist = engine.reduceMotion ? 0 : 24 + Math.random() * 16;
+    const dist = motion.reduceMotion ? 0 : 24 + Math.random() * 16;
     dot.style.width = size + 'px';
     dot.style.height = size + 'px';
     dot.style.left = cx + 'px';
@@ -78,19 +78,20 @@ function spawnConfetti(btnEl, tagColor) {
     dot.style.opacity = '1';
     document.body.appendChild(dot);
 
+    // 粒子是 clock 值驱动的一次性反馈动画：帧泵走公共机制（慢放同放、暂停冻结），结束自退订。
     const tx = Math.cos(angle) * dist;
     const ty = Math.sin(angle) * dist;
-    const start = engine.clock;
-
-    function anim() {
-      const u = clamp((engine.clock - start) / 0.52, 0, 1);
+    const start = motion.clock;
+    const stopFrame = motion.onFrame(() => {
+      const u = clamp((motion.clock - start) / 0.52, 0, 1);
       const ease = 1 - Math.pow(1 - u, 3);
       dot.style.transform = `translate(calc(-50% + ${(tx * ease).toFixed(1)}px), calc(-50% + ${(ty * ease).toFixed(1)}px)) scale(${(1 - u * 0.6).toFixed(2)})`;
       dot.style.opacity = (1 - Math.pow(u, 1.8)).toFixed(3);
-      if (u < 1) requestAnimationFrame(anim);
-      else dot.remove();
-    }
-    requestAnimationFrame(anim);
+      if (u >= 1) {
+        stopFrame();
+        dot.remove();
+      }
+    });
   }
 }
 
@@ -121,7 +122,7 @@ function mountHoldConfirm(btnEl, { engine: motion = engine, onConfirm = null, on
       btnEl.classList.add('burst');
       lastOffset = '0.00';
       progCircle.style.strokeDashoffset = lastOffset;
-      if (withConfetti) spawnConfetti(btnEl, confettiColor);
+      if (withConfetti) spawnConfetti(btnEl, confettiColor, motion);
       onConfirm?.();
     },
     onFeedbackEnd

@@ -30,8 +30,7 @@ const TOKENS = {
   holdConfirm:    [80, 18],
   clockSlide:     [420, 41],
   selectOpen:     [360, 24],
-  segAlign:       [600, 44],
-  genieDuration:  0.42
+  segAlign:       [600, 44]
 };
 
 // 转换结果契约：每次独立转换恰以其中一种结束，且对每个观察者只送达一次。
@@ -221,20 +220,8 @@ const engine = createMotionEngine({
 });
 engine.lastNow = hasDom ? performance.now() : 0;
 
-const mk = (x, [k, c]) => { const s = S(x, k, c); engine.springs.add(s); return s; };
-const tune = (s, k, c) => { s.k = k; s.c = c; };
-const after = (sec, fn) => {
-  const entry = { at: engine.clock + sec, fn };
-  engine.timers.push(entry);
-  return entry;
-};
-
-function syncFadeVar() {
-  if (!hasDom) return;
-  document.documentElement.style.setProperty('--fade', (0.19 / engine.timeScale).toFixed(3) + 's');
-}
+// 生产 rAF 驱动：唯一帧泵在公共机制内；业务/组件一律经 engine.onFrame 订阅。
 if (hasDom) {
-  syncFadeVar();
   const tick = now => {
     const rawDt = Math.min((now - engine.lastNow) / 1000, FRAME_SECONDS);
     engine.lastNow = now;
@@ -244,4 +231,4 @@ if (hasDom) {
   requestAnimationFrame(tick);
 }
 
-export { clamp, f2, TOKENS, engine, mk, tune, after, syncFadeVar, createMotionEngine };
+export { clamp, f2, TOKENS, engine, createMotionEngine };

@@ -149,6 +149,7 @@ function fakeHoldButton() {
         button: 0, key: '', repeat: false, preventDefault() {}, stopPropagation() {}, ...event
       }));
     },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 10, height: 10 }; },
     querySelector() { return progCircle; },
     getAttribute() { return '16.5'; }
   };
@@ -174,6 +175,19 @@ function fakeHoldButton() {
   el.progCircle = progCircle;
   return el;
 }
+
+test('礼花粒子随公共机制帧驱动：飞行中持有帧订阅，结束后退订并移除礼花点', () => {
+  const motion = engine0();
+  const el = fakeHoldButton();
+  holdConfirm.mountHoldConfirm(el, { engine: motion, withConfetti: true, confettiColor: '#34C759', onConfirm() {} });
+  el.fire('pointerdown');
+  motion.advance(0.9);
+  assert.ok(motion.frameHooks.size >= 1, '礼花飞行期间持有公共帧订阅（自建 rAF 已移除）');
+  motion.advance(0.7);
+  assert.equal(motion.frameHooks.size, 0, '礼花结束后自静默退订');
+  const dots = document.body.children.filter(c => c.classList && c.classList.contains('confetti-dot'));
+  assert.equal(dots.length, 0, '礼花点移除，无残留');
+});
 
 test('指针长按：帧写入进度反馈，达阈值确认，确认后松开与重复按键不再触发', () => {
   const motion = engine0();
