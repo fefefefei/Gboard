@@ -12,6 +12,8 @@
 
 首次使用本克隆时执行 `bash scripts/setup-dev.sh`，安装版本化 pre-commit。配置由该克隆及其 linked worktree 共用；脚本发现已有其他钩子路径时停止，不覆盖配置。
 
+首次构建、启动 Dev Preview 或打包 WebUI 时，脚本按 `package-lock.json` 自动执行 `npm ci` 自举前端依赖，无需手工 `npm install`。
+
 pre-commit 执行 `bash scripts/test.sh static`。本地检查与测试使用 `scripts/test.sh`。
 
 只提交本任务的文件。提交前检查暂存差异，保留其他任务的未提交文件。静态检查读取当前工作区，并检查工作区与暂存区的空白错误；它不证明部分暂存的快照已经独立通过测试。测试后改动代码时，重新运行受影响检查。

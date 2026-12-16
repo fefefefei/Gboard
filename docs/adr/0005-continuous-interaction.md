@@ -1,10 +1,12 @@
 ---
-status: accepted
+status: partially superseded by ADR-0007
 ---
 
 # 在 AppKit 与 WebUI 之间统一交互契约
 
 沿用 [ADR-0004](0004-liquid-glass-shell-with-webui.md) 的宿主与视图分工。窗口呼出、退回、尺寸吸附和窗口内控件遵循同一套交互与验收规则。两端可以使用各自的动效实现，共享参数只定义一次。这样既保留原生窗口控制能力，也避免同一交互在两端形成不同的行为标准。
+
+**现行适用范围**：本决策的连续交互契约、宿主与窗口分工、依赖分层与写入契约继续有效。前端实施选型已由 [ADR-0007](0007-unified-dev-preview.md) 修订：React 切片采用薄 Hook 复用共享动效机制并按平铺目录组织，组件展示环境并入统一 Dev Preview（开发预览）。
 
 ## 组件与动作边界
 
