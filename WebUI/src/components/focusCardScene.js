@@ -1,9 +1,15 @@
-// Focus Card 切片的场景几何、目标表与逐帧收敛判定；切片采用固定 60px 卡高与单列布局。
+// Focus Card 切片的场景几何与目标表：数值引用生产模块的唯一定义，切片采用固定 60px 卡高与单列布局。
+import {
+  CARD_EXIT_SCALE,
+  CARD_FOCUSED_SCALE,
+  CARD_GAP,
+  CARD_RECESSED_OPACITY,
+  CARD_RECESSED_SCALE,
+  CARD_SETTLED_POSITION,
+  CARD_SETTLED_VELOCITY
+} from '../../modules/focus-card.js';
+
 const CARD_HEIGHT = 60;
-const CARD_GAP = 8;
-const ACTION_REVEAL_DELAY = 0.08;
-const FRAME_SETTLED_POSITION = 0.01;
-const FRAME_SETTLED_VELOCITY = 0.04;
 
 function layoutHomes(cards, exitingIds = []) {
   const exiting = new Set(exitingIds);
@@ -18,14 +24,14 @@ function layoutHomes(cards, exitingIds = []) {
 }
 
 function cardTargets({ id, focusedId, exiting = false }) {
-  if (exiting) return { a: 0, o: 0, s: 0.96 };
+  if (exiting) return { a: 0, o: 0, s: CARD_EXIT_SCALE };
   if (!focusedId) return { a: 0, o: 1, s: 1 };
-  if (id === focusedId) return { a: 1, o: 1, s: 1.018 };
-  return { a: 0, o: 0.56, s: 0.968 };
+  if (id === focusedId) return { a: 1, o: 1, s: CARD_FOCUSED_SCALE };
+  return { a: 0, o: CARD_RECESSED_OPACITY, s: CARD_RECESSED_SCALE };
 }
 
 const frameSettledHandle = handle =>
-  Math.abs(handle.x - handle.t) < FRAME_SETTLED_POSITION
-  && Math.abs(handle.v) < FRAME_SETTLED_VELOCITY;
+  Math.abs(handle.x - handle.t) < CARD_SETTLED_POSITION
+  && Math.abs(handle.v) < CARD_SETTLED_VELOCITY;
 
-export { CARD_HEIGHT, CARD_GAP, ACTION_REVEAL_DELAY, frameSettledHandle, layoutHomes, cardTargets };
+export { CARD_HEIGHT, CARD_GAP, cardTargets, frameSettledHandle, layoutHomes };

@@ -120,7 +120,7 @@ JS_LAYER_RANK = {
     'WebUI/dev/palette.js': 6,
     'WebUI/dev/palette-values.js': 6,
     'WebUI/src/components/checkIcon.jsx': 1,
-    'WebUI/src/components/focusCardScene.js': 1,
+    'WebUI/src/components/focusCardScene.js': 4,
     'WebUI/src/components/BaseButton.jsx': 3,
     'WebUI/src/components/FocusCard.jsx': 4,
     'WebUI/src/dev-preview/preview-switch.js': 5,

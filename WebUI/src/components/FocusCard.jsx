@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { engine, TOKENS } from '../../modules/motion.js';
-import { ACTION_REVEAL_DELAY, cardTargets, frameSettledHandle, layoutHomes } from './focusCardScene.js';
+import { CARD_ACTION_DELAY } from '../../modules/focus-card.js';
+import { cardTargets, frameSettledHandle, layoutHomes } from './focusCardScene.js';
 import styles from './FocusCard.module.css';
 
 const EMPTY = [];
@@ -97,7 +98,7 @@ function FocusCard({ cards, exitingIds = EMPTY, onExitSettled, onAction }) {
       if (exiting || card.id !== effectiveFocused) {
         aimHandle(row.a, 0);
       } else if (row.a.t !== 1) {
-        row.a.after(ACTION_REVEAL_DELAY, () => {
+        row.a.after(CARD_ACTION_DELAY, () => {
           const live = rowsRef.current.get(card.id);
           if (live === row && !row.exiting && propsRef.current.focusedId === card.id) aimHandle(row.a, 1);
         });

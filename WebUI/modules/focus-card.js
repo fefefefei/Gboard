@@ -10,6 +10,14 @@ import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFr
 
 const CARD_GAP = 8;
 const TWO_COLUMN_MIN = 570;
+// Focus Card 动效目标与逐帧收敛阈值的唯一定义：React 切片与测试引用同一常量，不复制数值。
+const CARD_FOCUSED_SCALE = 1.018;
+const CARD_RECESSED_SCALE = 0.968;
+const CARD_RECESSED_OPACITY = 0.56;
+const CARD_EXIT_SCALE = 0.96;
+const CARD_ACTION_DELAY = 0.08;
+const CARD_SETTLED_POSITION = 0.01;
+const CARD_SETTLED_VELOCITY = 0.04;
 // 分层分隔线上下严格居中，各留 10px 喘息空间
 const DIVIDER_SPACE = 10;
 // 列表子元素按 DOM 顺序对应到分隔线或行，未注册的子元素忽略
@@ -92,7 +100,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const cardMeta = cards.map((card, idx) => {
       const head = card.querySelector('.ex-head') || card;
       const more = card.querySelector('.ex-more');
-      // offsetHeight 不含缩放，聚焦态重排也不会测到 1.018 的放大高度
+      // offsetHeight 不含缩放，聚焦态重排也不会测到 CARD_FOCUSED_SCALE 的放大高度
       const baseH = Math.max(36, head.offsetHeight);
       return { card, head, more, baseH, idx, id: card.dataset.cardId };
     });
@@ -145,8 +153,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         railArriving: arriving,
         railExiting: railExit,
         exiting,
-        o: prior ? adoptHandle(TOKENS.cardFade, prior.o, exiting ? 0 : sameColFocused ? (isFocused ? 1 : 0.56) : 1) : engine.acquire({ value: sameColFocused ? (isFocused ? 1 : 0.56) : 1, params: TOKENS.cardFade }),
-        s: prior ? adoptHandle(TOKENS.cardScale, prior.s, exiting ? 0.96 : sameColFocused ? (isFocused ? 1.018 : 0.968) : 1) : engine.acquire({ value: sameColFocused ? (isFocused ? 1.018 : 0.968) : 1, params: TOKENS.cardScale })
+        o: prior ? adoptHandle(TOKENS.cardFade, prior.o, exiting ? 0 : sameColFocused ? (isFocused ? 1 : CARD_RECESSED_OPACITY) : 1) : engine.acquire({ value: sameColFocused ? (isFocused ? 1 : CARD_RECESSED_OPACITY) : 1, params: TOKENS.cardFade }),
+        s: prior ? adoptHandle(TOKENS.cardScale, prior.s, exiting ? CARD_EXIT_SCALE : sameColFocused ? (isFocused ? CARD_FOCUSED_SCALE : CARD_RECESSED_SCALE) : 1) : engine.acquire({ value: sameColFocused ? (isFocused ? CARD_FOCUSED_SCALE : CARD_RECESSED_SCALE) : 1, params: TOKENS.cardScale })
       };
       if (!prior) {
         // 换栏重挂载时按声明继承原速度，新到卡片以速度冲量入场，退场卡滑向下视口
@@ -154,7 +162,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         if (r.y.t !== yTarget || carryV) r.y.retarget(yTarget, carryV !== undefined ? { velocity: carryV } : undefined);
       }
       // 迁移的聚焦卡若显现延迟未走完，按原延迟补完（不闪现，也不重放全程）
-      if (prior && isFocused && prior.a.t !== 1) r.a.after(0.08, () => { if (ui.focusedId === m.id && !r.exiting) aim(r.a, 1); });
+      if (prior && isFocused && prior.a.t !== 1) r.a.after(CARD_ACTION_DELAY, () => { if (ui.focusedId === m.id && !r.exiting) aim(r.a, 1); });
       m.card.style.height = Math.max(36, r.bh.x) + 'px';
       m.card.style.width = container.cw.x + 'px';
       m.card.style.transform = `translate(${m.homeX}px, ${r.y.x + r.drop.x * r.arrivalTravel}px) scale(${r.s.x})`;
@@ -178,7 +186,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       if (viewState.columnEntering && el.closest('.compressed')) {
         const groupDelay = el.closest('.compressed') ? 0 : 0.10;
         const rowDelay = (cardMeta.length - 1 - m.idx) * 0.035;
-        r.drop.after(groupDelay + rowDelay + 0.08, () => aim(r.drop, 0));
+        r.drop.after(groupDelay + rowDelay + CARD_ACTION_DELAY, () => aim(r.drop, 0));
       }
       if (!m.more) return;
 
@@ -246,9 +254,9 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         aim(r.x, r.homeX);
         aim(r.y, r.homeY);
         aim(r.o, 1);
-        aim(r.s, 1.018);
+        aim(r.s, CARD_FOCUSED_SCALE);
         // 显现回调挂在动作区句柄上：换目标后该转换被取代或句柄已释放，回调自动失效
-        r.a.after(0.08, () => { if (ui.focusedId === id && !r.exiting) aim(r.a, 1); });
+        r.a.after(CARD_ACTION_DELAY, () => { if (ui.focusedId === id && !r.exiting) aim(r.a, 1); });
 
         const scroller = r.el.closest('.ex-list-scroll');
         if (scroller) {
@@ -265,8 +273,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         r.el.classList.add('recessed');
         r.el.style.zIndex = 1;
         aim(r.a, 0);
-        aim(r.o, 0.56);
-        aim(r.s, 0.968);
+        aim(r.o, CARD_RECESSED_OPACITY);
+        aim(r.s, CARD_RECESSED_SCALE);
         aim(r.x, r.homeX);
         aim(r.y, r.homeY);
       } else {
@@ -297,7 +305,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       row.el.style.zIndex = 2;
       if (row.more) row.more.style.pointerEvents = 'none';
       aim(row.o, 0);
-      aim(row.s, 0.96);
+      aim(row.s, CARD_EXIT_SCALE);
       aim(row.a, 0);
     });
 
@@ -487,7 +495,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   }
 
   function frameRender() {
-    const settled = spring => Math.abs(spring.x - spring.t) < 0.01 && Math.abs(spring.v) < 0.04;
+    const settled = spring => Math.abs(spring.x - spring.t) < CARD_SETTLED_POSITION && Math.abs(spring.v) < CARD_SETTLED_VELOCITY;
     const finished = [...pendingExits].filter(entry => entry.rows.every(row => !row.el.isConnected ||
       (settled(row.o) && settled(row.s))) &&
       rows.every(row => row.exiting || (settled(row.x) && settled(row.y) && settled(row.s))));
@@ -702,4 +710,16 @@ function setActiveCol(col, keepFocus) {
   renderInspectorOnly();
 }
 
-export { focusDeck, mountFocusCard, setActiveCol };
+export {
+  CARD_ACTION_DELAY,
+  CARD_EXIT_SCALE,
+  CARD_FOCUSED_SCALE,
+  CARD_GAP,
+  CARD_RECESSED_OPACITY,
+  CARD_RECESSED_SCALE,
+  CARD_SETTLED_POSITION,
+  CARD_SETTLED_VELOCITY,
+  focusDeck,
+  mountFocusCard,
+  setActiveCol
+};
