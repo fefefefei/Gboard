@@ -86,12 +86,25 @@ ensure_project() {
 build_signed_app() {
     local build_root="$1"
     local codesign_args=(--force --deep --options runtime --timestamp=none --sign "$signing_identity")
+    local xcodebuild_args=(
+        -project "$project_dir/Gboard.xcodeproj"
+        -scheme Gboard
+        -configuration Release
+        -derivedDataPath "$build_root/DerivedData"
+        CODE_SIGNING_ALLOWED=NO
+    )
     if [[ -n "${GBOARD_KEYCHAIN:-}" ]]; then
         codesign_args+=(--keychain "$GBOARD_KEYCHAIN")
     fi
+    if [[ -n "${GBOARD_RELEASE_VERSION:-}" ]]; then
+        xcodebuild_args+=("MARKETING_VERSION=$GBOARD_RELEASE_VERSION")
+    fi
+    if [[ -n "${GBOARD_RELEASE_BUILD_NUMBER:-}" ]]; then
+        xcodebuild_args+=("CURRENT_PROJECT_VERSION=$GBOARD_RELEASE_BUILD_NUMBER")
+    fi
     command -v xcodegen >/dev/null
     regenerate_project
-    /usr/bin/xcodebuild -project "$project_dir/Gboard.xcodeproj" -scheme Gboard -configuration Release -derivedDataPath "$build_root/DerivedData" CODE_SIGNING_ALLOWED=NO build
+    /usr/bin/xcodebuild "${xcodebuild_args[@]}" build
     built_app="$build_root/DerivedData/Build/Products/Release/Gboard.app"
     /usr/bin/codesign "${codesign_args[@]}" "$built_app"
     verify_bundle "$built_app"
