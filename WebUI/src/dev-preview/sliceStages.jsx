@@ -1,8 +1,12 @@
 import { Profiler, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { engine } from '../../modules/motion.js';
+import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
 import { BaseButton } from '../components/BaseButton.jsx';
 import { FocusCard } from '../components/FocusCard.jsx';
+import { BaseSelection } from '../components/BaseSelection.jsx';
+import { NumberDial } from '../components/NumberDial.jsx';
+import { MagicalReveal } from '../components/MagicalReveal.jsx';
 import { engineCounts, nextTick } from './hostScenes.js';
 
 const DT = 1 / 60;
@@ -648,7 +652,396 @@ function FocusCardStage({ onResults, ref }) {
   );
 }
 
-// 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
-const REACT_STAGES = { 'base-button': BaseButtonStage, 'focus-card': FocusCardStage };
+function BaseSelectionStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-base-selection/1', component: 'Base Selection', onResults });
+  const GROUP_OPTIONS = [
+    { key: 'system', label: '跟随系统' },
+    { key: 'dark', label: '深色' },
+    { key: 'light', label: '浅色' }
+  ];
+  const SWITCH_OPTIONS = [
+    { key: 'once', label: '一次性事件', icon: EVENT_TYPES.once.icon },
+    { key: 'rule', label: '循环计划', icon: EVENT_TYPES.rule.icon }
+  ];
+  const reads = useRef({ selects: [], toggles: [] });
+  const reset = async () => {
+    reads.current = { selects: [], toggles: [] };
+    flushSync(() => { setRemountKey(key => key + 1); });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const groupPills = () => [...rootRef.current.querySelectorAll('[data-exp-selection=""][role="group"] .seg-pill')];
+  const onGroup = () => groupPills().find(pill => pill.classList.contains('on'))?.dataset.value ?? null;
+  const switchEl = () => rootRef.current.querySelector('[data-exp-selection=""][role="switch"]');
+  const onSwitch = () => switchEl().querySelector('.seg-pill.on')?.dataset.switchOpt ?? null;
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
-export { BaseButtonStage, FocusCardStage, pauseClock, restoreClock, REACT_STAGES };
+  const runSelect = async () => {
+    pauseClock();
+    await reset();
+    const before = reads.current.selects.length;
+    fireClick(groupPills()[2]);
+    const afterSelect = { pressed: groupPills().map(pill => pill.getAttribute('aria-pressed')), on: onGroup() };
+    fireClick(groupPills()[2]);
+    fireClick(groupPills()[2]);
+    const metrics = {
+      callbacks: reads.current.selects.length - before,
+      firstCallback: reads.current.selects[0] ?? null,
+      ...afterSelect,
+      onAfterRepeat: onGroup()
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runToggle = async () => {
+    pauseClock();
+    await reset();
+    const el = switchEl();
+    const before = reads.current.toggles.length;
+    fireClick(el);
+    const afterFirst = { checked: el.getAttribute('aria-checked'), on: onSwitch(), title: el.title };
+    fireClick(el);
+    fireClick(el);
+    const metrics = {
+      callbacks: reads.current.toggles.length - before,
+      firstCallback: reads.current.toggles[0] ?? null,
+      ...afterFirst,
+      checkedAfterRepeat: el.getAttribute('aria-checked'),
+      onAfterRepeat: onSwitch()
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    fireClick(groupPills()[1]);
+    const metrics = { on: onGroup(), pressed: groupPills().map(pill => pill.getAttribute('aria-pressed')) };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(groupPills()[1]);
+    fireClick(switchEl());
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'select-idempotent': await runSelect(),
+    'switch-toggle': await runToggle(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="base-selection" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="base-selection" onRender={harness.onRender}>
+            <BaseSelection
+              key={`g${remountKey}`}
+              kind="group"
+              label="外观"
+              options={GROUP_OPTIONS}
+              value={reads.current.selects.at(-1) ?? 'system'}
+              onSelect={key => { reads.current.selects.push(key); }}
+            />
+            <BaseSelection
+              key={`s${remountKey}`}
+              kind="switch"
+              label="循环计划"
+              options={SWITCH_OPTIONS}
+              value={reads.current.toggles.at(-1) ?? 'once'}
+              onSelect={key => { reads.current.toggles.push(key); }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">选择 {reads.current.selects.length} · 切换 {reads.current.toggles.length}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function NumberDialStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-number-dial/1', component: 'Number Dial', onResults });
+  const reads = useRef({ value: 9, opened: 0 });
+  const reset = async () => {
+    reads.current = { value: 9, opened: 0 };
+    flushSync(() => { setRemountKey(key => key + 1); });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const dialButton = () => rootRef.current.querySelector('[data-exp-dial]');
+  const film = () => document.body.querySelector('[data-module="number-dial"]');
+  const digits = () => [...film().querySelectorAll('.number-dial-option')].map(digit => digit.textContent);
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  const fireKey = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const fireWheel = (el, deltaY, timeStamp) => {
+    const event = new WheelEvent('wheel', { deltaY, deltaX: 0, deltaMode: 0, cancelable: true });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    el.dispatchEvent(event);
+  };
+
+  const runStep = async () => {
+    pauseClock();
+    await reset();
+    fireClick(dialButton());
+    const opened = { expanded: dialButton().getAttribute('aria-expanded'), filmHidden: film().hidden, digits: digits() };
+    fireKey(dialButton(), 'ArrowDown');
+    const afterKey = reads.current.value;
+    fireWheel(dialButton(), -120, 1000);
+    engine.advance(2);
+    const metrics = {
+      ...opened,
+      valueAfterKey: afterKey,
+      valueAfterWheel: reads.current.value,
+      digitsAfterStep: digits(),
+      expanded: dialButton().getAttribute('aria-expanded')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runBoundary = async () => {
+    pauseClock();
+    await reset();
+    reads.current.value = 0;
+    flushSync(() => { setRemountKey(key => key + 1); });
+    await nextTick();
+    fireClick(dialButton());
+    fireKey(dialButton(), 'ArrowUp');
+    fireKey(dialButton(), 'ArrowUp');
+    const floor = reads.current.value;
+    fireKey(dialButton(), 'ArrowDown');
+    const metrics = {
+      valueAtFloor: floor,
+      valueAfterStepOut: reads.current.value,
+      digits: digits()
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    fireClick(dialButton());
+    engine.advance(2);
+    const filmHidden = film().hidden;
+    fireKey(dialButton(), 'ArrowDown');
+    const metrics = { filmHidden, valueAfterStep: reads.current.value, digits: digits() };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(dialButton());
+    engine.advance(0.1);
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'open-step': await runStep(),
+    boundary: await runBoundary(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="number-dial" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="number-dial" onRender={harness.onRender}>
+            <NumberDial
+              key={remountKey}
+              label="小时"
+              option={row => String(Math.max(0, Math.min(23, reads.current.value + row))).padStart(2, '0')}
+              onStep={steps => { reads.current.value = Math.max(0, Math.min(23, reads.current.value + steps)); }}
+              onOpen={() => { reads.current.opened += 1; }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">数值 {reads.current.value} · 展开 {reads.current.opened}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function MagicalRevealStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-magical-reveal/1', component: 'Magical Reveal', onResults });
+  const presentation = useRef(null);
+  const reset = async () => {
+    presentation.current = null;
+    flushSync(() => {
+      setOpen(false);
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const revealCard = () => rootRef.current.querySelector('[data-exp-card-panel]');
+  const pullButton = () => rootRef.current.querySelector('[data-exp-pull]');
+  const cardOpacity = () => (revealCard().style.opacity === '' ? 1 : Number(revealCard().style.opacity));
+
+  const runReversal = async () => {
+    pauseClock();
+    await reset();
+    flushSync(() => setOpen(true));
+    await nextTick();
+    for (let i = 0; i < 3; i += 1) frame();
+    const going = cardOpacity();
+    flushSync(() => setOpen(false));
+    for (let i = 0; i < 2; i += 1) frame();
+    const returning = cardOpacity();
+    flushSync(() => setOpen(true));
+    const resumed = cardOpacity();
+    for (let i = 0; i < 120; i += 1) frame();
+    const metrics = {
+      going: Number(going.toFixed(3)),
+      returning: Number(returning.toFixed(3)),
+      resumedEqualsReturning: resumed === returning,
+      finalOpacity: cardOpacity(),
+      finalInert: revealCard().inert,
+      finalExpanded: pullButton().getAttribute('aria-expanded'),
+      renders: harness.renderCount.current
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runRights = async () => {
+    pauseClock();
+    await reset();
+    flushSync(() => setOpen(true));
+    await nextTick();
+    for (let i = 0; i < 120; i += 1) frame();
+    const openState = { opacity: cardOpacity(), inert: revealCard().inert, dimmed: presentation.current };
+    flushSync(() => setOpen(false));
+    await nextTick();
+    const inertOnClose = revealCard().inert;
+    for (let i = 0; i < 120; i += 1) frame();
+    const metrics = {
+      openState,
+      inertOnClose,
+      hiddenAfterSettle: revealCard().hidden,
+      presentationAtEnd: presentation.current,
+      expanded: pullButton().getAttribute('aria-expanded')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    flushSync(() => setOpen(true));
+    await nextTick();
+    for (let i = 0; i < 2; i += 1) frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'interrupt-reversal': await runReversal(),
+    rights: await runRights(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="magical-reveal" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="magical-reveal" onRender={harness.onRender}>
+            <MagicalReveal
+              key={remountKey}
+              open={open}
+              label="设置日期与时刻"
+              anchorLabel="排期"
+              anchorIcon={ICONS.overview}
+              onOpenChange={setOpen}
+              onPresentation={value => { presentation.current = value; }}
+            >
+              <div className="wb-muted">揭示内容</div>
+            </MagicalReveal>
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">揭示 {open ? '展开' : '收起'}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+// 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
+const REACT_STAGES = {
+  'base-button': BaseButtonStage,
+  'focus-card': FocusCardStage,
+  'base-selection': BaseSelectionStage,
+  'number-dial': NumberDialStage,
+  'magical-reveal': MagicalRevealStage
+};
+
+export { BaseButtonStage, FocusCardStage, BaseSelectionStage, NumberDialStage, MagicalRevealStage, pauseClock, restoreClock, REACT_STAGES };

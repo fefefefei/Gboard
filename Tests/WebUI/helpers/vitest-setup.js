@@ -6,3 +6,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // 最小说替身，形状与 Tests/WebUI/helpers/stub-dom.js 的 windowStub 保持一致。
 window.GboardBridge = { isNative: false };
 window.markdownit = () => ({ render: source => String(source), enable: () => {}, disable: () => {} });
+
+// ResizeObserver 是系统边界（浏览器封装）：jsdom 未实现，生产 mountGooSplit 直接构造；
+// 无回调的最小替身保持与无观察者等价的行为，供 Magical Reveal 切片在 jsdom 下挂载。
+globalThis.ResizeObserver ??= class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

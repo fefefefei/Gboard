@@ -17,6 +17,16 @@
   transition: color 0.16s ease, opacity 0.16s ease;
 }
 
+.md {
+  width: var(--symbol-medium);
+  height: var(--symbol-medium);
+}
+
+.md svg {
+  width: var(--symbol-medium-glyph);
+  height: var(--symbol-medium-glyph);
+}
+
 .button::after {
   content: '';
   position: absolute;

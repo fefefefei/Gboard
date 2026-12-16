@@ -1,0 +1,48 @@
+/* goo 分离与 genie 画布的视觉层由生产 magical-reveal.css 承载（.goo-fluid/.goo-pull-btn/
+   .magical-reveal-genie），按钮基座复用全局 sym-btn；本文件只承载揭示卡片的布局与面板外观。 */
+.layer {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.row {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slot {
+  position: relative;
+  display: inline-flex;
+}
+
+.anchor,
+.anchor svg {
+  pointer-events: none;
+}
+
+.cardLayer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.alignEnd {
+  justify-content: flex-end;
+}
+
+.card {
+  pointer-events: auto;
+  min-width: 220px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+}

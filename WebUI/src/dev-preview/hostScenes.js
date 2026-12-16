@@ -90,6 +90,14 @@ export const HOST_SCENES = {
     await HOST_SCENES['due-time'](production);
     await settleMotion(production.engine);
     click('.analog-clock [data-clock-part="hour"]');
+  },
+  // Base Selection 旧实现的宿主对照：编辑器类型开关已是 React 桥，点开进入循环模式后，
+  // Alert Switch 的频次开关（mountToggleSwitch）是仍在生产宿主里的实例。
+  async 'frequency-switch'(production) {
+    await HOST_SCENES.editor(production);
+    await nextTick();
+    click('.editor-type-slot [role="switch"]');
+    await settleMotion(production.engine);
   }
 };
 
