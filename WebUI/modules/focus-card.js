@@ -6,6 +6,7 @@ import { renderInspectorOnly } from './inspector.js';
 import { getBuckets } from './calendar.js';
 import { nativeCommand } from './native-state.js';
 import { bindHoldConfirmBtn } from './hold-confirm.js';
+import { mountHoldConfirmTarget } from '../src/components/HoldConfirmation.jsx';
 import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, recordRestoredIn } from './record-commits.js';
 
 const CARD_GAP = 8;
@@ -342,8 +343,8 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     // Hold 确认动作（打卡/归档/清理）：确认即提交，独立于组件生命周期；提交成功后反馈窗口走完
     // 再补位退场，提交终态与退场都完成才收尾渲染；明确失败立即恢复并放弃退场。
     // done 终态闩：giveUp（含失败晚于退场起点）与 conclude 恰有一个收尾会话，反馈计数恰扣一次。
-    const holdCommit = (btnEl, { command, verify, ...bindOpts }) => {
-      if (!btnEl) return;
+    const holdCommit = (target, { command, verify, ...bindOpts }) => {
+      if (!target?.el) return;
       const session = { ownsExit: false, commitSettled: false, exitSettled: false, done: false };
       const conclude = () => {
         if (!session.commitSettled || !session.exitSettled || session.done) return;
@@ -359,7 +360,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
         ui.lastAction = `error:${message}`;
         renderCurrentView();
       };
-      const mount = bindHoldConfirmBtn(btnEl, {
+      const mount = bindHoldConfirmBtn(target.el, {
         ...bindOpts,
         onConfirm: () => {
           // 反馈计数只在提交身份成立时入账：同记录提交中再确认不叠加（否则计数永不回落，状态同步被无限推迟）
@@ -381,6 +382,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       });
       holdTeardowns.push(() => {
         mount.destroy();
+        target.dispose?.();
         if (session.ownsExit && !session.exitSettled && !session.done) {
           session.exitSettled = true;
           conclude();
@@ -426,21 +428,21 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       });
     };
 
-    const complete = card.querySelector('[data-hold-complete]');
+    const complete = mountHoldConfirmTarget(card.querySelector('[data-hold-complete]'));
     if (complete) holdCommit(complete, {
       command: 'completeEvent',
       verify: eventCompletedIn,
       confettiColor: ev ? getTag(ev.tagId).color : null,
       withConfetti: true
     });
-    const archive = card.querySelector('[data-hold-archive]');
+    const archive = mountHoldConfirmTarget(card.querySelector('[data-hold-archive]'));
     if (archive) holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
     card.querySelector('[data-edit-event]')?.addEventListener('click', event => {
       event.stopPropagation();
       openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
     });
     restoreCommit(card.querySelector('[data-restore-record]'));
-    const purge = card.querySelector('[data-purge-record]');
+    const purge = mountHoldConfirmTarget(card.querySelector('[data-purge-record]'));
     holdCommit(purge, { command: 'purgeRecord', verify: recordPurgedFrom, withConfetti: false });
   }
 
@@ -719,6 +721,8 @@ export {
   CARD_RECESSED_SCALE,
   CARD_SETTLED_POSITION,
   CARD_SETTLED_VELOCITY,
+  DIVIDER_SPACE,
+  TWO_COLUMN_MIN,
   focusDeck,
   mountFocusCard,
   setActiveCol

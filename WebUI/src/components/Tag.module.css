@@ -1,0 +1,5 @@
+/* 迁移期挂载槽位（#119 收口）：徽章由 legacy 模板留槽，React 根渲染进槽内，
+   display:contents 让 Tag 徽章直接成为宿主 flex 行的成员，布局与旧模板一致。 */
+:global(.tag-badge-slot) {
+  display: contents;
+}

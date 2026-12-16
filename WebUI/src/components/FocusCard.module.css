@@ -6,17 +6,26 @@
 .card {
   position: absolute;
   left: 0;
-  right: 0;
   top: 0;
+  width: 100%;
   height: 60px;
   background: var(--card);
   border-radius: var(--r-card);
   overflow: hidden;
   cursor: pointer;
   user-select: none;
-  will-change: transform, opacity;
+  will-change: transform, opacity, width;
   transform-origin: center top;
   transition: background 0.18s ease;
+}
+
+.divider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--fill-2);
 }
 
 .card:hover {
