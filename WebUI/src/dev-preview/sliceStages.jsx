@@ -1199,6 +1199,7 @@ function TagStage({ onResults, ref }) {
 function HoldStage({ onResults, ref, stageId, stageLabel, stageVariant, confettiColor = null }) {
   const rootRef = useRef(null);
   const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
   const harness = useStageHarness({ schema: `gboard-workbench-${stageId}/1`, component: stageLabel, onResults });
   const confirms = useRef(0);
   const feedbacks = useRef(0);
@@ -1209,6 +1210,8 @@ function HoldStage({ onResults, ref, stageId, stageLabel, stageVariant, confetti
     feedbacks.current = 0;
     flushSync(() => {
       setMounted(true);
+      // 每个用例换新 core：已确认的按钮不收第二次长按，重挂才能复测按压语义
+      setRemountKey(key => key + 1);
     });
     await nextTick();
     harness.renderCount.current = 0;
@@ -1332,6 +1335,7 @@ function HoldStage({ onResults, ref, stageId, stageLabel, stageVariant, confetti
         {mounted ? (
           <Profiler id={stageId} onRender={harness.onRender}>
             <HoldConfirmation
+              key={remountKey}
               variant={stageVariant}
               label={stageLabel}
               confettiColor={confettiColor}
