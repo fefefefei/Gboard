@@ -1,0 +1,20 @@
+{
+  "name": "gboard-webui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --mode release",
+    "build:debug": "vite build --mode debug",
+    "build:release": "vite build --mode release",
+    "verify:bundles": "npm run build:release && npm run build:debug && python3 scripts/verify-vite-bundle.py build/webui-vite/release && python3 scripts/verify-vite-bundle.py build/webui-vite/debug --debug"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.4"
+  }
+}

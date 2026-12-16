@@ -1,0 +1,63 @@
+.button {
+  appearance: none;
+  border: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  --button-fill: var(--glass-fill);
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--button-fill);
+  pointer-events: none;
+  scale: var(--button-scale, 1);
+}
+
+.button svg {
+  position: relative;
+  z-index: 1;
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  pointer-events: none;
+  scale: var(--button-scale, 1);
+}
+
+.button:hover:not(:disabled) {
+  --button-fill: var(--fill-2);
+}
+
+.button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.primary,
+.primary:hover:not(:disabled) {
+  --button-fill: var(--inverse);
+  color: var(--on-inverse);
+}
+
+.danger,
+.danger:hover:not(:disabled) {
+  --button-fill: var(--overdue-wash);
+  color: var(--text);
+}

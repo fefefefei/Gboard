@@ -126,7 +126,11 @@ verify_signature() {
 
 verify_bundle() {
     verify_signature "$1"
-    python3 "$project_dir/scripts/verify-source.py" "$1/Contents/Resources/WebUI"
+    if [[ "${GBOARD_WEBUI_SOURCE:-legacy}" == "vite" ]]; then
+        python3 "$project_dir/scripts/verify-vite-bundle.py" "$1/Contents/Resources/WebUI"
+    else
+        python3 "$project_dir/scripts/verify-source.py" "$1/Contents/Resources/WebUI"
+    fi
 }
 
 gboard_pids() { /usr/bin/pgrep -x Gboard || true; }

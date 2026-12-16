@@ -111,7 +111,32 @@ JS_LAYER_RANK = {
     'WebUI/dev/preview-chrome.js': 5,
     'WebUI/dev/palette.js': 6,
     'WebUI/dev/palette-values.js': 6,
+    'WebUI/src/shared/motionReact.js': 1,
+    'WebUI/src/shared/focusScene.js': 1,
+    'WebUI/src/dev-preview/preview-switch.js': 5,
+    'WebUI/src/dev-preview/registry.js': 5,
+    'WebUI/src/dev-preview/workbench.jsx': 5,
+    'WebUI/src/components/BaseButtonHook.jsx': 3,
+    'WebUI/src/components/BaseButtonState.jsx': 3,
+    'WebUI/src/components/FocusCardHook.jsx': 4,
+    'WebUI/src/components/FocusCardState.jsx': 4,
 }
+
+# 分层目录方案可由路径前缀直接推导层号，无需逐文件登记；平铺目录无法从路径分辨层级，需显式条目。
+LAYER_PREFIX_RANK = (
+    ('WebUI/src/layers/base/', 3),
+    ('WebUI/src/layers/domain/', 4),
+    ('WebUI/src/layers/views/', 5),
+)
+
+
+def layer_rank(rel: str):
+    if rel in JS_LAYER_RANK:
+        return JS_LAYER_RANK[rel]
+    for prefix, rank in LAYER_PREFIX_RANK:
+        if rel.startswith(prefix):
+            return rank
+    return None
 
 MOTION_OWNER = 'WebUI/modules/motion.js'
 
@@ -520,13 +545,15 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
         if not target.startswith('.'):
             continue
         resolved = os.path.normpath(Path(rel).parent.joinpath(target).as_posix())
-        if resolved not in JS_LAYER_RANK:
+        resolved_rank = layer_rank(resolved)
+        if resolved_rank is None:
             continue
-        if JS_LAYER_RANK[rel] < JS_LAYER_RANK[resolved]:
+        current_rank = layer_rank(rel)
+        if current_rank is not None and current_rank < resolved_rank:
             line = line_of(starts, m.start())
             violations.append(Violation(
                 'deps/js-layer-reverse', rel, resolved, line,
-                f'第 {JS_LAYER_RANK[rel]} 层模块导入第 {JS_LAYER_RANK[resolved]} 层模块 {resolved}；'
+                f'第 {current_rank} 层模块导入第 {resolved_rank} 层模块 {resolved}；'
                 f'依赖必须自上而下，请注入数据或下沉该能力'))
 
 
@@ -553,12 +580,12 @@ def scan_tree(root: Path) -> tuple[list[Violation], list[str]]:
     adopters: list[tuple[str, int]] = []
     webui_dir = root / 'WebUI'
     sources_dir = root / 'Sources'
-    js_files = [p for p in sorted(webui_dir.rglob('*.js'))
-                if 'vendor' not in p.relative_to(webui_dir).parts]
+    js_files = [p for p in sorted(webui_dir.rglob('*'))
+                if p.suffix in {'.js', '.jsx'} and 'vendor' not in p.relative_to(webui_dir).parts]
     js_rels = [p.relative_to(root).as_posix() for p in js_files]
     for rel in js_rels:
-        if rel not in JS_LAYER_RANK:
-            errors.append(f'unclassified JS module (add it to JS_LAYER_RANK): {rel}')
+        if layer_rank(rel) is None:
+            errors.append(f'unclassified JS/JSX module (add it to JS_LAYER_RANK or layers/ path): {rel}')
     if errors:
         return violations, errors
     for path, rel in zip(js_files, js_rels):

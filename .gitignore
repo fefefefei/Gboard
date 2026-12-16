@@ -14,4 +14,5 @@ DerivedData/
 generated-images/
 docs/research/native-window-test-assertions.md
 out/
+node_modules/
 __pycache__/

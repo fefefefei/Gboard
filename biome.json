@@ -5,6 +5,7 @@
 			"WebUI/GboardBridge.js",
 			"WebUI/modules/**",
 			"WebUI/styles/**",
+			"WebUI/src/**",
 			"!WebUI/vendor/**"
 		]
 	},
@@ -29,5 +30,17 @@
 				"useIterableCallbackReturn": "off"
 			}
 		}
-	}
+	},
+	"overrides": [
+		{
+			"includes": ["WebUI/modules/**", "WebUI/GboardBridge.js"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"useHookAtTopLevel": "off"
+					}
+				}
+			}
+		}
+	]
 }
