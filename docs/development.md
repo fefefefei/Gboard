@@ -38,10 +38,12 @@ PR 创建或更新后，GitHub `Full CI` 运行 `bash scripts/test.sh ci "origin
 
 ## 发布流程（Release）
 
-版本发布遵循「版本提交合入 `main` → `Full CI` 通过 → `bash scripts/package-release.sh` 签名打包并校验 → `gh release create` 上传产物与校验文件」顺序执行：
+版本发布通过 GitHub Actions 工作流 `.github/workflows/release.yml` 在远端完成，顺序为「更新 `project.yml` 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION` 并合入 `main` → 手动触发 `Release` 工作流（默认在远端 `main` 最新提交打包）→ 自动创建标签并发布 GitHub Release」：
 
-- `scripts/package-release.sh` 要求工作区干净，产出签名 ZIP、`SHA256SUMS`、元数据 JSON 与可断点恢复的 `release-state.json`（绑定 `commit`、`version`、`archive`、`sha256`、`ciUrl` 与 `releaseUrl`）。
-- 发布中断后，直接读取产出目录下的 `release-state.json` 续接未完成步骤，无需重新推导状态；补充 CI 或 Release 链接时通过 `python3 scripts/release_state.py` 更新。
+- 触发命令示例：`gh workflow run release.yml --ref main`（默认 `main`，可选 `-f summary="..."` 补充摘要，或 `-f dry_run=true` 仅验证打包并上传 Workflow Artifact）。
+- 工作流先执行 `bash scripts/test.sh unit`，再通过 `scripts/ci-signing.sh` 导入仓库 Secrets 中的自签 `Gboard` 证书到临时钥匙串并信任，调用 `scripts/package-release.sh` 产出并校验 ZIP 与 `SHA256SUMS`，套用 [release-notes-template.md](release-notes-template.md) 与 GitHub 自动生成的变更说明，最后在 `main` HEAD 打 `v<version>` 标签并公开创建 Release。
+- 仓库需预先配置两个 GitHub Actions Secrets：`GBOARD_SIGNING_CERT_P12`（`Gboard` 证书及私钥导出的 `.p12` base64 编码）与 `GBOARD_SIGNING_CERT_PASSWORD`（导出密码）。可通过 `gh secret set` 上传，完成后本地无需再手动打包上传。
+- 本地仍保留 `scripts/package-release.sh`（支持 `release-state.json` 与 `python3 scripts/release_state.py` 断点续接）和 `scripts/install-release.sh`，用于本地打包校验或安装候选 ZIP。
 
 ## 失败与收尾
 
