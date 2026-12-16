@@ -1,0 +1,215 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      summary:
+        description: '可选：本版更新摘要（留空则直接使用 GitHub 自动生成的变更说明）'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: '仅验证测试、签名与打包（上传 Workflow Artifact，不创建 Tag 或 Release）'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and Publish Release
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Validate release context
+        id: meta
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          GITHUB_REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          GBOARD_SIGNING_CERT_P12: ${{ secrets.GBOARD_SIGNING_CERT_P12 }}
+          GBOARD_SIGNING_CERT_PASSWORD: ${{ secrets.GBOARD_SIGNING_CERT_PASSWORD }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$DRY_RUN" != "true" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            printf 'Release publishing must run from main (latest remote main) unless dry_run=true. Current ref: %s\n' "$GITHUB_REF" >&2
+            exit 1
+          fi
+          if [[ -z "${GBOARD_SIGNING_CERT_P12:-}" || -z "${GBOARD_SIGNING_CERT_PASSWORD:-}" ]]; then
+            printf 'Missing GBOARD_SIGNING_CERT_P12 or GBOARD_SIGNING_CERT_PASSWORD repository secrets. See docs/development.md.\n' >&2
+            exit 1
+          fi
+
+          version_json=$(python3 scripts/release_notes.py read-version --project-yml project.yml)
+          version=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["version"])' "$version_json")
+          build_number=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["buildNumber"])' "$version_json")
+          tag=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["tag"])' "$version_json")
+          commit=$(git rev-parse HEAD)
+
+          if [[ "$DRY_RUN" != "true" ]]; then
+            if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+              printf 'Tag %s already exists. Bump MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml first.\n' "$tag" >&2
+              exit 1
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              printf 'GitHub Release %s already exists. Bump MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml first.\n' "$tag" >&2
+              exit 1
+            fi
+          fi
+
+          output_dir="${RUNNER_TEMP}/gboard-release/${tag}"
+          mkdir -p "$output_dir"
+          {
+            printf 'version=%s\n' "$version"
+            printf 'build_number=%s\n' "$build_number"
+            printf 'tag=%s\n' "$tag"
+            printf 'commit=%s\n' "$commit"
+            printf 'output_dir=%s\n' "$output_dir"
+          } >> "$GITHUB_OUTPUT"
+      - name: Prepare Xcode and linters
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          for tool in xcodegen biome swiftlint; do
+            if ! command -v "$tool" >/dev/null; then brew install "$tool"; fi
+          done
+      - name: Run full test suite
+        run: bash scripts/test.sh unit
+      - name: Keep XCTest logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-xctest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/test/logs/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Set up signing keychain
+        env:
+          GBOARD_SIGNING_CERT_P12: ${{ secrets.GBOARD_SIGNING_CERT_P12 }}
+          GBOARD_SIGNING_CERT_PASSWORD: ${{ secrets.GBOARD_SIGNING_CERT_PASSWORD }}
+          GBOARD_SIGNING_IDENTITY: Gboard
+        run: bash scripts/ci-signing.sh setup
+      - name: Package and verify release
+        id: package
+        env:
+          GBOARD_OUTPUT_DIR: ${{ steps.meta.outputs.output_dir }}
+          GBOARD_SIGNING_IDENTITY: Gboard
+        run: |
+          set -Eeuo pipefail
+          bash scripts/package-release.sh
+          archive=$(python3 -c 'import json, pathlib, sys; print(json.loads(pathlib.Path(sys.argv[1]).read_text())["archive"])' "$GBOARD_OUTPUT_DIR/release-state.json")
+          sha256=$(python3 -c 'import json, pathlib, sys; print(json.loads(pathlib.Path(sys.argv[1]).read_text())["sha256"])' "$GBOARD_OUTPUT_DIR/release-state.json")
+          (cd "$GBOARD_OUTPUT_DIR" && /usr/bin/shasum -a 256 -c SHA256SUMS)
+          python3 scripts/release_state.py update \
+            --state-file "$GBOARD_OUTPUT_DIR/release-state.json" \
+            --ci-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            printf 'archive=%s\n' "$archive"
+            printf 'sha256=%s\n' "$sha256"
+          } >> "$GITHUB_OUTPUT"
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ inputs.summary }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+          OUTPUT_DIR: ${{ steps.meta.outputs.output_dir }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$DRY_RUN" == "true" ]] && git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f "tag_name=${TAG}-dry-run" \
+              -f "previous_tag_name=${TAG}" \
+              -f "target_commitish=${COMMIT}" \
+              --jq '.body' > "${RUNNER_TEMP}/generated-notes.md"
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f "tag_name=${TAG}" \
+              -f "target_commitish=${COMMIT}" \
+              --jq '.body' > "${RUNNER_TEMP}/generated-notes.md"
+          fi
+          python3 scripts/release_notes.py render \
+            --template docs/release-notes-template.md \
+            --version "$VERSION" \
+            --generated-notes "${RUNNER_TEMP}/generated-notes.md" \
+            --summary "$SUMMARY" \
+            --output "${OUTPUT_DIR}/release-notes.md"
+      - name: Publish GitHub Release
+        id: publish
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+          OUTPUT_DIR: ${{ steps.meta.outputs.output_dir }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: |
+          set -Eeuo pipefail
+          release_url=$(gh release create "$TAG" \
+            --target "$COMMIT" \
+            --title "Gboard $TAG" \
+            --notes-file "${OUTPUT_DIR}/release-notes.md" \
+            "${OUTPUT_DIR}/${ARCHIVE}" \
+            "${OUTPUT_DIR}/SHA256SUMS")
+          python3 scripts/release_state.py update \
+            --state-file "${OUTPUT_DIR}/release-state.json" \
+            --release-url "$release_url"
+          printf 'release_url=%s\n' "$release_url" >> "$GITHUB_OUTPUT"
+      - name: Upload release artifacts
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gboard-release-${{ steps.meta.outputs.tag }}-${{ github.run_id }}
+          path: ${{ steps.meta.outputs.output_dir }}
+          retention-days: 30
+      - name: Write job summary
+        if: success()
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+          OUTPUT_DIR: ${{ steps.meta.outputs.output_dir }}
+        run: |
+          set -Eeuo pipefail
+          {
+            printf '## Gboard Release (%s)\n\n' "$TAG"
+            printf -- '- **Version**: `%s` (build `%s`)\n' "$VERSION" "$BUILD_NUMBER"
+            printf -- '- **Commit**: `%s`\n' "$COMMIT"
+            printf -- '- **Archive**: `%s`\n' "$ARCHIVE"
+            printf -- '- **SHA-256**: `%s`\n' "$SHA256"
+            if [[ "$DRY_RUN" == "true" ]]; then
+              printf -- '- **Mode**: Dry run (Artifact uploaded only; no Tag or Release created)\n'
+            else
+              printf -- '- **Release**: %s\n' "$RELEASE_URL"
+            fi
+            printf '\n### Release Notes\n\n'
+            cat "${OUTPUT_DIR}/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean up signing keychain
+        if: always()
+        run: bash scripts/ci-signing.sh cleanup
