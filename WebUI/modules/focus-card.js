@@ -604,10 +604,15 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const previousDetailLayers = [...detail.children].filter(child => child.classList.contains('column-fall-layer'));
     const children = detailContent(detail);
     const outgoing = takeDetailMotion(children[0]);
+    // 同列进入元素共享同一对淡变句柄：与 outgoing 同句柄的在途运动继续交给退场层反向，
+    // 若随 slice(1) 释放，已死句柄的 retarget 不再推进，退场捕获层会永远停在半途
+    const sharedWithOutgoing = motion => outgoing
+      && (motion.opacity === outgoing.opacity || motion.position === outgoing.position);
     children.slice(1).forEach(el => {
       const motion = takeDetailMotion(el);
-      motion?.opacity.release();
-      motion?.position.release();
+      if (!motion || sharedWithOutgoing(motion)) return;
+      motion.opacity.release();
+      motion.position.release();
     });
     const detailLayer = captureColumnFade(detail, children, outgoing?.position.x ?? 0);
     const returningLayer = previousDetailLayers.find(layer => detailFades.get(layer)?.key === col);

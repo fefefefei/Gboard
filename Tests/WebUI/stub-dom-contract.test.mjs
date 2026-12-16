@@ -47,6 +47,22 @@ test('契约 3：事件按类型记录、按注册顺序同步派发，无捕获
   assert.deepEqual(bubbled, [], '不模拟冒泡');
 });
 
+test('契约 3a：dispatchEvent 缺省把 target/currentTarget 指向派发元素，显式提供的保留', () => {
+  installBrowserStubs();
+  const el = new StubElement('button');
+  const targets = [];
+  el.addEventListener('pointerdown', event => targets.push([event.target, event.currentTarget]));
+  el.dispatchEvent({ type: 'pointerdown' });
+  assert.deepEqual(targets.at(-1), [el, el], '缺省 target/currentTarget 是派发元素');
+  const source = new StubElement('span');
+  el.dispatchEvent({ type: 'pointerdown', target: source });
+  assert.deepEqual(targets.at(-1), [source, el], '显式 target 保留（模拟冒泡来源），currentTarget 是监听者');
+  const docTargets = [];
+  document.addEventListener('custom', event => docTargets.push([event.target, event.currentTarget]));
+  document.dispatchEvent({ type: 'custom' });
+  assert.deepEqual(docTargets.at(-1), [globalThis.document, globalThis.document], 'window/document 注册面同规则');
+});
+
 test('契约 4：isConnected 只认 installBrowserStubs 的 docRoot；整棵 docRoot 丢弃不更新旧节点', () => {
   const { docRoot } = installBrowserStubs();
   const inside = new StubElement('div');
@@ -67,4 +83,19 @@ test('契约 5：画布与 Web Animation 是空能力边界', () => {
   const anim = el.animate([], {});
   assert.equal(typeof anim.cancel, 'function');
   assert.deepEqual(el.getAnimations(), []);
+});
+
+test('契约 6：getElementById 只返回已登记元素，未渲染或拼错的 id 返回 null', () => {
+  const { docRoot } = installBrowserStubs();
+  assert.equal(document.getElementById('neverRegistered'), null, '不凭空造元素（掩盖拼错/未渲染 id）');
+  const parsed = new StubElement('div');
+  parsed.innerHTML = '<input id="edTitle" aria-label="标题" />';
+  docRoot.appendChild(parsed);
+  assert.equal(document.getElementById('edTitle'), parsed.querySelector('#edTitle'), 'innerHTML 解析出的 id 可查');
+  const explicit = new StubElement('button');
+  explicit.setAttribute('id', 'btnExplicit');
+  docRoot.appendChild(explicit);
+  assert.equal(document.getElementById('btnExplicit'), explicit, '显式创建并登记的 id 可查');
+  docRoot.removeChild(parsed);
+  assert.equal(document.getElementById('edTitle'), null, '脱离文档后不再可查');
 });

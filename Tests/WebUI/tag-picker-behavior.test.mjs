@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installBrowserStubs, StubResizeObserver } from './helpers/stub-dom.js';
+import { installBrowserStubs, StubElement, StubResizeObserver } from './helpers/stub-dom.js';
 import { createMotionEngine } from '../../WebUI/modules/motion.js';
 
 // Tag Picker 行为测试：Seam 为 tag-picker.js 公开导出（renderTagPickerSection /
@@ -51,9 +51,13 @@ function createFakeBridge() {
 }
 
 const fake = createFakeBridge();
-installBrowserStubs();
+const { docRoot } = installBrowserStubs();
 globalThis.ResizeObserver = StubResizeObserver;
 globalThis.window.GboardBridge = fake.bridge;
+// 编辑器挂载点与看板容器（index.html 的 #tagPickerRoot / #boardWindow）：组件按这些 id 装配
+const editorHost = new StubElement('div');
+editorHost.innerHTML = '<div id="tagPickerRoot" data-module="tag-picker"></div><div id="boardWindow" class="board-window"></div>';
+docRoot.appendChild(editorHost);
 
 const { createTagGestureCore, renderTagPickerSection, TAG_PICKER } =
   await import('../../WebUI/modules/tag-picker.js');

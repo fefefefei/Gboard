@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installBrowserStubs, StubResizeObserver } from './helpers/stub-dom.js';
+import { installBrowserStubs, StubElement, StubResizeObserver } from './helpers/stub-dom.js';
 
 // Desktop Board 视图层过渡行为测试：Seam 为 desktop-board 公开接口
 // （switchWindowView/renderCurrentView/renderViewMotion/mountInitialViewLayer）、
@@ -9,9 +9,19 @@ import { installBrowserStubs, StubResizeObserver } from './helpers/stub-dom.js';
 // 不断言像素、帧数或弹簧耗时。
 
 // 浏览器边界替身必须先于任何 WebUI 模块导入安装。
-installBrowserStubs();
+const { docRoot } = installBrowserStubs();
 globalThis.ResizeObserver = StubResizeObserver;
 globalThis.matchMedia = query => ({ matches: false, addEventListener() {} });
+// 桌面外壳骨架（index.html 的看板与顶栏）：desktop-board 在导入期与 updateTopBarUI 中按 id 装配
+const boardShell = new StubElement('div');
+boardShell.innerHTML = `
+  <div id="boardWindow" class="board-window"></div>
+  <div id="windowViewport" class="window-viewport"></div>
+  <div id="overdueTriggerWrap" class="overdue-trigger-wrap"></div>
+  <button type="button" id="btnOverdueToggle" aria-label="逾期"></button>
+  <button type="button" id="btnToolNew" aria-label="新建事件"></button>
+  <button type="button" id="btnToolSettings" aria-label="设置"></button>`;
+docRoot.appendChild(boardShell);
 
 const board = await import('../../WebUI/modules/desktop-board.js');
 const focusCard = await import('../../WebUI/modules/focus-card.js');

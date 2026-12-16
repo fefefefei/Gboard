@@ -7,13 +7,16 @@
 //    重复赋值先清空旧子树；文本节点不建模（textContent 恒空）。
 // 2. 样式与几何是注入的测试输入：style 属性直存直取，offset*/client*/scroll* 恒 0，
 //    除非测试显式赋值；不做布局、不解析 CSS。
-// 3. 事件按类型记录监听器，dispatchEvent 按注册顺序同步执行；不模拟捕获/冒泡与
-//    preventDefault/stopPropagation 的路由效果（对象方法原样可调用）。
+// 3. 事件按类型记录监听器，dispatchEvent 按注册顺序同步执行；target/currentTarget 缺省
+//    指向派发元素（显式提供的保留——替身不模拟冒泡，文档级监听用它指认冒泡来源）；
+//    不模拟捕获/冒泡与 preventDefault/stopPropagation 的路由效果（对象方法原样可调用）。
 // 4. isConnected 仅在节点挂在 installBrowserStubs().docRoot（isRoot）之下为真；
 //    已知偏差：整棵 docRoot 被丢弃时旧节点 isConnected 仍为真（生产中会变 false），
 //    需要真实脱离语义的测试用 freshList 的「reset 旧闭包 → 重挂载」模式隔离。
 // 5. 画布与 Web Animation 是空能力边界：getContext() 返回 null（genie 组件退回
 //    非定制绘制路径），animate() 返回惰性句柄，getAnimations() 恒空。
+// 6. getElementById 只返回替身文档里真实存在的元素（installBrowserStubs 显式登记或
+//    解析/创建进 docRoot 的 id），未渲染或拼错的 id 返回 null，不凭空造元素。
 
 class ClassList {
   constructor(el) { this.el = el; this.set = new Set(); }
@@ -160,6 +163,10 @@ export class StubElement {
     if (list) this.listeners[type] = list.filter(item => item !== fn);
   }
   dispatchEvent(event) {
+    // target/currentTarget 缺省指向派发元素；显式提供的原样保留（替身不模拟冒泡，
+    // 文档级监听用它指认冒泡来源）。window/document 注册面同规则。
+    if (event.target === undefined) event.target = this;
+    if (event.currentTarget === undefined) event.currentTarget = this;
     (this.listeners[event.type] || []).forEach(fn => fn(event));
     return true;
   }
@@ -283,6 +290,8 @@ export function createEventTargetStub() {
       if (list) listeners.set(type, list.filter(item => item !== fn));
     },
     dispatchEvent(event) {
+      if (event.target === undefined) event.target = this;
+      if (event.currentTarget === undefined) event.currentTarget = this;
       (listeners.get(event.type) || []).forEach(fn => fn(event));
       return true;
     }
@@ -306,14 +315,7 @@ export function installBrowserStubs({ reduceMotion = false } = {}) {
     body: docRoot,
     activeElement: null,
     styleSheets: [],
-    getElementById: id => {
-      if (!byId.has(id)) {
-        const el = new StubElement('div');
-        docRoot.appendChild(el);
-        byId.set(id, el);
-      }
-      return byId.get(id);
-    },
+    getElementById: id => byId.get(id) || docRoot.descendants(`#${id}`)[0] || null,
     createElement: tag => new StubElement(tag),
     createElementNS: (ns, tag) => new StubElement(tag)
   };

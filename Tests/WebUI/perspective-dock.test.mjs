@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installBrowserStubs } from './helpers/stub-dom.js';
+import { installBrowserStubs, StubElement } from './helpers/stub-dom.js';
 
 // Perspective Dock 行为测试：Seam 为 perspectiveDock 公开接口（setExpanded/selectKey/
 // frameRender/telemetry/inspect/dispose）与 motion.js 的 engine.advance 可控时间。
@@ -19,9 +19,25 @@ const COL_W = 16;
 const EXP_W = 136;
 const STRIP_STEP = 44;
 
+// dock 骨架（index.html 的 #viewDock 结构）：mountPerspectiveDock 按这些 id 装配
+const DOCK_SKELETON_HTML = `
+  <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
+    <div id="viewDockBg" class="view-dock-bg"></div>
+    <div id="viewDockMask" class="view-dock-mask">
+      <div id="viewDockTrack" class="view-dock-track">
+        <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
+        <div id="viewInd" class="view-indicator"></div>
+        <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>`;
+
 let switchedViews = [];
 const freshDock = () => {
-  installBrowserStubs();
+  const { docRoot } = installBrowserStubs();
+  const skeleton = new StubElement('div');
+  skeleton.innerHTML = DOCK_SKELETON_HTML;
+  docRoot.appendChild(skeleton);
   switchedViews = [];
   dockModule.mountPerspectiveDock({
     switchWindowView: key => switchedViews.push(key)

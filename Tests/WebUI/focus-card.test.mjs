@@ -320,6 +320,42 @@ test('卸载收口：reset 释放在途的下落层与详情淡变，无残留�
   viewState.activePane = null;
 });
 
+test('快速换栏 A→B→A→B：多元素详情共享淡变句柄，退场捕获层不因句柄被误释放而滞留', () => {
+  const view = buildOverviewPane();
+  focusDeck().reset();
+  viewState.activePane = view.pane;
+  ui.activeCol = 'pending';
+  ui.focusedId = null;
+  // 真实 overview 详情含两个子元素（subview-head + ex-list-scroll）共用同一对淡变句柄；
+  // 单元素夹具测不出 children.slice(1) 误释放 outgoing 共享句柄的缺陷
+  const renderOverview = () => {
+    [...view.detail.children].forEach(child => { if (!child.classList.contains('column-fall-layer')) child.remove(); });
+    ['subview-head', 'ex-list-scroll'].forEach(cls => {
+      const el = new StubElement('div');
+      el.classList.add(cls);
+      el.setAttribute('data-col', ui.activeCol);
+      view.detail.appendChild(el);
+    });
+    focusDeck().reset();
+    focusDeck().registerContainer(view.list, 'overview-rail');
+  };
+  focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview });
+  focusDeck().registerContainer(view.list, 'overview-rail');
+  tick(1);
+  const baselineSprings = engine.springs.size;
+  focusDeck().switchColumns('completed');
+  tick(0.05);
+  focusDeck().switchColumns('pending');
+  tick(0.05);
+  focusDeck().switchColumns('completed');
+  tick(0.05);
+  focusDeck().switchColumns('pending');
+  tick(3);
+  assert.ok(!view.detail.children.some(child => child.classList.contains('column-fall-layer')), '快速换栏后详情捕获层不滞留');
+  assert.ok(!view.railPane.children.some(child => child.classList.contains('column-fall-layer')), '快速换栏后 rail 下落层不滞留');
+  assert.equal(engine.springs.size, baselineSprings, '在途层句柄全部释放，无多余弹簧残留');
+});
+
 test('分栏切换：rail 卡片跨栏延续运动，退场详情层重开时从当前状态反向，完成后无残留', () => {
   const view = buildOverviewPane();
   focusDeck().reset();
