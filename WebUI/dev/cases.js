@@ -1,6 +1,6 @@
 // 展示用例：全部通过生产组件的公开入口挂载（导出函数 / data-module / 公开回调），
 // 不复制组件实现；脚本化操作经 ctx.later（公共机制 after + 用例代守卫），受慢放与暂停控制。
-import { engine } from '../modules/motion.js';
+import { engine, TOKENS } from '../modules/motion.js';
 import { boardState, railPress, ui, viewState } from '../modules/state.js';
 import { EVENT_TYPES, ICONS } from '../modules/icons.js';
 import { getTag, getTagIconSvg, renderTagBadgeHtml } from '../modules/tag.js';
@@ -8,6 +8,7 @@ import { escapeHtml } from '../modules/event-note.js';
 import { renderOverview } from '../modules/overview.js';
 import { focusDeck, mountFocusCard } from '../modules/focus-card.js';
 import { mountPerspectiveDock, perspectiveDock } from '../modules/perspective-dock.js';
+import { mountGenie, mountGooSplit } from '../modules/magical-reveal.js';
 import { updateTopBarUI } from '../modules/desktop-board.js';
 import { renderHoldConfirmBtnHtml, bindHoldConfirmBtn, HOLD_SECONDS, CONFETTI_FEEDBACK_SECONDS, PLAIN_FEEDBACK_SECONDS } from '../modules/hold-confirm.js';
 import { createNumberDial } from '../modules/number-dial.js';
@@ -25,7 +26,16 @@ const pointer = (type, target) => target.dispatchEvent(new PointerEvent(type, { 
 
 // 视角坞演示结构与生产 index.html 同构：概览与视角坞两个用例共用，避免手抄漂移
 const VIEW_DOCK_HTML = `
-      ${VIEW_DOCK_HTML}`;
+  <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
+    <div id="viewDockBg" class="view-dock-bg"></div>
+    <div id="viewDockMask" class="view-dock-mask">
+      <div id="viewDockTrack" class="view-dock-track">
+        <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
+        <div id="viewInd" class="view-indicator"></div>
+        <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>`;
 
 
 function mountOverview(stage, ctx) {
@@ -133,16 +143,7 @@ function mountHold(stage, ctx) {
 function mountDock(stage, ctx) {
   stage.innerHTML = `
     <div class="sc-topbar-demo">
-      <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
-        <div id="viewDockBg" class="view-dock-bg"></div>
-        <div id="viewDockMask" class="view-dock-mask">
-          <div id="viewDockTrack" class="view-dock-track">
-            <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
-            <div id="viewInd" class="view-indicator"></div>
-            <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
-          </div>
-        </div>
-      </div>
+      ${VIEW_DOCK_HTML}
     </div>
     <p class="sc-log-note">悬停或点击展开；点击图标请求切换视角（日志显示演示桩收到的视角键）。空闲 3 秒自动收拢。</p>`;
   mountPerspectiveDock({ switchWindowView: key => ctx.log('', `switchWindowView→${key}（演示桩）`) });
@@ -219,6 +220,102 @@ function mountAlertSwitch(stage, ctx) {
   mountScheduleFields(stage.querySelector('.editor-foot'), draft, () => {}, { setPresentation: () => {} });
   ctx.log('', `type=${draft.snapshot().type} scheduled=${draft.snapshot().scheduled}`);
   return { reset() { disposeViewEffects(); } };
+}
+
+function mountMagicalReveal(stage, ctx) {
+  stage.innerHTML = `
+    <div class="sc-magic-host">
+      <div class="editor-foot">
+        <div class="schedule-row" data-reveal-row>
+          <svg class="goo-fluid" aria-hidden="true"></svg>
+          <div class="schedule-side">
+            <button type="button" class="sym-btn md schedule-anchor" id="scMagicAnchor" aria-label="锚点">${ICONS.calendar}</button>
+            <span class="schedule-slot">
+              <button type="button" class="sym-btn md goo-pull-btn" id="scMagicPull" aria-label="上拉揭示" aria-expanded="false">${ICONS.chevronU}</button>
+            </span>
+          </div>
+        </div>
+        <div class="schedule-card-layer">
+          <div class="schedule-card sc-magical-card" id="scMagicCard" role="dialog" aria-label="Magical Reveal 内容" hidden>
+            <strong>Magical Reveal</strong>
+            <p>gooey 上拉分离与 genie 原位揭示</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="sc-log-note">点击锚点拉出或收回上拉按钮；点击上拉按钮揭示或收起内容。揭示途中再次点击会从当前位置反向，慢放和暂停可观察完整曲线。</p>`;
+  const row = stage.querySelector('[data-reveal-row]');
+  const anchor = stage.querySelector('#scMagicAnchor');
+  const pull = stage.querySelector('#scMagicPull');
+  const card = stage.querySelector('#scMagicCard');
+  const foot = stage.querySelector('.editor-foot');
+  const split = mountGooSplit(row, anchor, pull, true, {}, engine);
+  const genie = mountGenie(foot, card, {
+    controlsFor: button => button.closest('.schedule-row'),
+    controlSelector: '.schedule-anchor, .goo-pull-btn'
+  });
+  const flight = engine.acquire({ value: 0, params: TOKENS.magicalReveal, range: [0, 1] });
+  let open = false;
+  let ready = false;
+  const draw = () => {
+    const target = Number(open);
+    if (flight.target !== target) flight.retarget(target);
+    const settledOpen = target === 1 && !flight.active;
+    const progress = Math.max(0, Math.min(1, flight.value));
+    const showCard = ready && !settledOpen;
+    if (showCard) genie?.draw(1 - progress);
+    else genie?.hide();
+    card.style.visibility = settledOpen || !ready ? 'visible' : 'hidden';
+    card.style.opacity = ready ? '' : String(progress);
+    card.style.transform = ready ? '' : `translate3d(0, ${(1 - progress) * 8}px, 0) scale(${0.96 + 0.04 * progress})`;
+    card.inert = !settledOpen;
+    if (!open && !flight.active) {
+      card.hidden = true;
+      ready = false;
+    }
+  };
+  const offFrame = engine.onFrame(draw);
+  const capture = () => {
+    try { return Boolean(genie?.capture(pull, [])); }
+    catch { return false; }
+  };
+  const reveal = next => {
+    if (next === open) return;
+    if (next) {
+      card.hidden = false;
+      card.style.visibility = 'hidden';
+      ready = capture();
+      open = true;
+    } else {
+      if (ready) ready = capture();
+      open = false;
+    }
+    draw();
+  };
+  anchor.addEventListener('click', () => {
+    const shown = split.target() === 1;
+    if (shown) reveal(false);
+    split(!shown);
+    pull.setAttribute('aria-expanded', 'false');
+    ctx.log('', shown ? '上拉按钮收回' : '上拉按钮拉出');
+  });
+  pull.addEventListener('click', () => {
+    reveal(!open);
+    pull.setAttribute('aria-expanded', String(open));
+    ctx.log('', open ? 'genie 揭示' : 'genie 收起');
+  });
+  ctx.script('揭示', () => { reveal(true); pull.setAttribute('aria-expanded', 'true'); });
+  ctx.script('收起', () => { reveal(false); pull.setAttribute('aria-expanded', 'false'); });
+  ctx.script('揭示途中反向（0.18s）', () => {
+    reveal(true);
+    ctx.later(0.18, () => reveal(false));
+  });
+  return { reset() {
+    offFrame();
+    flight.release();
+    genie?.dispose();
+    split.dispose();
+  } };
 }
 
 function mountDial(stage, ctx) {
@@ -369,6 +466,7 @@ const CASES = {
   overdue: mountOverdue,
   'tag-picker': mountTagPicker,
   'alert-switch': mountAlertSwitch,
+  'magical-reveal': mountMagicalReveal,
   dial: mountDial,
   clock: mountClock,
   'tag-orb': mountTagOrb,

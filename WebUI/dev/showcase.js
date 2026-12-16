@@ -6,6 +6,7 @@ import { nativeCommand } from '../modules/native-state.js';
 import { initGlassEdges } from '../modules/glass-edge.js';
 import { DEV_REGISTRY } from './registry.js';
 import { mountCase } from './cases.js';
+import { tokenLabel } from './showcase-utils.js';
 
 // 展示环境与生产 app.js 走同一装配入口接玻璃边缘（浏览器指针路径）。
 initGlassEdges();
@@ -23,11 +24,6 @@ let currentCase = null;
 let currentReset = null;
 let currentFrame = null;
 
-function tokenLabel(k, c) {
-  const hit = Object.entries(TOKENS).find(([, [tk, tc]]) => tk === k && tc === c);
-  return hit ? `${hit[0]}(${k},${c})` : `(${k},${c})`;
-}
-
 function settled(s) {
   const scale = Math.max(1, Math.abs(s.t));
   return Math.abs(s.x - s.t) <= 1e-3 * scale && Math.abs(s.v) <= 2e-2 * scale;
@@ -43,7 +39,7 @@ function renderSprings() {
     let row = springRowBySpring.get(spring);
     if (!row) {
       row = document.createElement('tr');
-      row.innerHTML = `<td class="sc-param tabular">${tokenLabel(spring.k, spring.c)}</td><td class="tabular"></td><td class="tabular"></td><td class="tabular"></td><td></td>`;
+      row.innerHTML = `<td class="sc-param tabular">${tokenLabel(TOKENS, spring.k, spring.c)}</td><td class="tabular"></td><td class="tabular"></td><td class="tabular"></td><td></td>`;
       springRowBySpring.set(spring, row);
     }
     const cells = row.children;

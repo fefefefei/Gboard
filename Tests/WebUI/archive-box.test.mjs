@@ -34,7 +34,7 @@ const tick = seconds => {
   focusCard.focusDeck.frameRender();
 };
 
-const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done' } = {}) => {
+const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done', empty = false } = {}) => {
   const root = installBrowserStubs().docRoot;
   boardState.store = {
     tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }],
@@ -42,8 +42,8 @@ const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done' } = 
     rules: [],
     prefs: { theme: 'system' },
     buckets: {
-      archiveRecords: [{ id: inactiveId, title: 'Dropped', status: 'archived' }],
-      archiveCompleted: [{ id: historyId, title: 'Done', status: 'completed', completedAt: '2026-12-03T10:00:00' }],
+      archiveRecords: empty ? [] : [{ id: inactiveId, title: 'Dropped', status: 'archived' }],
+      archiveCompleted: empty ? [] : [{ id: historyId, title: 'Done', status: 'completed', completedAt: '2026-12-03T10:00:00' }],
       overviewPending: [], overviewCompleted: [], overdue: []
     }
   };
@@ -181,4 +181,16 @@ test('提交中重渲染后再长按：提交实例跨渲染存活，反馈计�
   } finally {
     viewState.confirmFeedbacks = 0;
   }
+});
+
+test('归档箱清空后再次有新记录：重新进入不调用空挂载 destroy，记录正常显示', () => {
+  const execute = () => Promise.resolve({ buckets: { archiveRecords: [], archiveCompleted: [] } });
+  freshArchive({ execute, empty: true });
+
+  let restored;
+  assert.doesNotThrow(() => {
+    restored = freshArchive({ execute, inactiveId: 'after-empty' });
+  }, '空箱遗留 teardown 不得对 null 挂载调用 destroy');
+  assert.equal(restored.container.querySelectorAll('.ex-card').length, 2, '重新进入仍渲染当前归档记录');
+  assert.ok(restored.purge, '重新进入仍挂载整箱清理按钮');
 });

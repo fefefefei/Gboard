@@ -79,7 +79,7 @@ export const DEV_REGISTRY = [
     term: { en: 'Alert Switch', zh: '底栏排期与提醒控制' },
     purpose: 'Event Editor 底栏的排期与提醒控制区，组合 Number Dial、Analog Clock、提醒铃铛与循环频次开关。',
     modules: ['WebUI/modules/alert-switch.js'],
-    usages: ['Analog Clock', 'Base Selection', 'Number Dial'],
+    usages: ['Analog Clock', 'Base Selection', 'Magical Reveal', 'Number Dial'],
     variants: ['单次 ↔ 循环粘液分裂', '截止日期 / 时刻卡片', '每周触发日选择', '日期 → 提醒 → 日期跨卡直切（运动状态延续）', '收起途中重开反向', '快速连打最后一个目标生效']
   },
   {
@@ -108,6 +108,15 @@ export const DEV_REGISTRY = [
     modules: ['WebUI/modules/tag.js'],
     usages: [],
     variants: ['内置默认 Tag', '自定义色 / 图标', '中性色球']
+  },
+  {
+    id: 'magical-reveal',
+    case: 'magical-reveal',
+    term: { en: 'Magical Reveal', zh: '神奇揭示' },
+    purpose: '锚点与上拉按钮通过 gooey 分离拉出，内容卡片再以 genie 变形原位揭示；揭示和目标切换可连续打断并按最终目标收拢。',
+    modules: ['WebUI/modules/magical-reveal.js'],
+    usages: ['Alert Switch'],
+    variants: ['gooey 锚点分离', 'genie 卡片揭示', '展开途中反向与目标直切', '慢放与暂停']
   },
   {
     id: 'base-button',

@@ -77,8 +77,10 @@ test('统一交互组件的领域用法可由模块共享或直接导入推导�
       assert.ok(target, `领域用法 ${usage} 应有展示清单条目`);
       const shared = target.modules.some(modulePath => entry.modules.includes(modulePath));
       const composed = target.modules.some(modulePath => imported.has(modulePath));
-      assert.ok(shared || composed,
-        `${entry.id} → ${usage} 无法由模块共享或直接导入推导（手工平行清单嫌疑）`);
+      const consumedByTarget = target.modules.flatMap(directImports)
+        .some(modulePath => entry.modules.includes(modulePath));
+      assert.ok(shared || composed || consumedByTarget,
+        `${entry.id} → ${usage} 无法由模块共享、直接导入或目标组合关系推导（手工平行清单嫌疑）`);
     }
   }
 });

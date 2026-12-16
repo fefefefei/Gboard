@@ -14,6 +14,7 @@ import { f2 } from '../../WebUI/modules/motion.js';
 function createFakeBridge() {
   const requests = [];
   const failing = new Set();
+  const held = new Map();
   let forward = null;
   let store = {
     tags: [], rules: [], events: [], prefs: { theme: 'system', hotkey: '' },
@@ -27,6 +28,9 @@ function createFakeBridge() {
       request(command, payload = {}) {
         requests.push({ command, payload: JSON.parse(JSON.stringify(payload)) });
         if (failing.has(command)) return Promise.reject(new Error(`${command} 桥接失败`));
+        if (held.has(command)) {
+          return new Promise(resolve => held.get(command).push(() => resolve({ state: snapshot() })));
+        }
         if (command === 'syncCalendar') return Promise.resolve({ state: snapshot() });
         if (command === 'upsertTag') {
           const tag = payload.tag;
@@ -47,7 +51,16 @@ function createFakeBridge() {
       emit(event, payload) { forward?.(event, payload); }
     },
     fail(command) { failing.add(command); },
-    setStore(next) { store = JSON.parse(JSON.stringify({ buckets: store.buckets, prefs: store.prefs, ...next })); }
+    setStore(next) { store = JSON.parse(JSON.stringify({ buckets: store.buckets, prefs: store.prefs, ...next })); },
+    hold(command) {
+      held.set(command, []);
+      return {
+        release() {
+          for (const resolve of held.get(command).splice(0)) resolve();
+          held.delete(command);
+        }
+      };
+    }
   };
 }
 
@@ -584,6 +597,28 @@ test('新建 Tag 手势确认：生成新记录 id、默认图标，成功后选
   assert.notEqual(upsert.payload.tag.id, 'default', '新建不占用默认 Tag');
   assert.equal(upsert.payload.tag.icon, 'circle', '默认图标');
   assert.equal(draft.snapshot().tagId, upsert.payload.tag.id, '提交成功后选中新 Tag');
+});
+
+test('新建 Tag 写入完成时 endTagGesture 尚未返回：新 Tag 仍被选中', async () => {
+  const draft = mountSection('default');
+  const endGesture = fake.hold('endTagGesture');
+  try {
+    const zone = zoneEl();
+    const add = zone.children[zone.children.length - 1];
+    add.dispatchEvent(stubEvent('click', { detail: 0 }));
+    fake.bridge.emit('tagGestureDidBegin', {});
+    engine.advance(0.3);
+    fake.bridge.emit('tagGestureInput', { kind: 'confirm' });
+    engine.advance(0.25);
+    fake.bridge.emit('tagGestureInput', { kind: 'confirm' });
+    await flush();
+    const upsert = requestsOf('upsertTag')[0];
+    assert.match(upsert.payload.tag.id, /^tag_/, '新建生成新记录 id');
+    assert.equal(draft.snapshot().tagId, upsert.payload.tag.id, '解除光标锁的请求晚返回不撤销新 Tag 选择');
+  } finally {
+    endGesture.release();
+    await flush();
+  }
 });
 
 test('默认 Tag 拖拽删除受保护：武装环不推进，松手不发起删除', async () => {

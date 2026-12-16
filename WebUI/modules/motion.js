@@ -30,6 +30,7 @@ const TOKENS = {
   holdConfirm:    [80, 18],
   clockSlide:     [420, 41],
   selectOpen:     [360, 24],
+  magicalReveal:  [44, 8],
   segAlign:       [600, 44]
 };
 

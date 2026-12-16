@@ -65,13 +65,15 @@ function renderArchiveView(container, { execute } = {}) {
       focusDeck.exitCards(container.querySelectorAll('.ex-card'), () => { session.exitSettled = true; settle(); });
     }
   });
-  teardownPurgeHold = () => {
-    mount.destroy();
-    if (session.ownsExit && !session.exitSettled && !session.done) {
-      session.exitSettled = true;
-      settle();
-    }
-  };
+  if (mount) {
+    teardownPurgeHold = () => {
+      mount.destroy();
+      if (session.ownsExit && !session.exitSettled && !session.done) {
+        session.exitSettled = true;
+        settle();
+      }
+    };
+  }
   registerFocusLists(container);
 }
 

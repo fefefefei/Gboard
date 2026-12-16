@@ -22,6 +22,7 @@ modules/glass-edge.js
 modules/hold-confirm.js
 modules/icons.js
 modules/inspector.js
+modules/magical-reveal.js
 modules/motion.js
 modules/number-dial.js
 modules/native-state.js
@@ -36,7 +37,6 @@ modules/record-components.js
 modules/record-id.js
 modules/save-commit.js
 modules/schedule-calendar.js
-modules/schedule-genie.js
 modules/segmented-control.js
 modules/state.js
 modules/tag-picker.js
@@ -49,6 +49,7 @@ styles/buttons.css
 styles/desktop-board.css
 styles/event-editor.css
 styles/hold-confirm.css
+styles/magical-reveal.css
 styles/native.css
 styles/perspective-dock.css
 styles/record-views.css
