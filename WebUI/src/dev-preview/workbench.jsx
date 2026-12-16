@@ -95,7 +95,18 @@ function Workbench() {
       showHost(false).catch(error => errors.push(`host: ${error.message}`));
       return undefined;
     }
-    return relocate();
+    // 宿主场景会经挂载桥 flushSync 渲染 React 根；定时任务里执行，避免进入渲染生命周期。
+    let cancelled = false;
+    let cleanup = null;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      cleanup = relocate();
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      cleanup?.();
+    };
   }, [stageMode, relocate]);
 
   // 高亮框经节点引用逐帧跟随生产宿主中的词条区域，不进入 React 状态。

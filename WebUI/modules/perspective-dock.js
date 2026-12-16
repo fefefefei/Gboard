@@ -4,39 +4,49 @@ import { renderInspectorOnly } from './inspector.js';
 import { ui } from './state.js';
 
 let perspectiveDock;
-function mountPerspectiveDock({ switchWindowView }) {
+const PERSPECTIVE_VIEWS = [
+  { key: 'overview', label: '今日', icon: ICONS.overview },
+  { key: 'plans', label: '计划', icon: ICONS.calendar },
+  { key: 'archive', label: '归档', icon: ICONS.archive }
+];
+
+// dom 缺省走生产 index.html 骨架并自行创建页签；React 宿主经 dom 注入同构骨架与页签。
+function mountPerspectiveDock({ switchWindowView, dom } = {}) {
   if (perspectiveDock) perspectiveDock.dispose();
-  const VIEWS = [
-    { key: 'overview', label: '今日', icon: ICONS.overview },
-    { key: 'plans', label: '计划', icon: ICONS.calendar },
-    { key: 'archive', label: '归档', icon: ICONS.archive }
-  ];
+  const VIEWS = PERSPECTIVE_VIEWS;
   const TAB = 40, GAP = 4, N = VIEWS.length, TW = N * TAB + (N - 1) * GAP;
   const COL_W = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--perspective-size')), EXP_W = TW + 8;
   const cx = i => TAB / 2 + i * (TAB + GAP);
 
-  const dock = document.getElementById('viewDock');
-  const bg = document.getElementById('viewDockBg');
-  const mask = document.getElementById('viewDockMask');
-  const track = document.getElementById('viewDockTrack');
-  const baseIcons = document.getElementById('viewBaseIcons');
-  const topIcons = document.getElementById('viewTopIcons');
-  const ind = document.getElementById('viewInd');
+  const dock = dom?.dock ?? document.getElementById('viewDock');
+  const bg = dom?.bg ?? document.getElementById('viewDockBg');
+  const mask = dom?.mask ?? document.getElementById('viewDockMask');
+  const track = dom?.track ?? document.getElementById('viewDockTrack');
+  const baseIcons = dom?.baseIcons ?? document.getElementById('viewBaseIcons');
+  const topIcons = dom?.topIcons ?? document.getElementById('viewTopIcons');
+  const ind = dom?.ind ?? document.getElementById('viewInd');
 
-  VIEWS.forEach(v => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-label', v.label);
-    b.innerHTML = v.icon;
-    baseIcons.appendChild(b);
+  let btns;
+  let tops;
+  if (dom?.buttons) {
+    btns = dom.buttons;
+    tops = dom.tops;
+  } else {
+    VIEWS.forEach(v => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-label', v.label);
+      b.innerHTML = v.icon;
+      baseIcons.appendChild(b);
 
-    const d = document.createElement('div');
-    d.innerHTML = v.icon;
-    topIcons.appendChild(d);
-  });
-  const btns = [...baseIcons.children];
-  const tops = [...topIcons.children];
+      const d = document.createElement('div');
+      d.innerHTML = v.icon;
+      topIcons.appendChild(d);
+    });
+    btns = [...baseIcons.children];
+    tops = [...topIcons.children];
+  }
 
   const L = engine.acquire({ value: cx(0) - TAB / 2, params: TOKENS.dockLead });
   const R = engine.acquire({ value: cx(0) + TAB / 2, params: TOKENS.dockLead });
@@ -196,4 +206,4 @@ function mountPerspectiveDock({ switchWindowView }) {
 
 }
 
-export { perspectiveDock, mountPerspectiveDock };
+export { PERSPECTIVE_VIEWS, perspectiveDock, mountPerspectiveDock };

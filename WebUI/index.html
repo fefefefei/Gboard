@@ -34,19 +34,8 @@
     <section id="boardWindow" class="board-window" data-module="desktop-board" aria-label="Desktop Board">
       <header class="window-topbar">
         <div class="topbar-left">
-          <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
-            <div id="viewDockBg" class="view-dock-bg"></div>
-            <div id="viewDockMask" class="view-dock-mask">
-              <div id="viewDockTrack" class="view-dock-track">
-                <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
-                <div id="viewInd" class="view-indicator"></div>
-                <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
-              </div>
-            </div>
-          </div>
-          <div id="overdueTriggerWrap" class="overdue-trigger-wrap" data-module="overdue-trigger">
-            <button type="button" class="overdue-trigger-btn" id="btnOverdueToggle" aria-label="逾期"></button>
-          </div>
+          <span id="viewDockSlot"></span>
+          <span id="overdueTriggerSlot"></span>
         </div>
         <div class="window-grip" id="windowGrip"></div>
         <div class="topbar-right">

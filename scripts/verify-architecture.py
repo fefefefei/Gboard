@@ -130,6 +130,11 @@ JS_LAYER_RANK = {
     'WebUI/src/components/BaseSelection.jsx': 3,
     'WebUI/src/components/NumberDial.jsx': 3,
     'WebUI/src/components/MagicalReveal.jsx': 3,
+    'WebUI/src/components/Tag.jsx': 4,
+    'WebUI/src/components/TagRail.jsx': 4,
+    'WebUI/src/components/HoldConfirmation.jsx': 4,
+    'WebUI/src/components/PerspectiveDock.jsx': 4,
+    'WebUI/src/components/OverdueTrigger.jsx': 4,
     'WebUI/src/components/FocusCard.jsx': 4,
     'WebUI/src/dev-preview/preview-switch.js': 5,
     'WebUI/src/dev-preview/hostScenes.js': 5,
@@ -192,9 +197,11 @@ EXPORT_FUNCTION = re.compile(r'\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w
 EXPORT_CONST = re.compile(r'\bexport\s+const\s+([A-Za-z_$][\w$]*)')
 
 ASSEMBLY_ROOT = 'WebUI/modules/app.js'
+# mountPerspectiveDock 自 #116 起由 PerspectiveDock 切片（仅组合根经 mountPerspectiveDockSlot
+# 挂载）调用，降为可复用组件级挂载；根专属装配入口相应换成挂载桥与 Overdue Trigger 连接器。
 ASSEMBLY_CALL = re.compile(
-    r'\b(mountPerspectiveDock|mountFocusCard|mountInitialViewLayer|connectEventEditor|'
-    r'connectAppSettings|connectNativeState|connectInspector)\s*\(')
+    r'\b(mountPerspectiveDockSlot|mountFocusCard|mountInitialViewLayer|connectEventEditor|'
+    r'connectAppSettings|connectNativeState|connectInspector|connectOverdueTrigger)\s*\(')
 
 DEV_DIRS = ('WebUI/src/dev-preview/', 'WebUI/dev/')
 COMPONENTS_DIR = 'WebUI/src/components/'

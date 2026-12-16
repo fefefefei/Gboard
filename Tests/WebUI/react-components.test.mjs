@@ -11,7 +11,7 @@ globalThis.ResizeObserver = StubResizeObserver;
 
 const { CARD_GAP, CARD_HEIGHT, cardTargets, frameSettledHandle, layoutHomes } =
   await import('../../WebUI/src/components/focusCardScene.js');
-const { CARD_ACTION_DELAY, CARD_SETTLED_POSITION, CARD_SETTLED_VELOCITY } =
+const { CARD_ACTION_DELAY, CARD_SETTLED_POSITION, CARD_SETTLED_VELOCITY, DIVIDER_SPACE, TWO_COLUMN_MIN } =
   await import('../../WebUI/modules/focus-card.js');
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,14 +20,34 @@ const read = relative => readFileSync(`${root}${relative}`, 'utf8');
 test('Focus Card 场景几何与目标表：退场卡不占位、兄弟补位、同栏退居后景', () => {
   const cards = ['a', 'b', 'c', 'd'].map(id => ({ id }));
   const all = layoutHomes(cards, []);
-  assert.equal(all.homes.get('b'), CARD_HEIGHT + CARD_GAP);
+  assert.equal(all.homes.get('b').y, CARD_HEIGHT + CARD_GAP);
+  assert.equal(all.homes.get('b').x, 0, '未测量宽度走单列自适应');
+  assert.equal(all.colW, null);
   assert.equal(all.height, 4 * (CARD_HEIGHT + CARD_GAP));
-  assert.equal(all.homes.get('c'), 2 * (CARD_HEIGHT + CARD_GAP));
+  assert.equal(all.homes.get('c').y, 2 * (CARD_HEIGHT + CARD_GAP));
 
   const exiting = layoutHomes(cards, ['b']);
   assert.equal(exiting.homes.has('b'), false, '退场卡不参与补位布局');
-  assert.equal(exiting.homes.get('c'), CARD_HEIGHT + CARD_GAP, '兄弟卡片向空位补位');
-  assert.equal(exiting.homes.get('d'), 2 * (CARD_HEIGHT + CARD_GAP));
+  assert.equal(exiting.homes.get('c').y, CARD_HEIGHT + CARD_GAP, '兄弟卡片向空位补位');
+  assert.equal(exiting.homes.get('d').y, 2 * (CARD_HEIGHT + CARD_GAP));
+
+  // 两列网格与生产 stackHomes 同构：行主序、第二列 x 偏移 colW + CARD_GAP
+  const grid = layoutHomes(cards, [], { width: 640 });
+  const colW = (640 - CARD_GAP) / 2;
+  assert.equal(grid.cols, 2);
+  assert.equal(grid.colW, colW);
+  assert.equal(grid.homes.get('b').x, colW + CARD_GAP);
+  assert.equal(grid.homes.get('c').x, 0);
+  assert.equal(grid.homes.get('d').y, CARD_HEIGHT + CARD_GAP);
+  assert.equal(layoutHomes(cards, [], { width: TWO_COLUMN_MIN - 1 }).cols, 1, '低于阈值回落单列');
+  assert.equal(layoutHomes(cards, [], { width: 640, compressed: true }).cols, 1, '压缩栏强制单列');
+
+  // 分层分隔线重开一行并计入高度（与生产 stackHomes 同口径）
+  const tiered = layoutHomes([{ id: 'a' }, { id: 'd1', divider: true }, { id: 'c' }], []);
+  assert.equal(tiered.homes.get('a').y, 0);
+  assert.equal(tiered.homes.get('d1').divider, true);
+  assert.equal(tiered.homes.get('d1').y, CARD_HEIGHT + DIVIDER_SPACE);
+  assert.equal(tiered.homes.get('c').y, CARD_HEIGHT + DIVIDER_SPACE * 2 + 1);
 
   assert.deepEqual(cardTargets({ id: 'a', focusedId: 'a' }), { a: 1, o: 1, s: 1.018 });
   assert.deepEqual(cardTargets({ id: 'b', focusedId: 'a' }), { a: 0, o: 0.56, s: 0.968 });

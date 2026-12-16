@@ -1,22 +1,48 @@
 import { EVENT_TYPES, ICONS } from './icons.js';
-import { renderHoldConfirmBtnHtml, renderHoldToArchiveBtnHtml } from './hold-confirm.js';
 import { formatCountdown, formatEventTime, isOverdue, weekdayNames } from './calendar.js';
-import { getTag, renderTagBadgeHtml } from './tag.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 import { focusDeck } from './focus-card.js';
-import { bindScrollEdgeFade } from './view-effects.js';
+import { bindScrollEdgeFade, viewDisposers } from './view-effects.js';
+import { mountTagSlot } from '../src/components/Tag.jsx';
+
+// 迁移期挂载桥（#119 收口）：卡片徽章由 React Tag 渲染进槽位。每次重渲染先释放旧根
+// 再扫描新槽位；dispose 同时入 viewDisposers，视角卸载时先行清理，避免孤儿根跨渲染滞留。
+let tagBadgeDisposers = [];
+function trackTagBadge(bridge) {
+  let released = false;
+  const dispose = () => {
+    if (released) return;
+    released = true;
+    bridge.dispose();
+  };
+  tagBadgeDisposers.push(dispose);
+  viewDisposers.push(dispose);
+}
+function mountTagBadges(container) {
+  tagBadgeDisposers.forEach(dispose => dispose());
+  tagBadgeDisposers = [];
+  container.querySelectorAll('[data-tag-slot]').forEach(slot => {
+    trackTagBadge(mountTagSlot(slot, { tagId: slot.dataset.tagId, className: slot.dataset.tagCls || 'tag-badge' }));
+  });
+}
+
+// 长按按钮由 Hold Confirmation 切片渲染进槽位，槽位 data 属性携带变体、尺寸与操作名；
+// focus-card 的确认会话仍绑定生产 bindHoldConfirmBtn，写入契约不经过 React。
+function renderHoldSlotHtml({ attr, variant, label, size = 'lg' }) {
+  return `<span class="hold-confirm-slot" ${attr} data-hold-variant="${variant}" data-hold-size="${size}" data-hold-label="${escapeHtml(label)}"></span>`;
+}
 
 function renderFocusActionsHtml(record, isRule, context) {
   if (context === 'archive') return `
     <button type="button" class="sym-btn lg" data-restore-record aria-label="恢复">${ICONS.undo}</button>
-    ${renderHoldConfirmBtnHtml({ variant: 'danger', label: '长按彻底删除', attrs: 'data-purge-record' })}
+    ${renderHoldSlotHtml({ attr: 'data-purge-record', variant: 'danger', label: '长按彻底删除' })}
   `;
   if (record.status === 'completed') return `
     <button type="button" class="sym-btn lg" data-restore-record aria-label="撤销完成">${ICONS.undo}</button>
   `;
   return `
-    ${context !== 'plans' ? renderHoldConfirmBtnHtml({ label: '完成打卡', attrs: 'data-hold-complete' }) : ''}
-    ${renderHoldToArchiveBtnHtml({ attrs: 'data-hold-archive', label: isRule ? '停用循环计划' : record.ruleId ? '跳过这一次' : '归档' })}
+    ${context !== 'plans' ? renderHoldSlotHtml({ attr: 'data-hold-complete', variant: 'complete', label: '完成打卡' }) : ''}
+    ${renderHoldSlotHtml({ attr: 'data-hold-archive', variant: 'archive', label: isRule ? '停用循环计划' : record.ruleId ? '跳过这一次' : '归档' })}
     <button type="button" class="sym-btn lg" data-edit-event aria-label="编辑">${ICONS.edit}</button>
   `;
 }
@@ -61,7 +87,7 @@ function renderExpandableCardHtml(record, context = 'overview') {
          data-card-id="${isRule ? 'rule:' : ''}${record.id}" data-module="focus-card">
       <div class="ex-head">
         <div class="card-title-row">
-          ${renderTagBadgeHtml(getTag(record.tagId), 'tag-badge card-lead-badge')}
+          <span class="tag-badge-slot" data-tag-slot data-tag-id="${record.tagId ?? ''}" data-tag-cls="tag-badge card-lead-badge"></span>
           <span class="card-title">${escapeHtml(record.title)}</span>${renderEventStateIconsHtml(record)}
         </div>
         ${second ? `<div class="card-time tabular">${second}</div>` : ''}
@@ -72,6 +98,7 @@ function renderExpandableCardHtml(record, context = 'overview') {
 }
 
 function registerFocusLists(container) {
+  mountTagBadges(container);
   focusDeck.reset();
   container.querySelectorAll('[data-list]').forEach(list => focusDeck.registerContainer(list, list.dataset.list));
   container.querySelectorAll('.ex-list-scroll:not([data-scroll="overview-rail"])').forEach(scroller => bindScrollEdgeFade(scroller));

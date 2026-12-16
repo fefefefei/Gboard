@@ -15,11 +15,12 @@ const readCard = (container, id) => {
   const el = container.querySelector(`[data-exp-card][data-card-id="${id}"]`);
   if (!el) return null;
   // jsdom 会把 transform 规范化（尾零裁剪、0 → 0px），正则同时兼容原始与规范化写法。
-  const transform = /translate3d\(0px,\s*([-\d.]+)px,\s*[-\d.]+px\)\s*scale\(([-\d.]+)\)/.exec(el.style.transform);
+  const transform = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px,\s*[-\d.]+px\)\s*scale\(([-\d.]+)\)/.exec(el.style.transform);
   const more = el.querySelector('[data-card-actions]');
   return {
-    y: transform ? Number(transform[1]) : NaN,
-    s: transform ? Number(transform[2]) : NaN,
+    x: transform ? Number(transform[1]) : NaN,
+    y: transform ? Number(transform[2]) : NaN,
+    s: transform ? Number(transform[3]) : NaN,
     o: Number(el.style.opacity),
     actions: Number(more.style.opacity),
     interactive: more.style.pointerEvents === 'auto',
@@ -31,22 +32,26 @@ const readCard = (container, id) => {
 const readCards = (container, ids) => Object.fromEntries(ids.map(id => [id, readCard(container, id)]));
 
 let page = null;
-const mountDeck = ({ cards = INITIAL_CARDS, exitingIds = [], onExitSettled, onAction } = {}) => {
+const mountDeck = ({ cards = INITIAL_CARDS, exitingIds = [], onExitSettled, onAction, width = 0 } = {}) => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
+  const deck = { current: null };
   const render = props => act(() => {
     root.render(
       <FocusCard
+        ref={deck}
         cards={props.cards}
         exitingIds={props.exitingIds ?? []}
         onExitSettled={props.onExitSettled}
         onAction={props.onAction}
+        width={props.width ?? 0}
       />);
   });
-  render({ cards, exitingIds, onExitSettled, onAction });
+  render({ cards, exitingIds, onExitSettled, onAction, width });
   page = {
     container,
+    deck,
     render,
     unmount: () => {
       act(() => { root.unmount(); });
@@ -136,6 +141,78 @@ describe('Focus Card 切片', () => {
     expect(readCard(page.container, 'c').y).toBe(68);
     advance(2);
     expect(settled).toBe(settledOnce);
+  });
+
+  test('两列网格：宽屏时行主序落点与生产 stackHomes 同构，列宽切换瞬间位置连续', () => {
+    const COL_W = (640 - 8) / 2;
+    mountDeck({ width: 640 });
+    advance(1);
+    const homes = readCards(page.container, ['a', 'b', 'c', 'd']);
+    expect(homes.a.x).toBe(0);
+    expect(homes.a.y).toBe(0);
+    expect(homes.b.x).toBe(COL_W + 8);
+    expect(homes.b.y).toBe(0);
+    expect(homes.c.x).toBe(0);
+    expect(homes.c.y).toBe(68);
+    expect(homes.d.x).toBe(COL_W + 8);
+    expect(homes.d.y).toBe(68);
+
+    clickHead(page.container, 'a');
+    advance(1);
+    const beforeShrink = readCards(page.container, ['a', 'b', 'c', 'd']);
+    page.render({ cards: INITIAL_CARDS, width: 300 });
+    const during = readCards(page.container, ['a', 'b', 'c', 'd']);
+    for (const id of ['a', 'b', 'c', 'd']) {
+      expect(during[id].x, `${id} 列宽切换瞬间 x 连续`).toBe(beforeShrink[id].x);
+      expect(during[id].y, `${id} 列宽切换瞬间 y 连续`).toBe(beforeShrink[id].y);
+    }
+    advance(3);
+    const single = readCards(page.container, ['a', 'b', 'c', 'd']);
+    expect(single.a.y).toBe(0);
+    expect(single.b.y).toBe(68);
+    expect(single.c.y).toBe(136);
+    expect(single.d.y).toBe(204);
+    expect(single.a.expanded).toBe(true);
+    expect(single.d.recessed).toBe(true);
+  });
+
+  test('聚焦中数据刷新并新增卡片：运动身份连续，新卡入列，交互权保持', () => {
+    mountDeck({ width: 640 });
+    clickHead(page.container, 'a');
+    advance(1);
+    const before = readCards(page.container, ['a', 'b', 'c', 'd']);
+    const refreshed = [
+      ...INITIAL_CARDS.map(card => ({ ...card, title: `${card.title} · 刷新` })),
+      { id: 'e', title: '预约牙科复查', meta: '12-03 10:00' }
+    ];
+    page.render({ cards: refreshed, width: 640 });
+    const during = readCards(page.container, ['a', 'b', 'c', 'd']);
+    for (const id of ['a', 'b', 'c', 'd']) {
+      expect(during[id].x, `${id} 刷新瞬间 x 连续`).toBe(before[id].x);
+      expect(during[id].y, `${id} 刷新瞬间 y 连续`).toBe(before[id].y);
+      expect(during[id].s, `${id} 刷新瞬间缩放连续`).toBe(before[id].s);
+    }
+    expect(page.container.querySelector('[data-focus-deck]').dataset.focusedId).toBe('a');
+    expect(page.container.querySelector('[data-exp-card][data-card-id="e"]')).toBeTruthy();
+
+    advance(3);
+    const final = readCards(page.container, ['a', 'e']);
+    expect(final.e.x).toBe(0);
+    expect(final.e.y).toBe(136);
+    expect(final.a.actions).toBe(1);
+    expect(final.a.interactive).toBe(true);
+  });
+
+  test('inspect 只读观察：返回卡片句柄的当前值、目标与在途状态', () => {
+    mountDeck();
+    clickHead(page.container, 'a');
+    advance(0.4);
+    const inspect = page.deck.current.inspect('a');
+    expect(inspect).not.toBeNull();
+    expect(inspect.s.t).toBe(1.018);
+    expect(typeof inspect.y.x).toBe('number');
+    expect(typeof inspect.y.v).toBe('number');
+    expect(page.deck.current.inspect('missing')).toBeNull();
   });
 
   test('卸载释放句柄：句柄计数回到基线', () => {

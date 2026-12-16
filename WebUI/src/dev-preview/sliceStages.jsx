@@ -1,13 +1,21 @@
 import { Profiler, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { engine } from '../../modules/motion.js';
+import { TOKENS, engine } from '../../modules/motion.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
+import { mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
+import { railPress } from '../../modules/state.js';
+import { getTag } from '../../modules/tag.js';
 import { BaseButton } from '../components/BaseButton.jsx';
 import { FocusCard } from '../components/FocusCard.jsx';
 import { BaseSelection } from '../components/BaseSelection.jsx';
 import { NumberDial } from '../components/NumberDial.jsx';
 import { MagicalReveal } from '../components/MagicalReveal.jsx';
-import { engineCounts, nextTick } from './hostScenes.js';
+import { Tag, mountTagSlot } from '../components/Tag.jsx';
+import { HoldConfirmation } from '../components/HoldConfirmation.jsx';
+import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
+import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
+import { TagRail } from '../components/TagRail.jsx';
+import { engineCounts, loadProduction, nextTick } from './hostScenes.js';
 
 const DT = 1 / 60;
 export const INITIAL_CARDS = [
@@ -102,6 +110,7 @@ const readCardSample = (root, id) => {
   const moreStyle = getComputedStyle(more);
   const moreMatrix = new DOMMatrixReadOnly(moreStyle.transform);
   return {
+    x: matrix.m41,
     y: matrix.m42,
     s: matrix.m11,
     o: Number(style.opacity),
@@ -391,6 +400,7 @@ function FocusCardStage({ onResults, ref }) {
   const [exitingIds, setExitingIds] = useState([]);
   const [mounted, setMounted] = useState(true);
   const [remountKey, setRemountKey] = useState(0);
+  const [gridWidth, setGridWidth] = useState(0);
   const exits = useRef([]);
   const harness = useStageHarness({ schema: 'gboard-workbench-focus-card/1', component: 'Focus Card', onResults });
 
@@ -406,6 +416,7 @@ function FocusCardStage({ onResults, ref }) {
       setCards(INITIAL_CARDS);
       setExitingIds([]);
       setMounted(true);
+      setGridWidth(0);
       setRemountKey(key => key + 1);
     });
     await nextTick();
@@ -598,6 +609,37 @@ function FocusCardStage({ onResults, ref }) {
     return metrics;
   };
 
+  const runGrid = async () => {
+    pauseClock();
+    await reset();
+    flushSync(() => setGridWidth(640));
+    await nextTick();
+    const ids = ['a', 'b', 'c', 'd'];
+    const rec = recorder(ids);
+    rec.record();
+    for (let i = 0; i < 30; i += 1) { frame(); rec.record(); }
+    const twoColumn = finalOf(ids);
+    await clickHead('a');
+    for (let i = 0; i < 8; i += 1) { frame(); rec.record(); }
+    const beforeShrink = sample(ids);
+    flushSync(() => setGridWidth(300));
+    await nextTick();
+    const shrinkJump = maxSampleDiff(beforeShrink, sample(ids), ids, ['x', 'y', 's', 'o']);
+    for (let i = 0; i < 90; i += 1) { frame(); rec.record(); }
+    const final = finalOf(ids);
+    const metrics = {
+      frames: 128,
+      renders: harness.renderCount.current,
+      twoColumnX: { a: twoColumn.a?.x, b: twoColumn.b?.x, c: twoColumn.c?.x, d: twoColumn.d?.x },
+      focusedPreserved: rootRef.current.querySelector('[data-focus-deck]')?.dataset.focusedId === 'a',
+      shrinkJump,
+      continuity: focusContinuity(rec.frames, ids, ['x', 'y', 's', 'o'], []),
+      final
+    };
+    await reset();
+    return metrics;
+  };
+
   const runCleanup = async () => {
     pauseClock();
     await reset();
@@ -621,6 +663,7 @@ function FocusCardStage({ onResults, ref }) {
     'interrupt-reversal': await runInterrupt(),
     'exit-retention-backfill': await runExit(),
     refresh: await runRefresh(),
+    'grid-columns': await runGrid(),
     'reduced-motion': await runReduced(),
     'unmount-cleanup': await runCleanup()
   });
@@ -638,6 +681,7 @@ function FocusCardStage({ onResults, ref }) {
               exitingIds={exitingIds}
               onExitSettled={handleExitSettled}
               onAction={harness.countAction}
+              width={gridWidth}
             />
           </Profiler>
         ) : (
@@ -1035,13 +1079,671 @@ function MagicalRevealStage({ onResults, ref }) {
   );
 }
 
+function TagStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const harness = useStageHarness({ schema: 'gboard-workbench-tag/1', component: 'Tag', onResults });
+  const slotHostRef = useRef(null);
+  const CUSTOM_TAG = { color: '#BF5AF2', icon: 'heart' };
+
+  // 挂载桥只在异步用例上下文里创建/销毁（flushSync 不得进入 React 生命周期）；
+  // 槽位挂在舞台根下的命令式容器里，不属于 React 管理的子树。
+  const withBridgeSlot = async run => {
+    const slot = document.createElement('span');
+    slot.className = 'tag-badge-slot';
+    slotHostRef.current.appendChild(slot);
+    const bridge = mountTagSlot(slot, { tagId: 'work', className: 'tag-badge' });
+    try {
+      return await run(slot, bridge);
+    } finally {
+      bridge.dispose();
+      slot.remove();
+    }
+  };
+
+  const readBadge = el => {
+    if (!el) return null;
+    const svg = el.querySelector('svg');
+    return {
+      cls: el.className,
+      background: el.style.background || '',
+      svgDepth: svg ? (svg.parentElement === el ? 1 : 2) : 0
+    };
+  };
+  const badge = () => readBadge(rootRef.current?.querySelector('[data-exp-tag]'));
+  const slotBadge = () => readBadge(slotRef.current?.querySelector('[data-exp-tag]'));
+
+  const reset = async () => {
+    flushSync(() => {
+      setMounted(true);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runParity = async () => {
+    pauseClock();
+    await reset();
+    const metrics = await withBridgeSlot(async (slot, bridge) => ({
+      default: badge(),
+      custom: readBadge(rootRef.current?.querySelector('[data-exp-tag].custom')),
+      slot: readBadge(slot.querySelector('[data-exp-tag]'))
+    }));
+    await reset();
+    return metrics;
+  };
+
+  const runSlotSync = async () => {
+    pauseClock();
+    await reset();
+    const metrics = await withBridgeSlot(async (slot, bridge) => {
+      const before = readBadge(slot.querySelector('[data-exp-tag]'));
+      bridge.sync('writing');
+      const after = readBadge(slot.querySelector('[data-exp-tag]'));
+      bridge.dispose();
+      const disposedSlot = slot.textContent;
+      const remount = mountTagSlot(slot, { tagId: 'work', className: 'tag-badge' });
+      const remounted = readBadge(slot.querySelector('[data-exp-tag]'));
+      remount.dispose();
+      return {
+        before,
+        afterSync: after,
+        backgroundChanged: before?.background !== after?.background,
+        disposedSlotEmpty: disposedSlot === '',
+        remounted
+      };
+    });
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.2);
+    const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'render-parity': await runParity(),
+    'slot-sync-dispose': await runSlotSync(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="tag" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="tag" onRender={harness.onRender}>
+            <Tag tag={getTag(null)} />
+            <Tag tag={CUSTOM_TAG} className="tag-badge custom" />
+            <span ref={el => { slotHostRef.current = el; }} aria-hidden="true" />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function HoldStage({ onResults, ref, stageId, stageLabel, stageVariant, confettiColor = null }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: `gboard-workbench-${stageId}/1`, component: stageLabel, onResults });
+  const confirms = useRef(0);
+  const feedbacks = useRef(0);
+
+  const getButton = () => rootRef.current?.querySelector('[data-exp-hold]') ?? null;
+  const reset = async () => {
+    confirms.current = 0;
+    feedbacks.current = 0;
+    flushSync(() => {
+      setMounted(true);
+      // 每个用例换新 core：已确认的按钮不收第二次长按，重挂才能复测按压语义
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const ringOffset = () => {
+    const prog = getButton()?.querySelector('.hold-ring-prog');
+    return prog ? Number.parseFloat(prog.style.strokeDashoffset) : null;
+  };
+  const burst = () => getButton()?.classList.contains('burst') ?? false;
+
+  const runReleaseCancels = async () => {
+    pauseClock();
+    await reset();
+    const el = getButton();
+    dispatchPointer(el, 'pointerdown');
+    for (let i = 0; i < 20; i += 1) frame();
+    const midOffset = ringOffset();
+    // 生产 mountHoldConfirm 在按钮上监听 pointerup；松手必须派发到按钮本身
+    dispatchPointer(el, 'pointerup');
+    for (let i = 0; i < 4; i += 1) frame();
+    const metrics = {
+      midOffset,
+      offsetAfterRelease: ringOffset(),
+      confirms: confirms.current,
+      burstAfterRelease: burst(),
+      holdingClassGone: !el.classList.contains('holding')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runThreshold = async () => {
+    pauseClock();
+    await reset();
+    const el = getButton();
+    dispatchPointer(el, 'pointerdown');
+    engine.advance(0.79);
+    const beforeThreshold = confirms.current;
+    engine.advance(0.02);
+    const atThreshold = confirms.current;
+    for (let i = 0; i < 60; i += 1) frame();
+    const settledConfirms = confirms.current;
+    const feedbackAtEnd = feedbacks.current;
+    const metrics = {
+      confirmsBeforeThreshold: beforeThreshold,
+      confirmsAtThreshold: atThreshold,
+      confirmsAfterFeedback: settledConfirms,
+      feedbackEnds: feedbackAtEnd,
+      offsetAtConfirm: ringOffset(),
+      burst
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runKeyboard = async () => {
+    pauseClock();
+    await reset();
+    const el = getButton();
+    el.focus();
+    dispatchKey(el, 'keydown', ' ');
+    for (let i = 0; i < 60; i += 1) frame();
+    const held = confirms.current;
+    dispatchKey(el, 'keyup', ' ');
+    for (let i = 0; i < 4; i += 1) frame();
+    const metrics = {
+      confirmsAfterHold: held,
+      confirmsAfterKeyup: confirms.current,
+      feedbackEnds: feedbacks.current
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    const el = getButton();
+    dispatchPointer(el, 'pointerdown');
+    engine.advance(0.9);
+    for (let i = 0; i < 60; i += 1) frame();
+    const metrics = {
+      confirms: confirms.current,
+      offsetAtConfirm: ringOffset()
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    const el = getButton();
+    dispatchPointer(el, 'pointerdown');
+    engine.advance(0.3);
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(1);
+    const after = engineCounts(engine);
+    const metrics = { before, after, released: released(before, after), confirmsAfterUnmount: confirms.current };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'release-cancels': await runReleaseCancels(),
+    'threshold-commits-once': await runThreshold(),
+    keyboard: await runKeyboard(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage={stageId} ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id={stageId} onRender={harness.onRender}>
+            <HoldConfirmation
+              key={remountKey}
+              variant={stageVariant}
+              label={stageLabel}
+              confettiColor={confettiColor}
+              onConfirm={() => { confirms.current += 1; }}
+              onFeedbackEnd={() => { feedbacks.current += 1; }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">确认 {confirms.current} · 反馈结束 {feedbacks.current}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+const HoldConfirmationStage = props => <HoldStage {...props} stageId="hold-confirmation" stageLabel="完成打卡" stageVariant="complete" />;
+const HoldToCompleteStage = props => <HoldStage {...props} stageId="hold-to-complete" stageLabel="完成打卡" stageVariant="complete" confettiColor="#34C759" />;
+const HoldToArchiveStage = props => <HoldStage {...props} stageId="hold-to-archive" stageLabel="归档至 Archive Box" stageVariant="archive" />;
+
+function PerspectiveDockStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-perspective-dock/1', component: 'Perspective Dock', onResults });
+  const switches = useRef([]);
+
+  const getTabs = () => [...(rootRef.current?.querySelectorAll('[role="tab"]') ?? [])];
+  const clickTab = index => getTabs()[index]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const dockWidth = () => Number.parseFloat(rootRef.current?.querySelector('#viewDock')?.style.width);
+
+  // 舞台卸载会释放单例 dock：把生产单例重新绑回顶栏骨架，工作台页面的顶栏坞不受用例影响。
+  const restoreProductionDock = async () => {
+    const production = await loadProduction();
+    const dockEl = document.getElementById('viewDock');
+    const baseIcons = dockEl?.querySelector('#viewBaseIcons');
+    if (!dockEl || !baseIcons) return;
+    mountPerspectiveDock({
+      switchWindowView: production.switchWindowView,
+      dom: {
+        dock: dockEl,
+        bg: dockEl.querySelector('#viewDockBg'),
+        mask: dockEl.querySelector('#viewDockMask'),
+        track: dockEl.querySelector('#viewDockTrack'),
+        baseIcons,
+        topIcons: dockEl.querySelector('#viewTopIcons'),
+        ind: dockEl.querySelector('#viewInd'),
+        buttons: [...baseIcons.children],
+        tops: [...(dockEl.querySelector('#viewTopIcons')?.children ?? [])]
+      }
+    });
+    switches.current = [];
+  };
+
+  const reset = async () => {
+    flushSync(() => {
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runExpandSelect = async () => {
+    pauseClock();
+    await reset();
+    clickTab(0);
+    const expanded = perspectiveDock.isExpanded();
+    for (let i = 0; i < 40; i += 1) frame();
+    const expandedWidth = dockWidth();
+    clickTab(0);
+    const collapsedAgain = perspectiveDock.isExpanded();
+    for (let i = 0; i < 40; i += 1) frame();
+    const metrics = {
+      expanded,
+      expandedWidth: Number(expandedWidth.toFixed(3)),
+      collapsedAgain,
+      collapsedWidth: Number(dockWidth().toFixed(3)),
+      switches: switches.current.length
+    };
+    await restoreProductionDock();
+    await reset();
+    return metrics;
+  };
+
+  const runSelectView = async () => {
+    pauseClock();
+    await reset();
+    clickTab(0);
+    clickTab(1);
+    const metrics = {
+      selectedKey: perspectiveDock.selectedKey(),
+      switches: [...switches.current],
+      expanded: perspectiveDock.isExpanded(),
+      selectedAria: getTabs().map(tab => tab.getAttribute('aria-selected'))
+    };
+    await restoreProductionDock();
+    await reset();
+    return metrics;
+  };
+
+  const runIdleCollapse = async () => {
+    pauseClock();
+    await reset();
+    clickTab(0);
+    engine.advance(TOKENS.dockIdle + 0.2);
+    frame();
+    const metrics = { expandedAfterIdle: perspectiveDock.isExpanded() };
+    await restoreProductionDock();
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    clickTab(0);
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.2);
+    const after = engineCounts(engine);
+    const metrics = { before, after, released: released(before, after) };
+    await restoreProductionDock();
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'expand-collapse': await runExpandSelect(),
+    'select-view': await runSelectView(),
+    'idle-collapse': await runIdleCollapse(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="perspective-dock" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="perspective-dock" onRender={harness.onRender}>
+            <PerspectiveDock
+              key={remountKey}
+              switchWindowView={key => { switches.current.push(key); }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function OverdueTriggerStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [state, setState] = useState({ count: 3, active: false, visible: true });
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-overdue-trigger/1', component: 'Overdue Trigger', onResults });
+  const toggles = useRef(0);
+
+  const getButton = () => rootRef.current?.querySelector('#btnOverdueToggle') ?? null;
+  const reset = async () => {
+    toggles.current = 0;
+    flushSync(() => {
+      setState({ count: 3, active: false, visible: true });
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runVisibility = async () => {
+    pauseClock();
+    await reset();
+    const shown = {
+      wrapHidden: rootRef.current?.querySelector('#overdueTriggerWrap')?.classList.contains('hidden'),
+      disabled: getButton()?.disabled,
+      badge: getButton()?.querySelector('.overdue-badge-num')?.textContent
+    };
+    flushSync(() => setState({ count: 0, active: false, visible: false }));
+    await nextTick();
+    const metrics = {
+      shown,
+      hidden: {
+        wrapHidden: rootRef.current?.querySelector('#overdueTriggerWrap')?.classList.contains('hidden'),
+        disabled: getButton()?.disabled
+      }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runToggle = async () => {
+    pauseClock();
+    await reset();
+    const el = getButton();
+    // 组合根经原生监听绑定切换语义；舞台用同一条接线验证按钮可点击
+    el.addEventListener('click', () => { toggles.current += 1; });
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    const metrics = {
+      toggles: toggles.current,
+      pressedShown: el.getAttribute('aria-pressed')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runKeyboard = async () => {
+    pauseClock();
+    await reset();
+    const el = getButton();
+    el.addEventListener('click', () => { toggles.current += 1; });
+    el.focus();
+    dispatchKey(el, 'keydown', 'Enter');
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true }));
+    const metrics = { togglesAfterEnter: toggles.current };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.2);
+    const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    visibility: await runVisibility(),
+    toggle: await runToggle(),
+    keyboard: await runKeyboard(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="overdue-trigger" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="overdue-trigger" onRender={harness.onRender}>
+            <OverdueTrigger
+              key={remountKey}
+              count={state.count}
+              active={state.active}
+              visible={state.visible}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function TagRailStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [railKey, setRailKey] = useState('completed');
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-tag-rail/1', component: 'Tag Rail', onResults });
+  const toggles = useRef([]);
+  const RAIL_CARDS = [
+    { id: 'r1', tagId: 'work' },
+    { id: 'r2', tagId: 'heart' }
+  ];
+  const LABELS = { pending: '今日待办', completed: '今日已完成' };
+
+  const getPane = () => rootRef.current?.querySelector('[data-module="tag-rail"]') ?? null;
+  const reset = async () => {
+    toggles.current = [];
+    railPress.settle(1);
+    flushSync(() => {
+      setRailKey('completed');
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runPress = async () => {
+    pauseClock();
+    await reset();
+    const pane = getPane();
+    pane.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+    engine.advance(0.1);
+    const pressed = railPress.x;
+    pane.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+    engine.advance(0.6);
+    const metrics = {
+      pressedScale: Number(pressed.toFixed(3)),
+      releasedScale: Number(railPress.x.toFixed(3))
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runToggle = async () => {
+    pauseClock();
+    await reset();
+    getPane().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    const clicked = [...toggles.current];
+    getPane().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const metrics = {
+      clicked,
+      keyboardKeepFocus: toggles.current.at(-1),
+      railKeyAfterClick: rootRef.current?.querySelector('[data-rail-key]')?.dataset.railKey,
+      label: getPane()?.getAttribute('aria-label')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.2);
+    const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'press-release': await runPress(),
+    toggle: await runToggle(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="tag-rail" ref={rootRef}>
+      <div className="wb-demo">
+        {mounted ? (
+          <Profiler id="tag-rail" onRender={harness.onRender}>
+            <TagRail
+              key={remountKey}
+              railKey={railKey}
+              label={LABELS[railKey]}
+              cards={RAIL_CARDS}
+              onToggle={keepFocus => {
+                toggles.current.push(keepFocus);
+                setRailKey(key => (key === 'pending' ? 'completed' : 'pending'));
+              }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
   'focus-card': FocusCardStage,
   'base-selection': BaseSelectionStage,
   'number-dial': NumberDialStage,
-  'magical-reveal': MagicalRevealStage
+  'magical-reveal': MagicalRevealStage,
+  tag: TagStage,
+  'tag-rail': TagRailStage,
+  'hold-confirmation': HoldConfirmationStage,
+  'hold-to-complete': HoldToCompleteStage,
+  'hold-to-archive': HoldToArchiveStage,
+  'perspective-dock': PerspectiveDockStage,
+  'overdue-trigger': OverdueTriggerStage
 };
 
-export { BaseButtonStage, FocusCardStage, BaseSelectionStage, NumberDialStage, MagicalRevealStage, pauseClock, restoreClock, REACT_STAGES };
+export {
+  BaseButtonStage,
+  FocusCardStage,
+  BaseSelectionStage,
+  NumberDialStage,
+  MagicalRevealStage,
+  TagStage,
+  TagRailStage,
+  HoldConfirmationStage,
+  HoldToCompleteStage,
+  HoldToArchiveStage,
+  PerspectiveDockStage,
+  OverdueTriggerStage,
+  pauseClock,
+  restoreClock,
+  REACT_STAGES
+};
