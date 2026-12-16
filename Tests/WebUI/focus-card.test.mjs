@@ -1,6 +1,7 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installBrowserStubs, buildFocusList, StubResizeObserver } from './helpers/stub-dom.js';
+import { flush, fakeClock, fire } from './helpers/test-helpers.js';
 
 // Focus Card 行为测试：Seam 为 focusDeck 公开接口（mountFocusCard/registerContainer/
 // setFocused/remeasureTargets/frameRender/exitCards/reset/inspect）与 motion.js 的
@@ -551,10 +552,6 @@ test('退场中刷新且数据已确认移除：不再产生卡片，提交恰�
 
 // —— Hold-to-Complete 确认即提交（注入 execute 替身，业务命令经 record-commits 写入契约） ——
 
-const fire = (el, type, event = {}) => {
-  (el.listeners[type] || []).forEach(fn => fn({ button: 0, key: '', repeat: false, preventDefault() {}, stopPropagation() {}, ...event }));
-};
-
 const holdStore = {
   tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }],
   events: [{ id: 'e0', title: 'A', status: 'open', completedAt: null }, { id: 'e1', title: 'B', status: 'open', completedAt: null }],
@@ -572,6 +569,8 @@ const ruleStore = {
   rules: [{ id: 'r1', title: 'Read', tagId: 'default', status: 'active', schedule: { kind: 'daily' } }]
 };
 const storeBackup = { ...boardState.store };
+// 断言中途失败不把共享 store 泄漏给后续测试（afterEach 兜底恢复）
+afterEach(() => { boardState.store = { ...storeBackup }; });
 
 const freshHoldList = ({ execute, actionAttrs = ['data-hold-complete'], cardIds, store = holdStore, schedule } = {}) => {
   docRoot = installBrowserStubs().docRoot;
@@ -607,18 +606,6 @@ const freshHoldList = ({ execute, actionAttrs = ['data-hold-complete'], cardIds,
   return built;
 };
 
-const flush = () => new Promise(resolve => setImmediate(resolve));
-
-function fakeClock() {
-  const timers = [];
-  const schedule = (callback, delay) => {
-    const timer = { callback, delay, cancelled: false };
-    timers.push(timer);
-    return () => { timer.cancelled = true; };
-  };
-  return { schedule, timers };
-}
-
 test('打卡确认立即提交：阈值瞬间执行命令，反馈窗口后补位退场，提交与退场都完成才收尾渲染', async () => {
   const commands = [];
   let resolveCommit;
@@ -628,7 +615,6 @@ test('打卡确认立即提交：阈值瞬间执行命令，反馈窗口后补�
       return new Promise(resolve => { resolveCommit = resolve; });
     }
   });
-  const flush = () => new Promise(resolve => setImmediate(resolve));
 
   const press = () => fire(built.cards[0].complete, 'pointerdown');
   press();
@@ -653,7 +639,6 @@ test('打卡确认立即提交：阈值瞬间执行命令，反馈窗口后补�
 
 test('明确失败立即恢复：卡片不退场，错误上报并收尾渲染一次', async () => {
   const built = freshHoldList({ execute: () => Promise.reject(new Error('native boom')) });
-  const flush = () => new Promise(resolve => setImmediate(resolve));
 
   fire(built.cards[0].complete, 'pointerdown');
   tick(0.95);
@@ -671,7 +656,6 @@ test('失败晚于退场起点：会话终态化，残项收尾不二次渲染�
       pending[payload.id] = { resolve, reject };
     })
   });
-  const flush = () => new Promise(resolve => setImmediate(resolve));
 
   // e0 先确认，e1 紧随其后确认；e0 的反馈窗口走完、退场弹簧尚在飞行时让 e0 失败。
   fire(built.cards[0].complete, 'pointerdown');
@@ -707,7 +691,6 @@ test('确认后立即卸载仍提交成功：重渲染不取消已发起的提�
       return new Promise(resolve => { resolveCommit = resolve; });
     }
   });
-  const flush = () => new Promise(resolve => setImmediate(resolve));
 
   fire(built.cards[0].complete, 'pointerdown');
   tick(0.95);
@@ -728,7 +711,6 @@ test('A 提交中可确认无关的 B：两张卡各自提交、各自退场', a
       return Promise.resolve();
     }
   });
-  const flush = () => new Promise(resolve => setImmediate(resolve));
 
   fire(built.cards[0].complete, 'pointerdown');
   tick(0.95);

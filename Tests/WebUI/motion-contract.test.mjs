@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMotionEngine, TOKENS } from '../../WebUI/modules/motion.js';
+import { engine0 } from './helpers/test-helpers.js';
 
 // 可控时间驱动：advance 按 1/30 帧切片推进模拟时间，不依赖真实帧率。
-const engine0 = () => createMotionEngine();
 
 test('acquire 初始化运动状态，句柄暴露只读的值、速度与目标', () => {
   const motion = engine0();

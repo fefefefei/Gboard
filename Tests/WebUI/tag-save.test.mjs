@@ -1,18 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { flush, fakeClock } from './helpers/test-helpers.js';
 import { createTagWrites, tagRemovedFrom, tagWrittenIn } from '../../WebUI/modules/tag-save.js';
-
-const flush = () => new Promise(resolve => setImmediate(resolve));
-
-function fakeClock() {
-  const timers = [];
-  const schedule = (callback, delay) => {
-    const timer = { callback, delay, cancelled: false, fire: async () => { if (!timer.cancelled) await callback(); } };
-    timers.push(timer);
-    return () => { timer.cancelled = true; };
-  };
-  return { schedule, timers };
-}
 
 test('a confirmed tag write submits once with the same identity and settles as committed', async () => {
   const clock = fakeClock();

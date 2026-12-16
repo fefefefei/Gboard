@@ -1,21 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { flush, fakeClock } from './helpers/test-helpers.js';
 import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, recordRestoredIn, archiveClearedIn } from '../../WebUI/modules/record-commits.js';
 
 // Record 提交写入契约测试：Seam 为 createRecordCommits 公开接口（注入 execute/schedule 替身，
 // 时钟为外部边界）。观察确认即提交、同记录重复拦截、无关记录并行、明确失败/结果未知与核对重发。
-
-const flush = () => new Promise(resolve => setImmediate(resolve));
-
-function fakeClock() {
-  const timers = [];
-  const schedule = (callback, delay) => {
-    const timer = { callback, delay, cancelled: false };
-    timers.push(timer);
-    return () => { timer.cancelled = true; };
-  };
-  return { schedule, timers };
-}
 
 test('确认即提交：send 恰一次携带命令与载荷，成功回调恰一次', async () => {
   const clock = fakeClock();

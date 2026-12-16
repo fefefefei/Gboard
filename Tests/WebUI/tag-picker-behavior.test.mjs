@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installBrowserStubs, StubElement, StubResizeObserver } from './helpers/stub-dom.js';
-import { createMotionEngine } from '../../WebUI/modules/motion.js';
+import { engine0, flush } from './helpers/test-helpers.js';
+import { f2 } from '../../WebUI/modules/motion.js';
 
 // Tag Picker 行为测试：Seam 为 tag-picker.js 公开导出（renderTagPickerSection /
 // createTagGestureCore）、view-effects 的 viewDisposers、board-client 的 client 与
@@ -75,13 +76,13 @@ connectNativeState({
   setTheme() {}, setReducedMotion() {}, stopHotkeyRecording() {}
 });
 
-const engine0 = (reduceMotion = false) => createMotionEngine({ reduceMotion });
 const CUSTOM_TAG = { id: 'health', color: '#34C759', icon: 'activity' };
-const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 const stubEvent = (type, props = {}) => ({
   type, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...props
 });
 const requestsOf = command => fake.requests.filter(item => item.command === command);
+// 轨道槽位落位坐标由布局常量推导，不写像素字面量
+const slotTranslate = index => `0 ${f2(TAG_PICKER.padY + index * (TAG_PICKER.size + TAG_PICKER.gap))}px`;
 
 const makeDraft = tagId => {
   let current = tagId;
@@ -320,7 +321,7 @@ test('轨道布局弹簧：新 Tag 从插入位置进入并稳定落位，重复
   mountSection('default');
   engine.advance(4);
   let pills = pillsOf();
-  assert.equal(pills.health.style.translate, '0 48.00px', '第二个 Tag 稳定落在 index*stride+padY');
+  assert.equal(pills.health.style.translate, slotTranslate(1), '第二个 Tag 稳定落在 index*stride+padY');
 
   boardState.store = {
     ...boardState.store,
@@ -334,8 +335,8 @@ test('轨道布局弹簧：新 Tag 从插入位置进入并稳定落位，重复
   assert.equal(pills.writing.style.translate, midFlight, '重复同步不重启运动（同瞬间值不变）');
   engine.advance(4);
   pills = pillsOf();
-  assert.equal(pills.writing.style.translate, '0 88.00px', '新 Tag 稳定落位');
-  assert.equal(pills.health.style.translate, '0 48.00px', '既有 Tag 目标不变');
+  assert.equal(pills.writing.style.translate, slotTranslate(2), '新 Tag 稳定落位');
+  assert.equal(pills.health.style.translate, slotTranslate(1), '既有 Tag 目标不变');
 });
 
 test('环形轨道滚动的运动中重排：渲染位置零跳变且速度保持连续', () => {

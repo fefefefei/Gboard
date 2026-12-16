@@ -208,4 +208,4 @@ function renderHoldToArchiveBtnHtml({ id = '', attrs = '', label = '归档至 Ar
   return renderHoldConfirmBtnHtml({ variant: 'archive', label, attrs: `${id ? `id="${id}"` : ''} ${attrs}` });
 }
 
-export { createHoldConfirmCore, mountHoldConfirm, renderHoldConfirmBtnHtml, bindHoldConfirmBtn, renderHoldToArchiveBtnHtml };
+export { createHoldConfirmCore, mountHoldConfirm, renderHoldConfirmBtnHtml, bindHoldConfirmBtn, renderHoldToArchiveBtnHtml, HOLD_SECONDS, CONFETTI_FEEDBACK_SECONDS, PLAIN_FEEDBACK_SECONDS };

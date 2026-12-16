@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installBrowserStubs } from './helpers/stub-dom.js';
+import { engine0 } from './helpers/test-helpers.js';
 
 // Hold Confirmation 共享行为测试：Seam 为 createHoldConfirmCore / mountHoldConfirm /
 // bindHoldConfirmBtn 公开接口与注入 motion 引擎的可控时间（engine.advance）。
@@ -9,9 +10,6 @@ import { installBrowserStubs } from './helpers/stub-dom.js';
 installBrowserStubs();
 
 const holdConfirm = await import('../../WebUI/modules/hold-confirm.js');
-const { createMotionEngine } = await import('../../WebUI/modules/motion.js');
-
-const engine0 = () => createMotionEngine();
 
 test('阈值前松开即取消：不触发确认，进度回到空，运动资源无残留，可再次长按', () => {
   const motion = engine0();

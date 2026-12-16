@@ -272,7 +272,7 @@ export function buildFocusList({ root, listKey = 'overview-pending', cardIds = [
     list.appendChild(card);
     return { card, head, more, edit };
   });
-    scroller.appendChild(list);
+  scroller.appendChild(list);
   if (root) root.appendChild(scroller);
   return { scroller, list, cards };
 }

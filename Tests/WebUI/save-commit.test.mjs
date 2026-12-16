@@ -1,18 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { flush, fakeClock } from './helpers/test-helpers.js';
 import { createSaveCommit } from '../../WebUI/modules/save-commit.js';
-
-const flush = () => new Promise(resolve => setImmediate(resolve));
-
-function fakeClock() {
-  const timers = [];
-  const schedule = (callback, delay) => {
-    const timer = { callback, delay, cancelled: false, fire: async () => { if (!timer.cancelled) await callback(); } };
-    timers.push(timer);
-    return () => { timer.cancelled = true; };
-  };
-  return { schedule, timers };
-}
 
 test('a confirmed save starts one submission immediately and settles as committed', async () => {
   const clock = fakeClock();

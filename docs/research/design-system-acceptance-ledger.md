@@ -17,7 +17,7 @@
 | 8 | 快速连续切换直达最后有效目标 | #92 #101 #102 #104 #105 #106 | 各套件 A→B→C→A 连续打断用例 | 组 1/5/2/8/7 |
 | 9 | 重开同控件时旧延迟反馈不打断 | #92 #102 #104 | 转换作用域 after：A→B→A→B 失效回调用例 | 组 1/2/8 |
 | 10 | 重复同步相同状态界面稳定 | #95 #101 #106 #92 | 「重复同步不重播」「重复目标幂等」用例 | 组 9/5/7 |
-| 11 | Focus Card 刷新/重排/缩放/分栏保持连续 | #103 | focus-card.test 22 条（身份迁移/退场接续恰一次） | 组 2 |
+| 11 | Focus Card 刷新/重排/缩放/分栏保持连续 | #103 | focus-card.test 32 条（身份迁移/退场接续恰一次 + 快速换栏回归） | 组 2 |
 | 12 | 关闭编辑器后旧手势不占光标键盘 | #106 #104 #97 | 光标锁定生命周期成对释放；提交独立于组件生命周期用例 | 组 7/8/6 |
 | 13 | 呼出/退回可反向、缩放在设计范围内 | #93 | BoardPresentationTransitionTests 10 条（双向 C¹/120ms/范围） | 组 11 |
 | 14 | 减弱动态效果保留反馈与打断、无过冲 | #92–#106 全线 | 各套件减弱动效专项用例；引擎临界阻尼契约 | 各组（标注 RM） |
@@ -57,7 +57,7 @@
 - [ ] 打卡/归档反馈途中刷新：反馈不截断，退场完成、补位平滑、提交恰一次（#103）
 - [ ] 退场途中日历同步仍含该记录（advancePreviewDay 竞态）：卡片不复活，退场完成即收口（#103）
 - [ ] 快速连续换栏 A→B→A：在途下落层不残留、不二次下落（#103）
-- [ ] 键盘 Tab/Enter/Space 聚焦与动作、Esc 关闭次级视图回归（#102/#103）
+- [ ] 键盘：卡片动作按钮（完成打卡/归档/编辑）可经键盘聚焦并用 Space/Enter 激活（长按确认恰一次）、Esc 关闭次级视图回归（#102/#103）。已知缺口：Focus Card 展开/收起本身无键盘路径（main 上既有，不属本票范围）
 - [ ] RM + 上述重复：无过冲、无多余位移，交互权与即时反馈保留（#102/#103）
 - [ ] Inspector 遥测显示 expand-card/collapse-card/column-fall 标签（#102）
 
@@ -152,7 +152,7 @@
 - [ ] ⌥点击（DEBUG）命中链：resize 带与网页热区边界与改动前一致
 
 ### 组 13 · 展示环境（dev 页面，preview.py → /dev/showcase.html）
-- [ ] 术语表 14 个统一交互组件逐一可按名称定位并复现变体（#96）
+- [ ] 术语表 13 个统一交互组件 + Tag（14 个词条）逐一可按名称定位并复现变体（#96）
 - [ ] rail 途中反向/连续打断 ×4 脚本：superseded/completed 日志正确（#96）
 - [ ] 暂停：clock 停、弹簧 250ms 不动；逐步推进一次恰 +1/30s；恢复 1×（#96）
 - [ ] 重置后旧脚本不生效（ disposed 日志，无迟到反向）（#96）
@@ -205,7 +205,7 @@
 | 跨端令牌 | `design_tokens.py --self-test` + `tokens/generated-drift`（不可进基线，只能重新生成修复） | #91 自测「radius change reaches css and swift」「drift fails on stale output」；手改产物 → exit 1 实测 |
 | 契约覆盖 | `contracts/motion-contract-coverage`：采用方=源码 `.acquire(` 扫描，覆盖=测试文件导入推导，无手工清单 | #92 负样例；#105 后三控件进覆盖，检查器 0 基线 PASS |
 | 发行包隔离 | `webui_resources.py --self-test`（5 条清单契约）+ `verify-source.py <bundle>` 逐字节校验 | #107 复测：打包 61 文件 0 个 dev/palette/preview.css；注入 dev 文件 → `Unexpected packaged resources` exit 1 |
-| 行为测试 | `node --test Tests/WebUI/*.test.mjs`（unit/ci 恒入）+ XCTest 按改动面 | #107 交付态：WebUI 297/297、XCTest 92/92（含 #107 新增 13 条：giveUp 终态化 ×2、bell ×4、礼花帧驱动 ×1、stub 契约 ×5、registry 邻接推导 ×1） |
-| 动效契约 | `Tests/WebUI/motion-contract.test.mjs` 30 条（C⁰/C¹/幂等/失效回调/范围/减弱动效/可控时间） | #92/#95/#101/#102/#104/#105 各票扩展均随套件绿 |
+| 行为测试 | `node --test Tests/WebUI/*.test.mjs`（unit/ci 恒入）+ XCTest 按改动面 | #107 交付态：WebUI 297/297，评审修复合入后 309/309（新增 12 条：门禁/契约/回归用例）；XCTest 92/92（含 #107 新增 13 条：giveUp 终态化 ×2、bell ×4、礼花帧驱动 ×1、stub 契约 ×5、registry 邻接推导 ×1） |
+| 动效契约 | `Tests/WebUI/motion-contract.test.mjs` 33 条（C⁰/C¹/幂等/失效回调/范围与越界钳制/减弱动效/可控时间；961ea2f 为 31，评审修复 +2） | #92/#95/#101/#102/#104/#105 各票扩展均随套件绿 |
 
 未处置覆盖缺口：无（首版规则中语义模糊的 `motion/custom-raf-or-delay`、`dup/*` 未启用——自建 rAF 与重复入口已随迁移实际清零并以测试钉住，见盘点 §8.1；语义相似性按规格留评审）。

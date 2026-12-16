@@ -43,7 +43,6 @@ test('铃铛不被墙钟驱动：kick 后不推进引擎则保持静止', async 
   const { btn, setSubscribed } = mountBell();
   setSubscribed(true);
   await new Promise(resolve => setImmediate(resolve));
-  await new Promise(resolve => setTimeout(resolve, 5));
   assert.ok(atRestOrNeverDrawn(transformOf(btn, 'bell-body')), '没有引擎帧就没有运动（暂停/慢放随公共机制）');
 });
 

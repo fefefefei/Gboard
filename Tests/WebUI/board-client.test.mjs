@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { flush } from './helpers/test-helpers.js';
 import { createBoardClient } from '../../WebUI/modules/board-client.js';
 
 const empty = () => ({ tags: [{ id: 'default', color: '#8E8E93', icon: 'circle' }], rules: [], events: [], prefs: { theme: 'system', archivePurgeDays: 0 } });
@@ -280,7 +281,6 @@ test('archiving a forecast keeps its Rule active and finds the next available da
 });
 
 const nativeSnapshot = events => ({ ...empty(), events, buckets: { overviewPending: [], overviewCompleted: [], overdue: [], plansRules: [], plansEvents: [], archiveRecords: [], archiveCompleted: [] } });
-const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('duplicate delivery of the same save request keeps one record with the final fields', async () => {
   const client = createBoardClient({ store: empty(), clock: () => new Date('2026-12-03T10:00:00') });

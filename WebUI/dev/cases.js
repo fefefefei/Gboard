@@ -9,7 +9,7 @@ import { renderOverview } from '../modules/overview.js';
 import { focusDeck, mountFocusCard } from '../modules/focus-card.js';
 import { mountPerspectiveDock, perspectiveDock } from '../modules/perspective-dock.js';
 import { updateTopBarUI } from '../modules/desktop-board.js';
-import { renderHoldConfirmBtnHtml, bindHoldConfirmBtn } from '../modules/hold-confirm.js';
+import { renderHoldConfirmBtnHtml, bindHoldConfirmBtn, HOLD_SECONDS, CONFETTI_FEEDBACK_SECONDS, PLAIN_FEEDBACK_SECONDS } from '../modules/hold-confirm.js';
 import { createNumberDial } from '../modules/number-dial.js';
 import { createAnalogClock, mountAnalogClock, renderAnalogClock } from '../modules/analog-clock.js';
 import { mountScheduleFields, renderScheduleFields } from '../modules/alert-switch.js';
@@ -23,21 +23,15 @@ import { mountSegmented, mountToggleSwitch, renderToggleSwitchHtml } from '../mo
 
 const pointer = (type, target) => target.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true }));
 
+// 视角坞演示结构与生产 index.html 同构：概览与视角坞两个用例共用，避免手抄漂移
+const VIEW_DOCK_HTML = `
+      ${VIEW_DOCK_HTML}`;
+
+
 function mountOverview(stage, ctx) {
   stage.innerHTML = `
     <div class="sc-board-frame">
-      <header class="sc-overview-topbar">
-        <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
-          <div id="viewDockBg" class="view-dock-bg"></div>
-          <div id="viewDockMask" class="view-dock-mask">
-            <div id="viewDockTrack" class="view-dock-track">
-              <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
-              <div id="viewInd" class="view-indicator"></div>
-              <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
-            </div>
-          </div>
-        </div>
-      </header>
+      <header class="sc-overview-topbar">${VIEW_DOCK_HTML}</header>
       <div class="window-viewport"></div>
     </div>`;
   const viewport = stage.querySelector('.window-viewport');
@@ -105,7 +99,7 @@ function mountHold(stage, ctx) {
       <div class="sc-demo-cell">${renderHoldConfirmBtnHtml({ variant: 'complete', label: '长按确认（禁用）' })}
         <span class="sc-demo-label">disabled</span></div>
     </div>
-    <p class="sc-log-note">对照三类领域反馈：打卡播放 Tag 色礼花（反馈窗口 540ms），归档/停用与永久清理保持中性/警示反馈（120ms）。阈值（0.8s）前松开即取消，达到阈值立即按操作身份提交，反馈窗口结束后才退场收尾。提交为演示桩，不写任何数据。</p>`;
+    <p class="sc-log-note">对照三类领域反馈：打卡播放 Tag 色礼花（反馈窗口 ${Math.round(CONFETTI_FEEDBACK_SECONDS * 1000)}ms），归档/停用与永久清理保持中性/警示反馈（${Math.round(PLAIN_FEEDBACK_SECONDS * 1000)}ms）。阈值（${HOLD_SECONDS}s）前松开即取消，达到阈值立即按操作身份提交，反馈窗口结束后才退场收尾。提交为演示桩，不写任何数据。</p>`;
   const buttons = [...stage.querySelectorAll('.hold-done-btn')];
   // 变体与提交命令都读生产属性 data-hold-usage，不再按样式类分叉识别
   const commandOf = btn => ({ complete: 'completeEvent', archive: 'archiveRecord', danger: 'purgeRecord / purgeArchive' })[btn.dataset.holdUsage] || 'unknown';

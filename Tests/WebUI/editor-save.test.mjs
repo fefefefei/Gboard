@@ -1,18 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { flush, fakeClock } from './helpers/test-helpers.js';
 import { saveWrittenIn, startEditorSave } from '../../WebUI/modules/editor-save.js';
-
-const flush = () => new Promise(resolve => setImmediate(resolve));
-
-function fakeClock() {
-  const timers = [];
-  const schedule = (callback, delay) => {
-    const timer = { callback, delay, cancelled: false, fire: async () => { if (!timer.cancelled) await callback(); } };
-    timers.push(timer);
-    return () => { timer.cancelled = true; };
-  };
-  return { schedule, timers };
-}
 
 function harness({ send, verify } = {}, { editorOpen = () => true } = {}) {
   const clock = fakeClock();
@@ -84,8 +73,8 @@ test('a definite failure restores editing with the native error and allows an im
 test('an unknown result after timeout verification surfaces an unconfirmed feedback', async () => {
   const { observed, start, clock } = harness({ verify: async () => { throw new Error('lost'); } });
   start();
-  await clock.timers[0].fire();
-  await clock.timers[1].fire();
+  await clock.fireNext(); // 首次尝试回复超时 → verify 抛错（结果未知）→ 自动重发
+  await clock.fireNext(); // 重发尝试同样超时且核验不可得 → 判结果未知
   assert.deepEqual(observed.errors, ['保存结果未确认']);
   assert.deepEqual(observed.busy, [true, false]);
 });
@@ -93,7 +82,7 @@ test('an unknown result after timeout verification surfaces an unconfirmed feedb
 test('a timeout resolves through the authoritative snapshot without disturbing the editor', async () => {
   const { observed, start, clock } = harness({ verify: async () => true });
   start();
-  await clock.timers[0].fire();
+  await clock.fireNext(); // 回复超时 → 权威快照核验为已写入
   assert.deepEqual(observed.navigations, ['overview']);
   assert.deepEqual(observed.errors, []);
   assert.deepEqual(observed.busy, [true, false]);
@@ -132,8 +121,8 @@ test('an edit lost in flight with stale snapshot values is not reported committe
     onBusyChange: busy => observed.busy.push(busy),
     schedule: clock.schedule
   });
-  await clock.timers[0].fire();
-  await clock.timers[1].fire();
+  await clock.fireNext(); // 首次尝试回复超时 → 核验为未写入 → 自动重发
+  await clock.fireNext(); // 重发尝试再次核验为未写入 → 明确失败
   assert.deepEqual(observed.navigations, [], '编辑未落库不得报告 committed 并导航离开');
   assert.deepEqual(observed.errors, ['保存失败'], '核验为未写入时明确失败并保留草稿');
   assert.deepEqual(observed.busy, [true, false]);
@@ -156,7 +145,7 @@ test('an edit lost in flight but present in the authoritative snapshot still com
     onBusyChange: () => {},
     schedule: clock.schedule
   });
-  await clock.timers[0].fire();
+  await clock.fireNext(); // 回复超时 → 权威快照核验为已写入
   assert.deepEqual(observed.navigations, ['plans'], '已写入但未收到回复时核验成功并照常导航');
   assert.deepEqual(observed.errors, []);
 });

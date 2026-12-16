@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installBrowserStubs, StubElement, StubResizeObserver } from './helpers/stub-dom.js';
+import { flush, fire } from './helpers/test-helpers.js';
 
 // Archive Box 永久清理测试：Seam 为 renderArchiveView 公开接口（注入 execute 替身）与
 // 可控时间。观察确认即提交、反馈窗口后补位退场、失败恢复。
@@ -31,9 +32,6 @@ connectNativeState({
 const tick = seconds => {
   engine.advance(seconds);
   focusCard.focusDeck.frameRender();
-};
-const fire = (el, type, event = {}) => {
-  (el.listeners[type] || []).forEach(fn => fn({ button: 0, key: '', repeat: false, preventDefault() {}, stopPropagation() {}, ...event }));
 };
 
 const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done' } = {}) => {
@@ -79,7 +77,7 @@ test('归档箱清理确认即提交：阈值瞬间执行命令，反馈窗口�
     tick(0.2);
     assert.equal(viewState.confirmFeedbacks, 1, '反馈窗口走完但提交未终结时反馈保持');
     resolvePurge();
-    await new Promise(resolve => setImmediate(resolve));
+    await flush();
     // 替身已解析 innerHTML：整箱补位退场真实播放，给足弹簧收敛时间。
     tick(0.6);
     assert.equal(viewState.confirmFeedbacks, 0, '提交与退场都完成后确认反馈计数归零');
@@ -108,7 +106,7 @@ test('清理失败晚于退场起点：会话终态化，残项收尾不重复�
     assert.equal(focusCard.focusDeck.hasPendingExits(), true, '警示反馈窗口走完已开始退场');
 
     rejectPurge(new Error('late purge boom'));
-    await new Promise(resolve => setImmediate(resolve));
+    await flush();
     assert.match(ui.lastAction, /error:late purge boom/);
     assert.equal(viewState.confirmFeedbacks, 1, '只扣减清理会话自己的反馈');
 
@@ -125,7 +123,7 @@ test('清理明确失败立即恢复：错误上报，不进入退场', async ()
   try {
     fire(purge, 'pointerdown');
     tick(0.95);
-    await new Promise(resolve => setImmediate(resolve));
+    await flush();
     assert.match(ui.lastAction, /error:purge denied/);
     assert.equal(focusCard.focusDeck.hasPendingExits(), false, '失败的清理不退场');
     assert.equal(viewState.confirmFeedbacks, 0, '失败后确认反馈计数归零');
@@ -150,7 +148,7 @@ test('重渲染丢弃旧清理挂载：销毁在途挂载，提交结算即收�
 
     freshArchive({ execute, inactiveId: 'teardown-b', historyId: 'done-b' });
     resolvePurge();
-    await new Promise(resolve => setImmediate(resolve));
+    await flush();
     assert.equal(viewState.confirmFeedbacks, 0, '挂载销毁后提交结算即收口，过期反馈回调不再触达旧闭包');
     tick(2);
     assert.equal(viewState.confirmFeedbacks, 0, '旧反馈窗口走完也不产生第二次收口');
@@ -177,7 +175,7 @@ test('提交中重渲染后再长按：提交实例跨渲染存活，反馈计�
     assert.equal(viewState.confirmFeedbacks, 1, '同一提交在途时再次确认不叠加反馈计数');
 
     resolvePurge();
-    await new Promise(resolve => setImmediate(resolve));
+    await flush();
     tick(0.6);
     assert.equal(viewState.confirmFeedbacks, 0, '提交解析后反馈计数归零');
   } finally {

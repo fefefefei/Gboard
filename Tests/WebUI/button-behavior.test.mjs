@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMotionEngine } from '../../WebUI/modules/motion.js';
+import { engine0 } from './helpers/test-helpers.js';
 import { ICONS } from '../../WebUI/modules/icons.js';
 import { readFile } from 'node:fs/promises';
 import { createButtonCore, mountButton, buttonHtml } from '../../WebUI/modules/button.js';
 
 // 可控时间驱动：与 motion-contract 套件同一积分路径，advance 按 1/30s 帧切片推进。
-const engine0 = () => createMotionEngine();
 
 test('按压反馈从静止缩放收敛到按压目标', () => {
   const motion = engine0();
