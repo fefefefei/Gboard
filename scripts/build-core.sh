@@ -126,11 +126,20 @@ verify_signature() {
 
 verify_bundle() {
     verify_signature "$1"
-    if [[ "${GBOARD_WEBUI_SOURCE:-legacy}" == "vite" ]]; then
-        python3 "$project_dir/scripts/verify-vite-bundle.py" "$1/Contents/Resources/WebUI"
-    else
-        python3 "$project_dir/scripts/verify-source.py" "$1/Contents/Resources/WebUI"
+    python3 "$project_dir/scripts/verify-vite-bundle.py" "$1/Contents/Resources/WebUI"
+}
+
+# Vite 依赖自举：已安装依赖缺失或旧于锁文件（含首次克隆）时按 package-lock.json 安装，主线无需手工 npm install。
+ensure_webui_deps() {
+    local install=""
+    [[ -x "$project_dir/node_modules/.bin/vite" ]] || install=1
+    [[ "$project_dir/package-lock.json" -nt "$project_dir/node_modules/.package-lock.json" ]] && install=1
+    if [[ -z "$install" ]]; then return 0; fi
+    if ! command -v npm >/dev/null 2>&1; then
+        printf 'Missing npm. Install Node.js 20.19+ first (brew install node).\n' >&2
+        return 1
     fi
+    (cd "$project_dir" && npm ci --no-audit --no-fund)
 }
 
 gboard_pids() { /usr/bin/pgrep -x Gboard || true; }

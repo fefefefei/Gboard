@@ -9,7 +9,7 @@ build_dev_app() {
 }
 
 refresh_dev_resources() {
-    python3 "$project_dir/scripts/webui_resources.py" "$dev_app/Contents/Resources/WebUI"
+    /bin/bash "$project_dir/scripts/package-webui-vite.sh" "$dev_app/Contents/Resources/WebUI" Debug
 }
 
 sign_dev_app() {
@@ -44,9 +44,9 @@ run_dev() {
     dev_binary="$dev_app/Contents/MacOS/Gboard"
     if [[ "$#" -gt 1 ]]; then printf 'Usage: bash scripts/run-dev.sh [--no-build]\n' >&2; return 1; fi
     case "${1:-}" in
+        # 完整构建的 postBuildScript 已打包 Vite 产物；仅 --no-build 需要单独刷新 WebUI
         "") build_dev_app ;;
-        --no-build)
-            ;;
+        --no-build) refresh_dev_resources ;;
         *) printf 'Usage: bash scripts/run-dev.sh [--no-build]\n' >&2; return 1 ;;
     esac
     if [[ ! -x "$dev_binary" ]]; then
@@ -54,7 +54,6 @@ run_dev() {
         return 1
     fi
     require_development_identity
-    refresh_dev_resources
     sign_dev_app
     quit_running_dev_app
     launch_dev_app

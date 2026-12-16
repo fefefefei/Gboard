@@ -16,10 +16,9 @@ if ! command -v node >/dev/null 2>&1; then
     printf 'Missing node. Install Node.js 20.19+ first (brew install node).\n' >&2
     exit 1
 fi
-if [[ ! -x node_modules/.bin/vite ]]; then
-    printf 'Missing Vite dependencies. Run npm install in %s first.\n' "$project_dir" >&2
-    exit 1
-fi
+# 首次启动按锁文件自举 Vite 依赖，根目录入口对维护者与 Agent 都是一步到位。
+source "$project_dir/scripts/build-core.sh"
+ensure_webui_deps
 
 port=5173
 host=127.0.0.1
