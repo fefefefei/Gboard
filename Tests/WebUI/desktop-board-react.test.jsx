@@ -11,7 +11,7 @@ import { mountFocusCard } from '../../WebUI/modules/focus-card.js';
 
 let page = null;
 mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
-const mount = (overdue = { count: 0, active: false, visible: false }) => {
+const mount = (overdue = { count: 0, active: false, visible: false }, extra = {}) => {
   document.documentElement.style.setProperty('--perspective-size', '16px');
   const container = document.createElement('main');
   document.body.appendChild(container);
@@ -20,10 +20,14 @@ const mount = (overdue = { count: 0, active: false, visible: false }) => {
   const render = props => act(() => {
     root.render(<DesktopBoard
       overdue={props.overdue}
+      activeView={props.activeView}
+      onOverdue={props.onOverdue}
+      onNew={props.onNew}
+      onSettings={props.onSettings}
       switchWindowView={key => switched.push(key)}
     />);
   });
-  render({ overdue });
+  render({ overdue, ...extra });
   page = {
     container,
     switched,
@@ -66,6 +70,20 @@ describe('Desktop Board React 外壳', () => {
     expect(button.disabled).toBe(false);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(button.querySelector('.overdue-badge-num')?.textContent).toBe('2');
+  });
+
+  test('顶栏按钮经原生 click 激活并通过 props 投影当前视角', () => {
+    const calls = [];
+    const { container, render } = mount(undefined, {
+      onNew: () => calls.push('new'),
+      onSettings: () => calls.push('settings')
+    });
+    act(() => { container.querySelector('#btnToolNew').click(); });
+    act(() => { container.querySelector('#btnToolSettings').click(); });
+    expect(calls).toEqual(['new', 'settings']);
+    render({ overdue: { count: 0, active: false, visible: false }, activeView: 'editor' });
+    expect(container.querySelector('#btnToolNew')?.classList.contains('active-tool')).toBe(true);
+    expect(container.querySelector('#btnToolSettings')?.classList.contains('active-tool')).toBe(false);
   });
 
   test('卸载释放：视角坞与顶栏按钮句柄回到基线', () => {

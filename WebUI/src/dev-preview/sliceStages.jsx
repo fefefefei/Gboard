@@ -2853,15 +2853,18 @@ function EventEditorStage({ onResults, ref }) {
 
 function DesktopBoardStage({ onResults, ref }) {
   const rootRef = useRef(null);
-  const boardRef = useRef(null);
   const switched = useRef([]);
   const [mounted, setMounted] = useState(true);
   const [remountKey, setRemountKey] = useState(0);
+  const [activeView, setActiveView] = useState('overview');
+  const [overdue, setOverdue] = useState({ count: 0, active: false, visible: false });
   const harness = useStageHarness({ schema: 'gboard-workbench-desktop-board/1', component: 'Desktop Board', onResults });
   const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   const reset = async () => {
     switched.current = [];
     flushSync(() => {
+      setActiveView('overview');
+      setOverdue({ count: 0, active: false, visible: false });
       setMounted(true);
       setRemountKey(key => key + 1);
     });
@@ -2889,14 +2892,16 @@ function DesktopBoardStage({ onResults, ref }) {
     pauseClock();
     await reset();
     flushSync(() => {
-      boardRef.current?.syncOverdue({ count: 2, active: true, visible: true });
+      setOverdue({ count: 2, active: true, visible: true });
+      setActiveView('overdue');
     });
     const button = rootRef.current.querySelector('#btnOverdueToggle');
     const wrap = rootRef.current.querySelector('#overdueTriggerWrap');
     const metrics = {
       visible: !wrap.classList.contains('hidden'),
       pressed: button.getAttribute('aria-pressed'),
-      count: button.querySelector('.overdue-badge-num')?.textContent
+      count: button.querySelector('.overdue-badge-num')?.textContent,
+      newActive: rootRef.current.querySelector('#btnToolNew')?.classList.contains('active-tool')
     };
     await reset();
     return metrics;
@@ -2945,7 +2950,11 @@ function DesktopBoardStage({ onResults, ref }) {
           <Profiler id="desktop-board" onRender={harness.onRender}>
             <DesktopBoard
               key={remountKey}
-              ref={boardRef}
+              activeView={activeView}
+              overdue={overdue}
+              onOverdue={harness.countAction}
+              onNew={harness.countAction}
+              onSettings={harness.countAction}
               switchWindowView={key => switched.current.push(key)}
             />
           </Profiler>
