@@ -275,6 +275,16 @@ fieldset.wb-controls {
   max-height: none;
 }
 
+.wb-demo-overview {
+  display: flex;
+  height: 440px;
+}
+
+.wb-demo-overview > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .wb-stage .wb-row,
 .wb-probe .wb-row {
   margin-top: 8px;

@@ -22,6 +22,7 @@ import { MagicalReveal } from '../components/MagicalReveal.jsx';
 import { NumberDial } from '../components/NumberDial.jsx';
 import { OverdueBoard } from '../components/OverdueBoard.jsx';
 import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
+import { Overview } from '../components/Overview.jsx';
 import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
 import { Plans } from '../components/Plans.jsx';
 import { mountTagSlot, Tag } from '../components/Tag.jsx';
@@ -2947,6 +2948,157 @@ function DesktopBoardStage({ onResults, ref }) {
   );
 }
 
+function OverviewStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const overviewRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const [activeCol, setActiveCol] = useState('pending');
+  const activeColRef = useRef(activeCol);
+  const actionCount = useRef(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-overview/1', component: 'Overview', onResults });
+  const PENDING = [
+    { id: 'e1', record: { id: 'e1', title: '早间服药', note: '饭后 15 分钟', kind: 'adhoc', status: 'open', tagId: 'health' }, context: 'overview' },
+    { id: 'e4', record: { id: 'e4', title: '整理书桌走线', note: '贴魔术贴扎带', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' }
+  ];
+  const COMPLETED = [
+    { id: 'e0', record: { id: 'e0', title: '已完成事项', kind: 'adhoc', status: 'completed', completedAt: '2026-12-02T09:00:00', tagId: 'work' }, context: 'overview' }
+  ];
+  const setColumn = col => {
+    activeColRef.current = col;
+    flushSync(() => setActiveCol(col));
+  };
+  const reset = async () => {
+    activeColRef.current = 'pending';
+    actionCount.current = 0;
+    flushSync(() => {
+      setActiveCol('pending');
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+  const runColumns = async () => {
+    pauseClock();
+    await reset();
+    const metrics = {
+      railKey: rootRef.current.querySelector('[data-list="overview-rail"]')?.dataset.railKey,
+      railLabel: rootRef.current.querySelector('[data-module="tag-rail"]')?.getAttribute('aria-label'),
+      detailIds: [...rootRef.current.querySelectorAll('[data-list="overview-detail"] [data-card-id]')].map(node => node.dataset.cardId),
+      title: rootRef.current.querySelector('.subview-title')?.textContent
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runFocus = async () => {
+    pauseClock();
+    await reset();
+    fireClick(rootRef.current.querySelector('[data-card-id="e1"] .ex-head'));
+    for (let i = 0; i < 60; i += 1) frame();
+    const focused = rootRef.current.querySelector('[data-card-id="e1"]');
+    const other = rootRef.current.querySelector('[data-card-id="e4"]');
+    const metrics = {
+      expanded: focused.dataset.expExpanded === 'true',
+      recessed: other.dataset.expRecessed === 'true',
+      actionsVisible: Number(focused.querySelector('[data-card-actions]')?.style.opacity || 0) > 0.25
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runColumnsSwitch = async () => {
+    pauseClock();
+    await reset();
+    fireClick(rootRef.current.querySelector('[data-module="tag-rail"]'));
+    const switched = {
+      activeCol: activeColRef.current,
+      title: rootRef.current.querySelector('.subview-title')?.textContent,
+      cards: [...rootRef.current.querySelectorAll('[data-list="overview-detail"] [data-card-id]')].map(node => node.dataset.cardId)
+    };
+    for (let i = 0; i < 90; i += 1) frame();
+    fireClick(rootRef.current.querySelector('[data-module="tag-rail"]'));
+    const returned = { activeCol: activeColRef.current };
+    for (let i = 0; i < 90; i += 1) frame();
+    await reset();
+    return { switched, returned };
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    fireClick(rootRef.current.querySelector('[data-card-id="e1"] .ex-head'));
+    for (let i = 0; i < 40; i += 1) frame();
+    const metrics = { expanded: rootRef.current.querySelector('[data-card-id="e1"]')?.dataset.expExpanded === 'true' };
+    engine.setReduceMotion(false);
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(rootRef.current.querySelector('[data-card-id="e1"] .ex-head'));
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.3);
+    const after = engineCounts(engine);
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return { before, after, released: released(before, after) };
+  };
+
+  const runCases = async () => ({
+    'two-columns': await runColumns(),
+    'focus-continuity': await runFocus(),
+    'column-switch': await runColumnsSwitch(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="overview" ref={rootRef}>
+      <div className="wb-demo wb-demo-overview">
+        {mounted ? (
+          <Profiler id="overview" onRender={harness.onRender}>
+            <Overview
+              key={remountKey}
+              ref={overviewRef}
+              activeCol={activeCol}
+              railKey={activeCol === 'pending' ? 'completed' : 'pending'}
+              railLabel={activeCol === 'pending' ? '今日已完成' : '今日待办'}
+              railCards={(activeCol === 'pending' ? COMPLETED : PENDING).map(card => ({ id: card.id, tagId: card.record.tagId }))}
+              railExitingIds={[]}
+              detailCards={activeCol === 'pending' ? PENDING : COMPLETED}
+              exitingIds={[]}
+              onToggleRail={() => overviewRef.current?.switchColumns(activeColRef.current === 'pending' ? 'completed' : 'pending')}
+              onRailExitSettled={() => {}}
+              onColumnChange={setColumn}
+              onAction={() => { actionCount.current += 1; }}
+              onFocusChange={() => {}}
+              onExitSettled={() => {}}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">当前列 {activeCol} · 操作 {actionCount.current}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2969,7 +3121,8 @@ const REACT_STAGES = {
   plans: PlansStage,
   'overdue-board': OverdueBoardStage,
   'event-editor': EventEditorStage,
-  'desktop-board': DesktopBoardStage
+  'desktop-board': DesktopBoardStage,
+  overview: OverviewStage
 };
 
 export {
@@ -2988,6 +3141,7 @@ export {
   MagicalRevealStage,
   NumberDialStage,
   OverdueTriggerStage,
+  OverviewStage,
   PerspectiveDockStage,
   OverdueBoardStage,
   PlansStage,
