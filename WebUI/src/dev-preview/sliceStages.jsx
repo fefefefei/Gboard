@@ -2593,8 +2593,8 @@ function OverdueBoardStage({ onResults, ref }) {
   const harness = useStageHarness({ schema: 'gboard-workbench-overdue-board/1', component: 'Overdue Board', onResults });
   const confirms = useRef(0);
   const OVERDUE = [
-    { id: 'staged-overdue', title: '未还的书籍', dueAt: '2026-12-01T18:00:00', status: 'open', tagId: 'default' },
-    { id: 'staged-overdue-2', title: '逾期缴费', dueAt: '2026-11-20T09:00:00', status: 'open', tagId: 'work' }
+    { id: 'e1', title: '未还的书籍', dueAt: '2026-12-01T18:00:00', status: 'open', tagId: 'default' },
+    { id: 'e4', title: '逾期缴费', dueAt: '2026-11-20T09:00:00', status: 'open', tagId: 'work' }
   ];
 
   const completeButton = () => rootRef.current?.querySelector('[data-hold-complete] button') ?? null;
