@@ -30,28 +30,7 @@
     <div class="tabular" id="menubarClock">12月2日 周三 15:40</div>
   </header>
 
-  <main class="stage">
-    <section id="boardWindow" class="board-window" data-module="desktop-board" aria-label="Desktop Board">
-      <header class="window-topbar">
-        <div class="topbar-left">
-          <span id="viewDockSlot"></span>
-          <span id="overdueTriggerSlot"></span>
-        </div>
-        <div class="window-grip" id="windowGrip"></div>
-        <div class="topbar-right">
-          <button type="button" class="sym-btn" id="btnToolNew" aria-label="新建事件"></button>
-          <button type="button" class="sym-btn" id="btnToolSettings" aria-label="设置"></button>
-        </div>
-      </header>
-
-      <div id="windowViewport" class="window-viewport"></div>
-      <span class="window-resize" data-x="1"></span><span class="window-resize" data-x="-1"></span>
-      <span class="window-resize" data-y="1"></span><span class="window-resize" data-y="-1"></span>
-      <span class="window-resize" data-x="1" data-y="1"></span><span class="window-resize" data-x="-1" data-y="-1"></span>
-      <span class="window-resize" data-x="1" data-y="-1"></span><span class="window-resize" data-x="-1" data-y="1"></span>
-    </section>
-
-  </main>
+  <main class="stage" id="desktopBoardStage"></main>
 
   <script src="vendor/markdown-it-14.1.0.min.js"></script>
   <script src="GboardBridge.js"></script>

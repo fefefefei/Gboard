@@ -41,8 +41,13 @@ function updateTopBarUI() {
   document.getElementById('btnToolSettings').classList.toggle('active-tool', ui.view === 'settings');
 }
 
-const viewport = document.getElementById('windowViewport');
-const boardWindow = document.getElementById('boardWindow');
+// 组合根在 React 外壳挂载后回填；直测仍在模块加载期从同构替身宿主解析。
+let viewport = document.getElementById('windowViewport');
+let boardWindow = document.getElementById('boardWindow');
+function connectDesktopBoardShell(nextBoardWindow, nextViewport) {
+  boardWindow = nextBoardWindow;
+  viewport = nextViewport;
+}
 const viewRenderers = { overview: renderOverview, plans: renderPlans, overdue: renderOverdueBoard, archive: renderArchiveView, editor: renderEditorView, settings: renderSettingsView };
 
 function createViewLayer(pane, value) {
@@ -126,4 +131,4 @@ function resetBoardFrame() {
   focusDeck.remeasureTargets();
 }
 
-export { connectOverdueTrigger, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };
+export { connectDesktopBoardShell, connectOverdueTrigger, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };

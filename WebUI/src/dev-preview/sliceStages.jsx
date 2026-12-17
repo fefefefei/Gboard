@@ -14,6 +14,7 @@ import { AppSettings } from '../components/AppSettings.jsx';
 import { ArchiveBox } from '../components/ArchiveBox.jsx';
 import { BaseButton } from '../components/BaseButton.jsx';
 import { BaseSelection } from '../components/BaseSelection.jsx';
+import { DesktopBoard } from '../components/DesktopBoard.jsx';
 import { EventEditor } from '../components/EventEditor.jsx';
 import { FocusCard } from '../components/FocusCard.jsx';
 import { HoldConfirmation } from '../components/HoldConfirmation.jsx';
@@ -2835,6 +2836,116 @@ function EventEditorStage({ onResults, ref }) {
   );
 }
 
+function DesktopBoardStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const boardRef = useRef(null);
+  const switched = useRef([]);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-desktop-board/1', component: 'Desktop Board', onResults });
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const reset = async () => {
+    switched.current = [];
+    flushSync(() => {
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runShell = async () => {
+    pauseClock();
+    await reset();
+    const root = rootRef.current;
+    const metrics = {
+      board: Boolean(root.querySelector('[data-module="desktop-board"]')),
+      tabs: [...root.querySelectorAll('[role="tab"]')].map(tab => tab.getAttribute('aria-label')),
+      newLabel: root.querySelector('#btnToolNew')?.getAttribute('aria-label'),
+      settingsLabel: root.querySelector('#btnToolSettings')?.getAttribute('aria-label'),
+      viewport: Boolean(root.querySelector('#windowViewport')),
+      resizeHandles: root.querySelectorAll('.window-resize').length
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runOverdue = async () => {
+    pauseClock();
+    await reset();
+    flushSync(() => {
+      boardRef.current?.syncOverdue({ count: 2, active: true, visible: true });
+    });
+    const button = rootRef.current.querySelector('#btnOverdueToggle');
+    const wrap = rootRef.current.querySelector('#overdueTriggerWrap');
+    const metrics = {
+      visible: !wrap.classList.contains('hidden'),
+      pressed: button.getAttribute('aria-pressed'),
+      count: button.querySelector('.overdue-badge-num')?.textContent
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runNavigation = async () => {
+    pauseClock();
+    await reset();
+    const tabs = [...rootRef.current.querySelectorAll('[role="tab"]')];
+    fireClick(tabs[0]);
+    for (let i = 0; i < 20; i += 1) frame();
+    fireClick(tabs[1]);
+    const metrics = { switched: [...switched.current], selected: tabs[1].getAttribute('aria-selected') };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(rootRef.current.querySelectorAll('[role="tab"]')[0]);
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.3);
+    const after = engineCounts(engine);
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return { before, after, released: released(before, after) };
+  };
+
+  const runCases = async () => ({
+    'shell-structure': await runShell(),
+    'overdue-projection': await runOverdue(),
+    'dock-navigation': await runNavigation(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="desktop-board" ref={rootRef}>
+      <div className="wb-demo wb-demo-desktop-board">
+        {mounted ? (
+          <Profiler id="desktop-board" onRender={harness.onRender}>
+            <DesktopBoard
+              key={remountKey}
+              ref={boardRef}
+              switchWindowView={key => switched.current.push(key)}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">视角切换 {switched.current.join(', ') || '—'}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2856,7 +2967,8 @@ const REACT_STAGES = {
   'archive-box': ArchiveBoxStage,
   plans: PlansStage,
   'overdue-board': OverdueBoardStage,
-  'event-editor': EventEditorStage
+  'event-editor': EventEditorStage,
+  'desktop-board': DesktopBoardStage
 };
 
 export {
@@ -2866,6 +2978,7 @@ export {
   ArchiveBoxStage,
   BaseButtonStage,
   BaseSelectionStage,
+  DesktopBoardStage,
   EventEditorStage,
   FocusCardStage,
   HoldConfirmationStage,

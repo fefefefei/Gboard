@@ -262,6 +262,19 @@ fieldset.wb-controls {
   min-width: 0;
 }
 
+.wb-demo-desktop-board {
+  padding: 0;
+  overflow: auto;
+  background: transparent;
+}
+
+.wb-demo-desktop-board .board-window {
+  width: 760px;
+  max-width: none;
+  height: 518px;
+  max-height: none;
+}
+
 .wb-stage .wb-row,
 .wb-probe .wb-row {
   margin-top: 8px;
