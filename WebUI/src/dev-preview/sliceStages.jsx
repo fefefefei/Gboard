@@ -4,8 +4,10 @@ import { createAnalogClock } from '../../modules/analog-clock.js';
 import { simNow } from '../../modules/environment.js';
 import { createEventDraft } from '../../modules/event-draft.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
+import { focusDeck } from '../../modules/focus-card.js';
 import { engine, TOKENS } from '../../modules/motion.js';
 import { mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
+import { registerFocusLists } from '../../modules/record-components.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { AlertSwitch } from '../components/AlertSwitch.jsx';
@@ -2603,6 +2605,7 @@ function OverdueBoardStage({ onResults, ref }) {
       setRemountKey(key => key + 1);
     });
     await nextTick();
+    registerFocusLists(rootRef.current);
     harness.renderCount.current = 0;
   };
 
@@ -2645,6 +2648,7 @@ function OverdueBoardStage({ onResults, ref }) {
     const before = engineCounts(engine);
     flushSync(() => setMounted(false));
     await nextTick();
+    focusDeck.reset();
     engine.advance(1);
     const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
     flushSync(() => setMounted(true));
