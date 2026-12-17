@@ -206,7 +206,7 @@ test('挂载：写入基础按钮标记并按帧把缩放写入 --button-scale',
   assert.equal(el.writes.length, settled, '静止后不再重复写入');
 });
 
-test('键盘与鼠标同规则：Space 与指针按压产生相同的反馈与单次激活', () => {
+test('键盘与鼠标同规则：原生 click 激活恰一次，释放只结束按压反馈', () => {
   const motion = engine0();
   const run = seed => {
     const el = fakeElement();
@@ -221,14 +221,28 @@ test('键盘与鼠标同规则：Space 与指针按压产生相同的反馈与�
   const keyboard = run(el => {
     el.fire('keydown', { key: ' ' });
     el.fire('keyup', { key: ' ' });
+    el.fire('click', {}, true);
   });
   const pointer = run((el, win) => {
     el.fire('pointerdown');
     win.fire('pointerup');
+    el.fire('click', {}, true);
   });
   assert.deepEqual(pointer, keyboard, '两种输入路径的外部结果一致');
   assert.equal(keyboard.activations, 1);
   assert.equal(keyboard.finalScale, 1);
+
+  const el = fakeElement();
+  const win = fakeWindow();
+  const activated = [];
+  const button = mountButton(el, { engine: motion, targetWindow: win, onActivate: () => activated.push('go') });
+  el.fire('pointerdown');
+  win.fire('pointerup');
+  motion.advance(4);
+  assert.equal(activated.length, 0, '释放只结束按压反馈');
+  el.fire('click', {}, true);
+  assert.equal(activated.length, 1, '原生 click 恰一次激活');
+  button.dispose();
 });
 
 test('键盘按压途中 Escape 取消：反馈回弹且随后的激活点击被拦截', () => {
@@ -276,7 +290,9 @@ test('指针按压中移出取消、移回再按、在内释放恰好激活一�
   assert.ok(core_moving_toward_pressed(el.writes), '按住移回应恢复按压反馈');
   win.fire('pointerup');
   motion.advance(4);
-  assert.equal(activated.length, 1, '在内释放恰好一次激活');
+  assert.equal(activated.length, 0, '释放本身只结束按压反馈');
+  el.fire('click', {}, true);
+  assert.equal(activated.length, 1, '原生 click 在内激活恰好一次');
   assert.equal(win.listenerCount('pointerup'), 0, '按压结束后不留全局监听');
   function core_moving_toward_pressed(writes) {
     const last = Number(writes.filter(([k]) => k === '--button-scale').at(-1)[1]);
@@ -335,6 +351,7 @@ test('挂载级 setEnabled 收口忙态：core 交互权与 disabled 投影同�
   button.setEnabled(true);
   assert.equal(el.disabled, false, '恢复启用同步移除禁用投影');
   el.fire('keydown', { key: 'Enter' });
+  el.fire('click', {}, true);
   el.fire('keyup', { key: 'Enter' });
   motion.advance(4);
   assert.equal(activated.length, 1, '恢复启用后激活正常');
@@ -378,7 +395,7 @@ test('Escape 取消后改用 Enter 激活：新输入的点击不被旧抑制拦
     stopPropagation() { blocked.push('propagation'); }
   }, true);
   assert.deepEqual(blocked, [], 'Enter 是新的有效输入，不得被上一次取消的抑制拦截');
-  assert.equal(activated.length, 0, 'Enter 按压尚在进行，键盘释放才完成激活');
+  assert.equal(activated.length, 1, 'Enter 的默认 click 立即激活');
   el.fire('keyup', { key: 'Enter' });
-  assert.equal(activated.length, 1, 'Enter 释放完成一次激活');
+  assert.equal(activated.length, 1, '释放不重复激活');
 });

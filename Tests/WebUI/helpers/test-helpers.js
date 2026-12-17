@@ -44,4 +44,11 @@ const fire = (el, type, event = {}) => {
   }));
 };
 
-export { flush, fakeClock, engine0, fire };
+const engineCounts = motion => ({
+  handles: motion.handles.size,
+  springs: motion.springs.size,
+  timers: motion.timers.length,
+  frameHooks: motion.frameHooks.size
+});
+
+export { flush, fakeClock, engine0, fire, engineCounts };
