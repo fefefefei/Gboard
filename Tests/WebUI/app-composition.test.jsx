@@ -66,6 +66,56 @@ describe('App 组合根', () => {
     expect(pane.querySelector('[data-module="plans"]')).toBeNull();
   });
 
+  test('视角交叉淡化保留旧视角内容，退场完成移除后才卸载且不产生重复根', () => {
+    const { ref } = mount();
+    const outgoing = document.createElement('div');
+    const incoming = document.createElement('div');
+    document.body.append(outgoing, incoming);
+    try {
+      act(() => {
+        ref.current.updateView('plans', outgoing, { sections: [] });
+      });
+      expect(outgoing.querySelector('[data-module="plans"]')).toBeTruthy();
+      act(() => {
+        ref.current.updateView('archive', incoming, { sections: [] });
+      });
+      expect(outgoing.querySelector('[data-module="plans"]'), '退场中的旧视角仍保留内容').toBeTruthy();
+      expect(incoming.querySelector('[data-module="archive-box"]'), '新视角同步渲染').toBeTruthy();
+      expect(outgoing.querySelectorAll('[data-module="archive-box"]').length).toBe(0);
+
+      act(() => { ref.current.removeView('plans'); });
+      expect(outgoing.querySelector('[data-module="plans"]')).toBeNull();
+      expect(incoming.querySelector('[data-module="archive-box"]')).toBeTruthy();
+    } finally {
+      outgoing.remove();
+      incoming.remove();
+    }
+  });
+
+  test('同一视角刷新只替换对应 key，其他在途视角内容保持', () => {
+    const { ref } = mount();
+    const outgoing = document.createElement('div');
+    const incoming = document.createElement('div');
+    document.body.append(outgoing, incoming);
+    try {
+      act(() => {
+        ref.current.updateView('plans', outgoing, { sections: [{ key: 'rules', label: '循环计划', records: [] }] });
+        ref.current.updateView('archive', incoming, { sections: [] });
+      });
+      const firstPlans = outgoing.querySelector('[data-module="plans"]');
+      act(() => {
+        ref.current.updateView('plans', outgoing, { sections: [] });
+      });
+      expect(outgoing.querySelector('[data-module="plans"]')).toBeTruthy();
+      expect(incoming.querySelector('[data-module="archive-box"]')).toBeTruthy();
+      expect(outgoing.querySelectorAll('[data-module="plans"]').length).toBe(1);
+      expect(firstPlans).toBeTruthy();
+    } finally {
+      outgoing.remove();
+      incoming.remove();
+    }
+  });
+
   test('逾期入口由组合根状态投影，不依赖命令式按钮引用', () => {
     const { ref } = mount();
     act(() => {

@@ -27,7 +27,11 @@ function App({ actions, switchWindowView, ref }) {
 
   useImperativeHandle(ref, () => ({
     updateView(key, pane, props) {
-      setViews(new Map([[key, { pane, props }]]));
+      setViews(current => {
+        const next = new Map(current);
+        next.set(key, { pane, props });
+        return next;
+      });
     },
     removeView(key) {
       setViews(current => {
