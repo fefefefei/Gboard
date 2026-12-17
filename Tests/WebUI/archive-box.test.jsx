@@ -53,7 +53,8 @@ const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done', emp
   page = {
     container,
     unmount: () => {
-      act(() => { disposeViewEffects(); });
+      // 与 renderCurrentView 同序：先跑视图销毁队列再复位 focusDeck，句柄全部释放
+      act(() => { disposeViewEffects(); focusDeck.reset(); });
       container.remove();
       page = null;
     }
