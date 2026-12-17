@@ -5,6 +5,7 @@ import { createEventDraft } from '../../WebUI/modules/event-draft.js';
 import { simNow } from '../../WebUI/modules/environment.js';
 import { engine } from '../../WebUI/modules/motion.js';
 import { nativeCommand } from '../../WebUI/modules/native-state.js';
+import { cancelTopTransient, disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { AlertSwitch } from '../../WebUI/src/components/AlertSwitch.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
@@ -67,7 +68,11 @@ const wheel = (el, deltaY, timeStamp) => {
 };
 
 beforeEach(() => {
-  act(() => { engine.setDebugClock({ paused: true, timeScale: 1 }); });
+  act(() => {
+    engine.setDebugClock({ paused: true, timeScale: 1 });
+    // transient 栈与视图 disposers 是模块级单例：按生产「离开视角即 disposeViewEffects」的语义隔离用例
+    disposeViewEffects();
+  });
 });
 
 afterEach(() => {
@@ -231,5 +236,224 @@ describe('Alert Switch 卸载释放', () => {
     expect(engineCounts(engine)).toEqual(baseline);
     document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(page).toBeNull();
+  });
+});
+
+// —— 迁移自 stub-dom 套件 alert-switch-behavior.test.mjs 的公开交互覆盖 ——
+
+describe('Alert Switch 卡片往返与打断', () => {
+  test('再次点击正在展开的卡片即收起：卡片隐藏、交互权关闭、展示层恢复', () => {
+    mount({ notifyOnce: true });
+    click(pull('due'));
+    advance(3);
+    expect(card().hidden).toBe(false);
+
+    click(pull('due'));
+    expect(page.bridge.motion().card.target).toBe(0);
+    advance(3);
+    expect(card().hidden).toBe(true);
+    expect(card().inert).toBe(true);
+    expect(pull('due').getAttribute('aria-expanded')).toBe('false');
+    expect(page.presentation.at(-1)).toEqual([1, false]);
+  });
+
+  test('收起途中重开同一卡片：从当前值与速度继续（C⁰/C¹），不回到起点', () => {
+    mount();
+    click(pull('due'));
+    advance(0.12);
+    click(pull('due'));
+    advance(0.07);
+    const flight = page.bridge.motion().card;
+    expect(flight.active).toBe(true);
+    const x0 = flight.value;
+    const v0 = flight.velocity;
+    expect(Math.abs(v0)).toBeGreaterThan(1e-4);
+
+    click(pull('due'));
+    expect(flight.value).toBe(x0);
+    expect(flight.velocity).toBe(v0);
+    expect(flight.target).toBe(1);
+    advance(3);
+    expect(flight.value).toBe(1);
+    expect(card().hidden).toBe(false);
+  });
+
+  test('Esc 经 transient 栈收起面板，栈空后 Esc 不再作用', () => {
+    mount();
+    click(pull('due'));
+    advance(0.06);
+    expect(cancelTopTransient()).toBe(true);
+    expect(page.bridge.motion().card.target).toBe(0);
+    advance(3);
+    expect(card().hidden).toBe(true);
+    expect(cancelTopTransient()).toBe(false);
+  });
+
+  test('点击面板外收起，面板内点击不收起', () => {
+    mount();
+    click(pull('due'));
+    advance(3);
+    card().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(page.bridge.motion().card.target).toBe(1);
+
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    outside.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    outside.remove();
+    expect(page.bridge.motion().card.target).toBe(0);
+    advance(3);
+    expect(card().hidden).toBe(true);
+  });
+
+  test('reveal 打开每周触发日卡：返回拉出按钮，落位后可交互', () => {
+    mount();
+    const btn = page.bridge.reveal('weekdays');
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(card().querySelector('.schedule-card-weekdays')).toBeTruthy();
+    advance(3);
+    expect(page.bridge.motion().card.value).toBe(1);
+    expect(card().inert).toBe(false);
+  });
+
+  test('减弱动态效果：卡片无过冲展开，打断与反向仍连续可用', () => {
+    mount();
+    act(() => { engine.setReduceMotion(true); });
+    click(pull('due'));
+    const flight = page.bridge.motion().card;
+    let peak = 0;
+    for (let i = 0; i < 90; i++) {
+      advance(1 / 30);
+      peak = Math.max(peak, flight.value);
+    }
+    expect(peak).toBeLessThanOrEqual(1);
+    expect(flight.value).toBe(1);
+    expect(card().hidden).toBe(false);
+
+    click(pull('due'));
+    advance(0.05);
+    const x0 = flight.value;
+    click(pull('due'));
+    expect(flight.value).toBe(x0);
+    advance(3);
+    expect(card().hidden).toBe(false);
+  });
+
+  test('重复 syncMode 相同类型：不产生新转换（幂等）', () => {
+    mount();
+    page.draft.change({ field: 'type', value: 'rule' });
+    page.bridge.syncMode();
+    const mode = page.bridge.motion().mode;
+    advance(3);
+    expect(mode.active).toBe(false);
+    page.bridge.syncMode();
+    expect(mode.active).toBe(false);
+    expect(mode.value).toBe(1);
+    advance(1);
+    expect(get('[data-schedule-mode="recurring"]').inert).toBe(false);
+    expect(get('[data-schedule-mode="once"]').inert).toBe(true);
+  });
+
+  test('提醒铃铛由公共机制帧驱动：kick 后随推进摆动，静止后自静默退订', () => {
+    mount();
+    const before = engineCounts(engine);
+    click(bellOnce());
+    expect(engineCounts(engine).frameHooks).toBe(before.frameHooks + 1);
+
+    const body = bellOnce().querySelector('.bell-body');
+    const rest = 'rotate(0.00 12 2.5)';
+    // 不推进公共机制就没有运动（尚未绘制时 transform 为 null，与静止归零等价）：铃铛不被墙钟驱动
+    expect([rest, null]).toContain(body.getAttribute('transform'));
+    advance(0.15);
+    expect(body.getAttribute('transform')).not.toBe(rest);
+    advance(6);
+    expect(body.getAttribute('transform')).toBe(rest);
+    expect(engineCounts(engine).frameHooks).toBe(before.frameHooks);
+  });
+});
+
+describe('Alert Switch 单次排期日期轮盘', () => {
+  const wheel = (el, deltaY, timeStamp) => {
+    const event = new WheelEvent('wheel', { deltaY, deltaX: 0, deltaMode: 0, cancelable: true });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    el.dispatchEvent(event);
+  };
+  // 月网格带 aria-label；同 class 的星期表头网格 aria-hidden，不计入
+  const monthGrids = () => [...card().querySelectorAll('.cal-grid')].filter(grid => grid.getAttribute('aria-label'));
+  const gridHolder = () => card().querySelector('.schedule-date-grid').parentElement;
+
+  test('挂载：渲染标题与初始月网格，选中日 aria-pressed', () => {
+    mount();
+    click(pull('due'));
+    advance(3);
+    expect(card().querySelector('[data-cal-part="year"]')?.textContent).toMatch(/年$/);
+    expect(card().querySelector('[data-cal-part="month"]')?.textContent).toMatch(/月$/);
+    const picked = card().querySelector(`[data-cal-date="${page.draft.snapshot().dueDate}"]`);
+    expect(picked.getAttribute('aria-pressed')).toBe('true');
+    expect(monthGrids().length).toBe(1);
+  });
+
+  test('滚轮翻月可中断：反向从当前位置继续，最终回到原月；快速连滚逻辑月即时推进', () => {
+    mount();
+    click(pull('due'));
+    advance(3);
+    const holder = gridHolder();
+    const monthLabel = () => card().querySelector('[data-cal-part="month"]').textContent;
+    const startMonth = monthLabel();
+
+    wheel(holder, 120, 1000);
+    expect(monthLabel()).not.toBe(startMonth);
+    advance(0.05);
+    const before = monthGrids().map(grid => grid.style.translate);
+    expect(monthGrids().length).toBe(2);
+
+    wheel(holder, -120, 1200);
+    expect(monthGrids().map(grid => grid.style.translate)).toEqual(before);
+    expect(monthLabel()).toBe(startMonth);
+    advance(3);
+    expect(monthGrids().length).toBe(1);
+
+    for (let index = 0; index < 3; index++) wheel(holder, 120, 3000 + index * 130);
+    expect(monthLabel()).not.toBe(startMonth);
+    advance(3);
+    expect(monthGrids().length).toBe(1);
+  });
+
+  test('日期点击：立即选中并跳转到所在月；卸载后滚轮不再改写网格', () => {
+    mount();
+    click(pull('due'));
+    advance(3);
+    const viewport = card().querySelector('.cal-month-viewport');
+    const current = page.draft.snapshot().dueDate;
+    const [y, m, d] = current.split('-').map(Number);
+    const nextMonth = new Date(Date.UTC(y, m, 1));
+    const target = `${nextMonth.getUTCFullYear()}-${String(nextMonth.getUTCMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const outsideDay = card().querySelector(`[data-cal-date="${target}"]`);
+    expect(outsideDay, '下月同日格在初始网格外').not.toBeNull();
+
+    viewport.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    outsideDay.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(page.draft.snapshot().dueDate).toBe(target);
+    advance(3);
+    expect(card().querySelector('[data-cal-part="month"]').textContent).toContain(String(nextMonth.getUTCMonth() + 1));
+    expect(card().querySelector(`[data-cal-date="${target}"]`).getAttribute('aria-pressed')).toBe('true');
+    expect(monthGrids().length).toBe(1);
+
+    page.unmount();
+    act(() => { engine.advance(1); });
+    expect(document.querySelector('.cal-month-viewport')).toBeNull();
+    expect(() => wheel(document.body, 120, 9000)).not.toThrow();
+    expect(document.querySelector('.cal-month-viewport')).toBeNull();
+  });
+
+  test('减弱动态效果：翻月立即落位，无中间网格', () => {
+    mount();
+    click(pull('due'));
+    advance(3);
+    act(() => { engine.setReduceMotion(true); });
+    wheel(gridHolder(), 120, 1000);
+    advance(1 / 30);
+    expect(monthGrids().length).toBe(1);
+    // jsdom 会把 translate 规范化为 0px 0%，与原始写入 0 0.00% 同义
+    expect(['0 0.00%', '0px 0%']).toContain(monthGrids()[0].style.translate);
   });
 });

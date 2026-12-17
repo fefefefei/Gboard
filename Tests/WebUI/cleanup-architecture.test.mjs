@@ -72,3 +72,13 @@ test('node:test 不再需要 JSX 加载钩子，分层实验目录不残留', ()
   assert.doesNotMatch(source(join(root, 'scripts/test.sh')), /jsx-register|jsx-module-hook/);
   assert.equal(readdirSync(join(webui, 'src')).includes('layers'), false);
 });
+
+test('检查图标几何仅由 icons.js 定义，React 组件通过共享 CheckIcon 渲染', () => {
+  const icon = source(join(webui, 'src/components/checkIcon.jsx'));
+  const button = source(join(webui, 'src/components/BaseButton.jsx'));
+  const icons = source(join(webui, 'modules/icons.js'));
+  assert.match(icon, /CHECK_ICON_GEOMETRY/, 'React 图标组件应复用 icons.js 的单一定义');
+  assert.match(button, /from '\.\/checkIcon\.jsx'/, 'Base Button 应使用共享 CheckIcon JSX 组件');
+  assert.doesNotMatch(button, /dangerouslySetInnerHTML/, 'React 组件不得用 dangerouslySetInnerHTML 注入旧 SVG 字符串');
+  assert.match(icons, /CHECK_ICON_GEOMETRY/, '几何单一定义仍在 icons.js');
+});

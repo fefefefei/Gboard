@@ -192,4 +192,25 @@ describe('Base Button', () => {
     expect(scaleOf(el)).toBe(1);
   });
 
+  test('Escape 取消后改用 Enter 激活：新输入不被旧抑制拦截', () => {
+    let activated = 0;
+    mount({ label: '保存', onActivate: () => { activated += 1; } });
+    const el = page.el();
+    el.focus();
+    key(el, 'keydown', ' ');
+    advance(FRAME * 3);
+    key(el, 'keydown', 'Escape');
+    advance(2);
+    key(el, 'keyup', ' ');
+    advance(1);
+    expect(activated).toBe(0);
+
+    key(el, 'keydown', 'Enter');
+    advance(FRAME * 3);
+    key(el, 'keyup', 'Enter');
+    advance(2);
+    expect(activated).toBe(1);
+    expect(scaleOf(el)).toBe(1);
+  });
+
 });

@@ -247,6 +247,47 @@ describe('Overview 视角', () => {
     expect(detailIds(page.container)).toEqual(['e1', 'e3', 'e4', 'e7b', 'e7', 'e6b', 'e6', 'event-r4:2026-12-04']);
   });
 
+  test('A 提交中可确认无关的 B：两张卡各自提交、各自退场', async () => {
+    await freshOverview();
+    fire(page.container.querySelector('[data-card-id="e1"] [data-hold-complete] button'), 'pointerdown');
+    advance(0.9);
+    await act(async () => {});
+    expect(authorityEvent('e1').completedAt).toBeTruthy();
+
+    // e1 反馈窗口未走完时确认 e3：两条提交互不阻塞
+    fire(page.container.querySelector('[data-card-id="e3"] [data-hold-complete] button'), 'pointerdown');
+    advance(0.9);
+    await act(async () => {});
+    await act(async () => {});
+    expect(authorityEvent('e3').completedAt, '无关卡的提交不受 e1 提交影响').toBeTruthy();
+    advance(4);
+    expect(readCard(page.container, 'e1')).toBeNull();
+    expect(readCard(page.container, 'e3')).toBeNull();
+    expect(viewState.confirmFeedbacks).toBe(0);
+  });
+
+  test('退场未收口时帧闸门延迟重建：退场接续不复活；收口后按权威数据离场', async () => {
+    await freshOverview();
+    fire(page.container.querySelector('[data-card-id="e1"] [data-hold-complete] button'), 'pointerdown');
+    advance(0.9);
+    await act(async () => {});
+    advance(0.6);
+    // 生产帧闸门（app.js 同序）：有未决退场时不重建面板，退场接续且卡不可交互
+    expect(focusDeck.hasPendingExits()).toBe(true);
+    productionFrameRender();
+    const during = readCard(page.container, 'e1');
+    expect(during, '退场在途的面板不被重建').not.toBeNull();
+    expect(during.inert).toBe(true);
+    advance(3);
+    expect(readCard(page.container, 'e1')).toBeNull();
+    // 闸门清空后应用权威快照：已完成的 e1 不再回到待办列表
+    productionFrameRender();
+    advance(0.4);
+    expect(readCard(page.container, 'e1')).toBeNull();
+    expect(detailIds(page.container)).not.toContain('e1');
+    expect(viewState.confirmFeedbacks).toBe(0);
+  });
+
   test('卸载释放句柄：视角句柄计数回到基线', async () => {
     // 前置用例若遗留句柄会污染基线：以干净面板重建基线
     await freshOverview();

@@ -5,6 +5,8 @@ import { engine } from '../../WebUI/modules/motion.js';
 import { focusDeck, mountFocusCard } from '../../WebUI/modules/focus-card.js';
 import { mountPerspectiveDock } from '../../WebUI/modules/perspective-dock.js';
 import { plansViewProps } from '../../WebUI/modules/plans.js';
+import { client } from '../../WebUI/modules/environment.js';
+import { nativeCommand } from '../../WebUI/modules/native-state.js';
 import { boardState, viewState } from '../../WebUI/modules/state.js';
 import { disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
@@ -14,6 +16,14 @@ import { Plans } from '../../WebUI/src/components/Plans.jsx';
 // 未来事项的展示、停用与编辑入口的挂载、以及视角句柄的卸载释放。
 
 mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
+// 写入路径依赖原生态注入（生产装配入口）：与 tag-picker 套件同款无视觉替身
+import { connectNativeState } from '../../WebUI/modules/native-state.js';
+connectNativeState({
+  boardWindow: {}, perspectiveDock: { selectedKey: () => 'plans' },
+  focusDeck, remeasureTargets() {}, hasPendingExits: () => false,
+  renderCurrentView() {}, switchWindowView() {}, updateTopBarUI() {}, renderInspectorOnly() {},
+  setTheme() {}, setReducedMotion() {}, stopHotkeyRecording() {}
+});
 // 卡头点击路径会征询视角坞的展开态：按生产骨架装配一个最小坞（收起态），与 index.html 同构。
 document.documentElement.style.setProperty('--perspective-size', '16px');
 const dockSkeleton = document.createElement('div');
@@ -124,5 +134,40 @@ describe('Plans 视角', () => {
     page.unmount();
     act(() => { engine.advance(0.2); });
     expect(engineCounts(engine)).toEqual(baseline);
+  });
+});
+
+describe('Plans 停用提交', () => {
+  // —— 迁移自 stub-dom 套件 focus-card.test.mjs「Plans 停用整条 Rule」的公开交互覆盖 ——
+  test('停用循环计划：归档命令携带 kind rule，权威状态落到 archived', async () => {
+    await act(async () => { await nativeCommand('resetPreview'); });
+    boardState.store = client.snapshot();
+    act(() => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      viewState.activePane = container;
+      const root = createRoot(container);
+      root.render(<Plans {...plansViewProps()} />);
+      page = {
+        container,
+        unmount: () => {
+          act(() => { root.unmount(); disposeViewEffects(); focusDeck.reset(); });
+          container.remove();
+          page = null;
+        }
+      };
+    });
+    act(() => { focusDeck.frameRender(); });
+    const button = page.container.querySelector('[data-list="rules"] [data-hold-archive] button');
+    expect(button?.getAttribute('aria-label')).toBe('停用循环计划');
+    const ruleId = button.closest('[data-card-id]').dataset.cardId.slice('rule:'.length);
+    act(() => { button.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true })); });
+    act(() => { engine.advance(0.9); });
+    await act(async () => {});
+    await act(async () => {});
+    expect(client.snapshot().rules.find(rule => rule.id === ruleId).status, '整条 Rule 停用（kind rule 载荷）').toBe('archived');
+    act(() => { engine.advance(3); focusDeck.frameRender(); });
+    await act(async () => {});
+    expect(viewState.confirmFeedbacks, '提交与退场都完成后反馈计数归零').toBe(0);
   });
 });
