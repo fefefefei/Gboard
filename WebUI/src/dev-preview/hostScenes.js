@@ -6,16 +6,14 @@ export function loadProduction() {
   productionPromise ??= Promise.all([
     import('../../modules/desktop-board.js'),
     import('../../modules/event-editor.js'),
-    import('../../modules/focus-card.js'),
     import('../../modules/perspective-dock.js'),
     import('../../modules/state.js'),
     import('../../modules/motion.js'),
     import('../../modules/app-settings.js')
-  ]).then(([board, editor, focus, dock, state, motion, settings]) => ({
+  ]).then(([board, editor, dock, state, motion, settings]) => ({
     boardWindow: board.boardWindow,
     switchWindowView: board.switchWindowView,
     openUnifiedEditor: editor.openUnifiedEditor,
-    focusDeck: focus.focusDeck,
     perspectiveDock: dock.perspectiveDock,
     ui: state.ui,
     engine: motion.engine,
@@ -32,7 +30,13 @@ export async function settleMotion(engine, timeout = 1600) {
   while (performance.now() < deadline) {
     let active = false;
     engine.handles.forEach(handle => { if (handle.active) active = true; });
-    if (!active) return true;
+    if (!active) {
+      // 让 React 的卸载清理在当前任务后运行，再确认资源计数确实收敛。
+      await new Promise(resolve => setTimeout(resolve, 0));
+      let stillActive = false;
+      engine.handles.forEach(handle => { if (handle.active) stillActive = true; });
+      if (!stillActive) return true;
+    }
     await new Promise(resolve => setTimeout(resolve, 16));
   }
   return false;
@@ -64,9 +68,9 @@ export const HOST_SCENES = {
   },
   async editor(production) {
     if (production.ui.view === 'editor') {
-      // 同视角切换是空操作：先回概览再进编辑器，强制重建编辑器 DOM，重置排期卡层等在途状态。
+      // 同视角切换是空操作：先回概览等退场完成再重开编辑器，重置排期卡层等在途状态。
       production.switchWindowView('overview');
-      await nextTick();
+      await settleMotion(production.engine);
     }
     production.openUnifiedEditor();
   },
@@ -90,6 +94,13 @@ export const HOST_SCENES = {
     await HOST_SCENES['due-time'](production);
     await settleMotion(production.engine);
     click('.analog-clock [data-clock-part="hour"]');
+  },
+  // 打开编辑器并切到循环模式，定位生产 Alert Switch 的频次开关。
+  async 'frequency-switch'(production) {
+    await HOST_SCENES.editor(production);
+    await nextTick();
+    click('.editor-type-slot [role="switch"]');
+    await settleMotion(production.engine);
   }
 };
 
@@ -107,7 +118,7 @@ export async function runHostScene(name) {
 export function showHost(visible) {
   return loadProduction().then(production => {
     production.boardWindow.hidden = !visible;
-    if (visible) production.focusDeck.remeasureTargets();
+    if (visible) window.dispatchEvent(new Event('resize'));
   });
 }
 

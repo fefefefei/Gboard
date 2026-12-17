@@ -92,7 +92,7 @@ run_xctest() {
 webui_tests() {
     require_tool node "brew install node"
     ensure_webui_deps
-    # Vitest 承载 React 切片组件测试；旧 node:test 套件继续覆盖存量模块。
+    # Vitest 承载公开交互测试；node:test 承载无 DOM 依赖的核契约（动效引擎、Write Contract、传输层）。
     (cd "$project_dir" && node_modules/.bin/vitest run --config vitest.config.js)
     node --test "$project_dir"/Tests/WebUI/*.test.mjs
 }

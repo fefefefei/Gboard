@@ -245,6 +245,46 @@ fieldset.wb-controls {
   min-height: 96px;
 }
 
+/* Tag Picker 的标签轨在生产编辑器里占编辑块剩余高度：舞台给同量级的观察高度 */
+.wb-demo-tag-picker {
+  display: flex;
+  min-height: 220px;
+}
+
+/* Event Editor 的排期层以编辑块高度定位；舞台提供与产品窗口同量级的观察尺寸。 */
+.wb-demo-event-editor {
+  display: flex;
+  height: 440px;
+}
+
+.wb-demo-event-editor > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.wb-demo-desktop-board {
+  padding: 0;
+  overflow: auto;
+  background: transparent;
+}
+
+.wb-demo-desktop-board .board-window {
+  width: 760px;
+  max-width: none;
+  height: 518px;
+  max-height: none;
+}
+
+.wb-demo-overview {
+  display: flex;
+  height: 440px;
+}
+
+.wb-demo-overview > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .wb-stage .wb-row,
 .wb-probe .wb-row {
   margin-top: 8px;

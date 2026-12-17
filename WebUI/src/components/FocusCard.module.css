@@ -1,70 +1,115 @@
-.deck {
+.list {
   position: relative;
   width: 100%;
 }
 
-.card {
+:global(.ex-list-scroll) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Focus Card 放大到 1.018 时四周须留在滚动区内边距内 */
+  padding: 6px;
+}
+
+:global(.ex-list) {
+  position: relative;
+  width: 100%;
+}
+
+:global(.scroll-edge-fade) {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent 100%);
+}
+
+:global(.tier-divider) {
+  position: absolute;
+  left: var(--r-card);
+  right: var(--r-card);
+  top: 0;
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+:global(.ex-card) {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 60px;
   background: var(--card);
   border-radius: var(--r-card);
   overflow: hidden;
   cursor: pointer;
   user-select: none;
-  will-change: transform, opacity;
+  will-change: transform, height, opacity;
   transform-origin: center top;
   transition: background 0.18s ease;
+  --action-cover: var(--surface);
 }
 
-.card:hover {
+:global(.ex-card:hover) {
   background: var(--surface);
 }
 
-.expanded {
+:global(.ex-card.expanded) {
   background: var(--surface);
   cursor: default;
 }
 
-.recessed:hover {
+:global(.ex-card.recessed:hover) {
   background: var(--surface);
 }
 
-.head {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  width: 100%;
+:global(.ex-card.overdue) {
+  background: linear-gradient(var(--overdue-wash), var(--overdue-wash)), var(--glass-fill);
+  --action-cover: color-mix(in srgb, var(--surface), var(--overdue) 21%);
+}
+
+:global(.ex-card.overdue:hover),
+:global(.ex-card.overdue.expanded) {
+  background: linear-gradient(var(--overdue-wash-hover), var(--overdue-wash-hover)), var(--glass-fill);
+}
+
+:global(.ex-card.completed-card) {
+  --action-cover: color-mix(in srgb, var(--surface), var(--text) 8%);
+}
+
+:global(.ex-card.expanded),
+:global(.ex-card.overdue.expanded),
+:global(.ex-card.completed-card.expanded) {
+  background: var(--action-cover);
+}
+
+:global(.ex-card.completed-card .card-title) {
+  color: var(--muted);
+}
+
+:global(.ex-head) {
   padding: 10px var(--card-inset);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  height: 60px;
-  justify-content: center;
   cursor: pointer;
 }
 
-.titleRow {
+/* 详情卡定高 60px 且内容垂直居中，标题与第二行才在两列间对齐 */
+:global(.ex-card:not(.rail-card) .ex-head) {
+  height: 60px;
+  justify-content: center;
+}
+
+:global(.card-title-row) {
   display: flex;
   align-items: center;
   gap: var(--card-title-gap);
   min-width: 0;
 }
 
-.tag {
-  width: var(--tag-size);
-  height: var(--tag-size);
-  border-radius: 50%;
-  background: var(--fill-2);
-  flex-shrink: 0;
-}
-
-.title {
+:global(.card-title) {
   font-size: 13.5px;
   font-weight: 540;
   line-height: 20px;
@@ -73,7 +118,34 @@
   text-overflow: ellipsis;
 }
 
-.meta {
+:global(.card-state-icons) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+:global(.card-state-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+}
+
+:global(.card-state-icon svg) {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 第二行合并时间与备注摘要，单行省略保证定高卡对齐 */
+:global(.card-time) {
   font-size: 11.5px;
   font-weight: 520;
   line-height: 16px;
@@ -84,7 +156,89 @@
   text-overflow: ellipsis;
 }
 
-.more {
+:global(.card-time code) {
+  font-family: var(--mono);
+  font-size: 0.95em;
+}
+
+:global(.card-time a) {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+:global(.ex-card.overdue .card-time) {
+  color: var(--text);
+  font-weight: 620;
+}
+
+:global(.markdown-note) {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+:global(.markdown-note > :first-child) {
+  margin-top: 0;
+}
+
+:global(.markdown-note > :last-child) {
+  margin-bottom: 0;
+}
+
+:global(.markdown-note p) {
+  margin: 0 0 6px;
+}
+
+:global(.markdown-note h1),
+:global(.markdown-note h2),
+:global(.markdown-note h3) {
+  font-size: 1.1em;
+  margin: 8px 0 4px;
+}
+
+:global(.markdown-note ul),
+:global(.markdown-note ol) {
+  padding-left: 18px;
+  margin: 4px 0;
+}
+
+:global(.markdown-note blockquote) {
+  margin: 4px 0;
+  padding: 6px 10px;
+  background: var(--fill-1);
+  border-radius: 8px;
+}
+
+:global(.markdown-note code) {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  background: var(--fill-1);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+
+:global(.markdown-note pre) {
+  white-space: pre-wrap;
+  padding: 8px;
+  background: var(--fill-1);
+  border-radius: 8px;
+}
+
+:global(.markdown-note pre code) {
+  padding: 0;
+  background: none;
+}
+
+:global(.markdown-note a) {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+:global(.markdown-note table) {
+  border-spacing: 8px 3px;
+  text-align: left;
+}
+
+:global(.ex-more) {
   position: absolute;
   right: 12px;
   top: 0;
@@ -95,35 +249,61 @@
   pointer-events: none;
   will-change: opacity, transform;
   z-index: 2;
+  isolation: isolate;
 }
 
-.more::before {
+:global(.ex-more::before) {
   content: '';
   position: absolute;
   inset: 0 -12px 0 -32px;
-  background: linear-gradient(to right, transparent, var(--surface) 32px);
+  background: linear-gradient(to right, transparent, var(--action-cover) 32px);
   z-index: -1;
   pointer-events: none;
 }
 
-.actions {
+:global(.record-list .ex-head) {
+  gap: 7px;
+}
+
+:global(.record-list .ex-card) {
+  border-radius: var(--r-card);
+}
+
+:global(.record-list .markdown-note) {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+:global(.ex-more-note) {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+  background: var(--fill-1);
+  border-radius: 11px;
+  padding: 8px 10px;
+}
+
+:global(.ex-actions) {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
 }
 
-.action {
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 5px 9px;
-  font-size: 11.5px;
-  font-weight: 560;
-  background: var(--fill-1);
-  color: var(--text);
-  cursor: pointer;
+:global(.record-sections) {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.action:hover {
-  background: var(--fill-2);
+:global(.record-section) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+:global(.record-section h3) {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 590;
+  color: var(--text-2);
 }

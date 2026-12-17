@@ -1,38 +1,46 @@
 import { getBuckets } from './calendar.js';
 import { nativeState, railPress, ui, viewLayers, viewState } from './state.js';
-import { ICONS } from './icons.js';
-import { renderOverview } from './overview.js';
-import { renderPlans } from './plans.js';
-import { renderOverdueBoard } from './overdue-board.js';
-import { renderArchiveView } from './archive-box.js';
-import { renderEditorView } from './event-editor.js';
-import { renderSettingsView } from './app-settings.js';
+import { overviewViewProps } from './overview.js';
+import { plansViewProps } from './plans.js';
+import { overdueViewProps } from './overdue-board.js';
+import { archiveViewProps } from './archive-box.js';
+import { editorViewProps } from './event-editor.js';
+import { settingsViewProps } from './app-settings.js';
 import { disposeViewEffects } from './view-effects.js';
-import { focusDeck } from './focus-card.js';
+import { hasPendingExits } from './focus-gate.js';
 import { renderInspectorOnly } from './inspector.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { TOKENS, clamp, engine } from './motion.js';
 
+let viewHost = null;
+function connectViewHost(host) {
+  viewHost = host;
+}
+
 function updateTopBarUI() {
   const { overdue } = getBuckets();
   viewState.lastOverdue = overdue.map(ev => ev.id).join(',');
-  const wrap = document.getElementById('overdueTriggerWrap');
-  const ovBtn = document.getElementById('btnOverdueToggle');
   const showOverdue = overdue.length > 0 || ui.view === 'overdue';
-  wrap.classList.toggle('hidden', !showOverdue);
-  ovBtn.disabled = !showOverdue;
-  ovBtn.setAttribute('aria-pressed', String(ui.view === 'overdue'));
-  ovBtn.classList.toggle('active', ui.view === 'overdue');
-  ovBtn.innerHTML = `${ICONS.overdue}<span class="overdue-badge-num tabular">${overdue.length}</span>`;
-
-  document.getElementById('btnToolNew').classList.toggle('active-tool', ui.view === 'editor');
-  document.getElementById('btnToolSettings').classList.toggle('active-tool', ui.view === 'settings');
+  const active = ui.view === 'overdue';
+  viewHost?.updateOverdue({ count: overdue.length, active, visible: showOverdue });
 }
 
-const viewport = document.getElementById('windowViewport');
-const boardWindow = document.getElementById('boardWindow');
-const viewRenderers = { overview: renderOverview, plans: renderPlans, overdue: renderOverdueBoard, archive: renderArchiveView, editor: renderEditorView, settings: renderSettingsView };
+// 组合根在 React 外壳挂载后注入面板引用。
+let viewport = null;
+let boardWindow = null;
+function connectDesktopBoardShell(nextBoardWindow, nextViewport) {
+  boardWindow = nextBoardWindow;
+  viewport = nextViewport;
+}
+const viewBuilders = {
+  overview: overviewViewProps,
+  plans: plansViewProps,
+  overdue: overdueViewProps,
+  archive: archiveViewProps,
+  editor: editorViewProps,
+  settings: settingsViewProps
+};
 
 function createViewLayer(pane, value) {
   return { pane, fade: engine.acquire({ value, params: TOKENS.fade }) };
@@ -44,21 +52,24 @@ function retireViewLayer(key, layer) {
   layer.fade.retarget(0, result => {
     if (result !== 'completed') return;
     layer.pane.remove();
-    if (viewLayers.get(key) === layer) viewLayers.delete(key);
+    if (viewLayers.get(key) === layer) {
+      viewLayers.delete(key);
+      viewHost?.removeView(key);
+    }
     layer.fade.release();
   });
 }
 
 function renderCurrentView() {
   disposeViewEffects();
-  focusDeck.reset();
   if (!viewState.activePane) {
     viewState.activePane = document.createElement('div');
     viewState.activePane.className = 'view-pane';
     viewport.appendChild(viewState.activePane);
   }
   const scroll = new Map([...viewState.activePane.querySelectorAll('[data-scroll]')].map(el => [el.dataset.scroll, el.scrollTop]));
-  viewRenderers[ui.view](viewState.activePane);
+  const props = viewBuilders[ui.view]?.();
+  if (props) viewHost?.updateView(ui.view, viewState.activePane, props);
   viewState.activePane.querySelectorAll('[data-scroll]').forEach(el => { el.scrollTop = scroll.get(el.dataset.scroll) || 0; });
   updateTopBarUI();
   renderInspectorOnly();
@@ -71,7 +82,7 @@ function mountInitialViewLayer() {
 
 function switchWindowView(nextView) {
   railPress.retarget(1);
-  if (focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
+  if (hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
   if (nextView === ui.view) return;
   const prevView = ui.view;
   if (prevView === 'editor') { ui.editorDraft = null; ui.syncTagPicker = null; }
@@ -112,7 +123,6 @@ function renderViewMotion() {
 function resetBoardFrame() {
   if (client.capabilities.nativeWindow) { nativeCommand('resetBoardFrame').catch(reportNativeError); return; }
   ['width', 'height', 'translate'].forEach(property => boardWindow.style.removeProperty(property));
-  focusDeck.remeasureTargets();
 }
 
-export { updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };
+export { connectDesktopBoardShell, connectViewHost, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };

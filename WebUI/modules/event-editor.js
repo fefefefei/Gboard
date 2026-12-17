@@ -1,19 +1,13 @@
-import { getTag } from './tag.js';
-import { boardState, ui } from './state.js';
-import { createEventDraft } from './event-draft.js';
+import { saveWrittenIn, startEditorSave } from './editor-save.js';
 import { simNow } from './environment.js';
+import { createEventDraft } from './event-draft.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
-import { saveWrittenIn, startEditorSave } from './editor-save.js';
-import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
-import { EVENT_TYPES, ICONS } from './icons.js';
-import { escapeHtml, renderEventNote } from './event-note.js';
-import { mountScheduleFields, renderScheduleFields } from './alert-switch.js';
-import { renderTagPickerSection } from './tag-picker.js';
-import { buttonHtml, mountButton } from './button.js';
-import { viewDisposers } from './view-effects.js';
+import { boardState, ui } from './state.js';
+import { getTag } from './tag.js';
 
 let onSwitchView;
+let editorSession = 0;
 
 function connectEventEditor({ switchWindowView }) {
   onSwitchView = switchWindowView;
@@ -22,81 +16,23 @@ function connectEventEditor({ switchWindowView }) {
 function openUnifiedEditor({ ruleId, eventId } = {}) {
   if (ui.view !== 'editor' && ui.view !== 'settings') ui.prevView = ui.view;
   ui.focusedId = null;
+  editorSession += 1;
   const rule = boardState.store.rules.find(item => item.id === ruleId);
   const event = boardState.store.events.find(item => item.id === eventId);
   ui.editorDraft = createEventDraft({ rule, event, tagId: getTag(rule?.tagId || event?.tagId).id, now: simNow });
   onSwitchView('editor');
 }
 
-function renderEditorView(container) {
+function editorViewProps() {
   const draft = ui.editorDraft;
-  if (!draft) return;
+  if (!draft) return null;
   const d = draft.snapshot();
   const isNew = !d.eventId && !d.ruleId;
-
-  container.innerHTML = `
-    <div class="subview-card" data-module="event-editor">
-      <div class="subview-head">
-        ${isNew ? renderToggleSwitchHtml(EVENT_TYPES, { label: '循环计划' }) : `
-          <span class="subview-title">${d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
-        `}
-        ${buttonHtml({ id: 'btnEditorSave', className: 'md primary', label: '保存', type: 'submit', form: 'eventForm', icon: ICONS.check })}
-      </div>
-      <form class="editor-stack" id="eventForm" novalidate>
-        <div class="editor-block">
-          <div class="editor-main">
-            <div class="editor-title-glass"><input id="edTitle" aria-label="标题" value="${escapeHtml(d.title)}" required /></div>
-            <div class="editor-note">
-              <textarea class="field-textarea" id="edNote" aria-label="备注" ${d.note ? 'hidden' : ''}>${escapeHtml(d.note)}</textarea>
-              <div class="field-textarea markdown-note" id="edNotePreview" role="button" tabindex="0" aria-label="编辑备注" ${d.note ? '' : 'hidden'}>${renderEventNote(d.note)}</div>
-            </div>
-            <p id="editorError" class="field-error" role="alert" hidden></p>
-          </div>
-          <div data-module="tag-picker" id="tagPickerRoot"></div>
-        </div>
-      </form>
-      ${renderScheduleFields(d)}
-    </div>
-  `;
-
-  const titleEl = container.querySelector('#edTitle');
-  const noteEl = container.querySelector('#edNote');
-  const notePreview = container.querySelector('#edNotePreview');
-  const error = container.querySelector('#editorError');
-  const editor = container.querySelector('[data-module="event-editor"]');
-  const editorContent = [...editor.querySelectorAll(':scope > :is(.subview-head, .editor-stack)')];
-  const scheduleControls = mountScheduleFields(container.querySelector('.editor-foot'), draft, () => clearError(), {
-    setPresentation(opacity, inert) {
-      if (opacity === 1) editor.style.removeProperty('--editor-content-opacity');
-      else editor.style.setProperty('--editor-content-opacity', String(opacity));
-      editorContent.forEach(node => { node.inert = inert; });
-    }
-  });
-
-  function clearError() {
-    error.hidden = true;
-    container.querySelector('[aria-invalid]')?.removeAttribute('aria-invalid');
-  }
-
-  function setSaveBusy(busy) {
-    saveButton.setEnabled(!busy);
-    const button = container.querySelector('#btnEditorSave');
-    if (busy) button.setAttribute('aria-busy', 'true');
-    else button.removeAttribute('aria-busy');
-  }
-
-  function showSaveError(message) {
-    ui.lastAction = `error:${message}`;
-    if (!error.isConnected) return reportNativeError(new Error(message));
-    error.textContent = message;
-    error.hidden = false;
-  }
 
   // 保存经写入契约（save-commit）：失败/结果未知时保留草稿与操作身份，可去重重试。
   // 编辑的记录本就存在，unknown 核对按本次写入的字段比对权威快照；新建仍只要求记录出现
   // （原生命令会补齐 kind/status 等派生字段）。
-  function saveEditor(prepared) {
-    clearError();
+  function saveEditor(prepared, controls) {
     const saved = prepared.command === 'saveRule' ? prepared.payload.rule : prepared.payload.event;
     startEditorSave({
       draft,
@@ -114,60 +50,20 @@ function renderEditorView(container) {
         if (target === 'overdue') onSwitchView(target);
         else perspectiveDock.selectKey(target);
       },
-      onError: showSaveError,
-      onBusyChange: setSaveBusy
+      onError: message => {
+        ui.lastAction = `error:${message}`;
+        if (!controls.isConnected()) return reportNativeError(new Error(message));
+        controls.showError(message);
+      },
+      onBusyChange: controls.setBusy
     });
   }
 
-  function editNote() {
-    notePreview.hidden = true;
-    noteEl.hidden = false;
-    noteEl.focus();
-  }
-  notePreview.addEventListener('click', e => { if (!e.target.closest('a')) editNote(); });
-  notePreview.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      editNote();
-    }
-  });
-  noteEl.addEventListener('blur', () => {
-    if (!noteEl.value.trim()) return;
-    notePreview.innerHTML = renderEventNote(noteEl.value);
-    notePreview.hidden = false;
-    noteEl.hidden = true;
-  });
-
-  [[titleEl, 'title'], [noteEl, 'note']].forEach(([input, key]) => input.addEventListener('input', () => {
-    draft.change({ field: key, value: input.value });
-    clearError();
-  }));
-
-  mountToggleSwitch(container.querySelector('.subview-head .editor-intent'), EVENT_TYPES, () => draft.snapshot().type, next => {
-    draft.change({ field: 'type', value: next });
-    scheduleControls.syncMode();
-    clearError();
-  });
-
-  const saveButton = mountButton(container.querySelector('#btnEditorSave'));
-  viewDisposers.push(saveButton.dispose);
-
-  container.querySelector('#eventForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const prepared = draft.prepareSave();
-    if (prepared.error) {
-      const invalid = prepared.error;
-      const field = invalid.field === 'title' ? titleEl : scheduleControls.reveal(invalid.field);
-      error.textContent = invalid.message;
-      error.hidden = false;
-      field?.setAttribute('aria-invalid', 'true');
-      field?.focus();
-      return;
-    }
-    saveEditor(prepared);
-  });
-
-  renderTagPickerSection(draft);
+  return {
+    sessionKey: `editor:${editorSession}`,
+    draft,
+    onSave: (prepared, controls) => saveEditor(prepared, controls)
+  };
 }
 
-export { connectEventEditor, openUnifiedEditor, renderEditorView };
+export { connectEventEditor, openUnifiedEditor, editorViewProps };

@@ -13,12 +13,30 @@ const repoRoot = resolve(dirname(thisFile), '../..');
 const hostSceneOf = entry => entry.host?.scene ?? entry.scene;
 
 describe('Component Workbench 清单', () => {
-  test('source:react 词条与 React 舞台一一对应', () => {
-    const reactIds = registry.filter(entry => entry.source === 'react').map(entry => entry.id);
-    for (const id of reactIds) {
-      expect(REACT_STAGES[id], `词条 ${id} 缺少 React 舞台`).toBeTypeOf('function');
+  test('source 标注如实对应源码承载身份，React 舞台只对应 React 词条', () => {
+    const reactEntries = registry.filter(entry => entry.source === 'react');
+    const reactIds = reactEntries.map(entry => entry.id);
+    for (const id of Object.keys(REACT_STAGES)) {
+      expect(reactIds, `React 舞台 ${id} 必须来自 React 词条`).toContain(id);
     }
-    expect(Object.keys(REACT_STAGES).sort()).toEqual([...reactIds].sort());
+    for (const entry of reactEntries) {
+      expect(entry.modules.some(path => path.endsWith('.jsx')), `React 词条 ${entry.id} 应列出 React 组件源码`).toBe(true);
+      expect(
+        typeof REACT_STAGES[entry.id] === 'function' || Boolean(hostSceneOf(entry)),
+        `词条 ${entry.id} 既没有 React 舞台，也没有生产宿主场景`
+      ).toBe(true);
+    }
+    for (const entry of registry.filter(item => item.source === 'module')) {
+      expect(entry.modules.every(path => !path.endsWith('.jsx') && !path.startsWith('Sources/')), `领域模块词条 ${entry.id} 不应列 React 组件或 Swift 宿主源码`).toBe(true);
+      expect(Boolean(hostSceneOf(entry)), `领域模块词条 ${entry.id} 应由生产宿主场景承载`).toBe(true);
+    }
+    for (const entry of registry.filter(item => item.source === 'host')) {
+      expect(entry.modules.some(path => path.startsWith('Sources/')), `宿主词条 ${entry.id} 应列出 Swift 宿主源码`).toBe(true);
+      expect(Boolean(hostSceneOf(entry)), `宿主词条 ${entry.id} 应由生产宿主场景承载`).toBe(true);
+    }
+    for (const entry of registry.filter(item => item.source === 'tooling')) {
+      expect(REACT_STAGES[entry.id], `工具词条 ${entry.id} 不应有 React 舞台`).toBeUndefined();
+    }
   });
 
   test('每个词条的宿主场景都已注册', () => {

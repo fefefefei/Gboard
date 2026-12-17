@@ -1,67 +1,15 @@
-import { mountGenie, mountGooSplit } from './magical-reveal.js';
-import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
-import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
-import { TOKENS, clamp, engine, f2 } from './motion.js';
-import { syncTransient, viewDisposers } from './view-effects.js';
-import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
-import { mountScheduleCalendarPanel } from './schedule-calendar.js';
-import { createNumberDial } from './number-dial.js';
+import { createAnalogClock, mountAnalogClock, renderAnalogClock } from './analog-clock.js';
+import { mountBellButton } from './bell-button.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
-import { mountBellButton } from './bell-button.js';
+import { SCHEDULE_FREQUENCIES } from './icons.js';
+import { mountGenie, mountGooSplit } from './magical-reveal.js';
+import { clamp, engine, f2, TOKENS } from './motion.js';
+import { createNumberDial } from './number-dial.js';
+import { mountScheduleCalendarPanel } from './schedule-calendar.js';
+import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
+import { syncTransient, viewDisposers } from './view-effects.js';
 
-function renderScheduleFields(d) {
-  const pull = (card, label) => `
-    <span class="schedule-slot">
-      <button type="button" class="sym-btn md goo-pull-btn" data-schedule-card="${card}" aria-label="${label}" title="${label}"
-        aria-controls="scheduleCard" aria-expanded="false">${ICONS.chevronU}</button>
-    </span>`;
-  return `
-    <div class="subview-foot editor-foot" data-module="alert-switch">
-      <div class="schedule-card-layer" id="scheduleCardLayer">
-        <div class="schedule-card" id="scheduleCard" role="dialog" aria-label="排期设置" hidden></div>
-      </div>
-      <div class="schedule-modes">
-        <div class="schedule-row" data-schedule-mode="once">
-          <svg class="goo-fluid" aria-hidden="true"></svg>
-          <div class="schedule-side">
-            <button type="button" class="sym-btn md schedule-anchor" id="scheduleCalendar" aria-label="排期" title="排期" aria-pressed="false">
-              <svg viewBox="0 0 32 32" aria-hidden="true">
-                <g transform="translate(4 4)">
-                  <path data-calendar-line d="M3 10h18"/><path d="M8 2v4m8-4v4"/>
-                  <g transform="translate(12 13)">
-                    <path data-calendar-outline/>
-                    <path data-calendar-edge pathLength="100" d="M9 5.25V7C9 8.104 8.104 9 7 9H-7C-8.104 9-9 8.104-9 7V5.25"/>
-                  </g>
-                </g>
-              </svg>
-            </button>
-            ${pull('due', '设置日期与时刻')}
-          </div>
-          <div class="schedule-side end">
-            ${pull('reminder', '设置提醒时间')}
-            <button type="button" class="sym-btn md bell-btn schedule-anchor" id="btnNotifyOnce" aria-label="提醒" title="提醒" aria-pressed="false"></button>
-          </div>
-        </div>
-        <div class="schedule-row" data-schedule-mode="recurring">
-          <svg class="goo-fluid" aria-hidden="true"></svg>
-          <div class="schedule-side schedule-primary">
-            ${d.type !== 'instance' ? `
-              ${renderToggleSwitchHtml(SCHEDULE_FREQUENCIES, { cls: 'schedule-frequency schedule-anchor', label: '每周循环' })}
-              ${pull('weekdays', '设置每周触发日')}
-            ` : ''}
-          </div>
-          <div class="schedule-side end">
-            ${pull('recurringReminder', '设置提醒时刻')}
-            <button type="button" class="sym-btn md bell-btn schedule-anchor" id="btnNotifyRecurring" aria-label="提醒" title="提醒" aria-pressed="false"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-// 日历图标折叠绘制：运动由公共机制独占（替换原自建 dt/(8/30) 帧插值），绘制只读句柄值。
 function mountScheduleCalendar(button, initial, motion) {
   const line = button.querySelector('[data-calendar-line]');
   const outline = button.querySelector('[data-calendar-outline]');
@@ -95,11 +43,14 @@ function mountScheduleCalendar(button, initial, motion) {
 
   draw();
   const offFrame = motion.onFrame(draw);
-  viewDisposers.push(() => {
-    offFrame();
-    handle.release();
-  });
-  return on => { handle.retarget(Number(on)); };
+  // 释放入口随返回值上交：视角 disposers 与 React 切片卸载共用同一条释放路径
+  return {
+    set(on) { handle.retarget(Number(on)); },
+    dispose() {
+      offFrame();
+      handle.release();
+    }
+  };
 }
 
 const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
@@ -366,8 +317,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       return;
     }
     if (flight) {
-      flight.handle.retarget(0);
-      if (flight.ready && returnTarget) genie?.retarget(returnTarget, 1 - flight.handle.value);
+      const closing = flight;
+      closing.handle.retarget(0, result => {
+        if (result !== 'completed' || flight !== closing || currentKey !== null) return;
+        hideCard();
+      });
+      if (closing.ready && returnTarget) genie?.retarget(returnTarget, 1 - closing.handle.value);
     }
     drawFlights();
     sync();
@@ -376,7 +331,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   function drawFlights() {
     if (!flight || card.hidden) return;
     const target = Number(Boolean(currentKey));
-    if (flight.handle.target !== target) flight.handle.retarget(target);
     const settledOpen = target === 1 && !flight.handle.active;
     const progress = clamp(flight.handle.value, 0, 1);
     if (flight.ready && !motion.reduceMotion) {
@@ -392,10 +346,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       card.inert = !target;
     }
     setPresentation(f2(1 - progress * flight.dim), true);
-    // 退场转换 completed 才收尾：旧目标的收尾不能落到新目标的面板上
-    if (target === 0 && !flight.handle.active && flight.handle.value <= 0.01) {
-      hideCard();
-    }
   }
   const offFlights = motion.onFrame(drawFlights);
 
@@ -455,14 +405,21 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   }
   const offWeek = motion.onFrame(stepWeekSequence);
 
+  const listeners = new AbortController();
   const onOutsideClick = e => {
     if (!currentKey) return;
     if (e.target.closest('#scheduleCard') || e.target.closest('.goo-pull-btn')) return;
     closeCard();
   };
-  document.addEventListener('click', onOutsideClick);
-  card.addEventListener('click', e => e.stopPropagation());
-  viewDisposers.push(() => {
+  document.addEventListener('click', onOutsideClick, { signal: listeners.signal });
+  card.addEventListener('click', e => e.stopPropagation(), { signal: listeners.signal });
+  // 释放幂等：视角切换（viewDisposers）与 React 切片卸载可能各触发一次
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    listeners.abort();
+    syncTransient(closeCard, false);
     if (flight) {
       flight.handle.release();
       flight = null;
@@ -470,18 +427,22 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     modeHandle.release();
     genie?.dispose();
     [splitDue, splitReminder, splitRecurring, splitWeek].forEach(split => split?.dispose());
+    setCalendar.dispose();
+    setBellOnce.dispose?.();
+    setBellRecurring.dispose?.();
+    frequencySwitch?.dispose();
     offFlights();
     offMode();
     offWeek();
-    releaseCardDom();
+    releaseCardDom(true);
     disposeCardContent();
-    document.removeEventListener('click', onOutsideClick);
-  });
+  };
+  viewDisposers.push(dispose);
 
   function sync(immediateSplits = false) {
     calendar.classList.toggle('on', d.scheduled);
     calendar.setAttribute('aria-pressed', String(d.scheduled));
-    setCalendar(d.scheduled);
+    setCalendar.set(d.scheduled);
     splitDue(d.scheduled, immediateSplits);
     bellOnce.disabled = !d.scheduled;
     bellOnce.setAttribute('aria-pressed', String(d.notifyOnce));
@@ -522,12 +483,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     }
     sync();
     clearError();
-  });
+  }, { signal: listeners.signal });
 
   pullButtons.forEach(btn => btn.addEventListener('click', e => {
     e.stopPropagation();
     openCard(btn.dataset.scheduleCard);
-  }));
+  }, { signal: listeners.signal }));
 
   const frequencySwitch = mountToggleSwitch(frequency, SCHEDULE_FREQUENCIES, () => d.scheduleKind, next => {
     change('scheduleKind', next);
@@ -548,6 +509,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
 
   sync(true);
   return {
+    dispose,
     syncMode() {
       d = draft.snapshot();
       closeCard(false);
@@ -569,4 +531,4 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   };
 }
 
-export { renderScheduleFields, mountScheduleFields };
+export { mountScheduleFields };

@@ -1,7 +1,12 @@
-import { renderOverview } from './overview.js';
-import { mountPerspectiveDock, perspectiveDock } from './perspective-dock.js';
-import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
-import { boardWindow, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
+import { createElement, createRef } from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { App } from '../src/App.jsx';
+import { connectOverview, setActiveCol } from './overview.js';
+import { connectRecordViews } from './record-view.js';
+import { flushPendingExits, hasPendingExits } from './focus-gate.js';
+import { perspectiveDock } from './perspective-dock.js';
+import { boardWindow, connectDesktopBoardShell, connectViewHost, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { clamp, engine } from './motion.js';
@@ -9,8 +14,6 @@ import { boardState, nativeState, railPress, ui, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
 import { initGlassEdges } from './glass-edge.js';
-import { mountButton } from './button.js';
-import { ICONS } from './icons.js';
 import { formatYMD, getBuckets, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
 import { connectAppSettings, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
@@ -18,13 +21,35 @@ import { simNow } from './environment.js';
 
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
 connectEventEditor({ switchWindowView });
+connectOverview({ renderCurrentView, openUnifiedEditor });
+connectRecordViews({ renderCurrentView, switchWindowView, openUnifiedEditor });
 connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
-mountPerspectiveDock({ switchWindowView });
-mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
-connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
+
+const appRef = createRef();
+connectViewHost({
+  updateView(key, pane, props) {
+    flushSync(() => appRef.current?.updateView(key, pane, props));
+  },
+  removeView(key) {
+    flushSync(() => appRef.current?.removeView(key));
+  },
+  updateOverdue(next) {
+    flushSync(() => appRef.current?.updateTopBar({ overdue: next, view: ui.view }));
+  }
+});
+const appRoot = createRoot(document.getElementById('appRoot'));
+flushSync(() => {
+  appRoot.render(createElement(App, {
+    ref: appRef,
+    switchWindowView,
+    actions: { overdue: toggleOverdue, newEvent: toggleEditor, settings: toggleSettings }
+  }));
+});
+connectDesktopBoardShell(document.getElementById('boardWindow'), document.getElementById('windowViewport'));
+connectNativeState({ boardWindow, perspectiveDock, renderCurrentView, switchWindowView,
   updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording });
 let frameX = 0;
 let frameY = 0;
@@ -52,7 +77,6 @@ boardWindow.addEventListener('pointerdown', e => {
     frameX = initialX + (moving ? dx : (width - bounds.width) * x / 2);
     frameY = initialY + (moving ? dy : y === -1 ? bounds.height - height : 0);
     boardWindow.style.translate = `${frameX}px ${frameY}px`;
-    if (!moving) focusDeck.remeasureTargets();
   };
   handle.addEventListener('pointermove', move);
   handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), { once: true });
@@ -67,18 +91,17 @@ initGlassEdges(client.capabilities.nativeWindow
 engine.onFrame(() => {
   renderViewMotion();
   perspectiveDock.frameRender();
-  focusDeck.frameRender();
-  if (!viewState.confirmFeedbacks && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && nativeState.deferredNativeState) {
+  if (!viewState.confirmFeedbacks && !nativeState.nativeMutationCount && !hasPendingExits() && nativeState.deferredNativeState) {
     const state = nativeState.deferredNativeState;
     nativeState.deferredNativeState = null;
     applyNativeState(state);
   }
-  if (!nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredView) {
+  if (!nativeState.nativeMutationCount && !hasPendingExits() && viewState.deferredView) {
     const nextView = viewState.deferredView;
     viewState.deferredView = null;
     viewState.deferredColumn = null;
     switchWindowView(nextView);
-  } else if (!nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredColumn) {
+  } else if (!nativeState.nativeMutationCount && !hasPendingExits() && viewState.deferredColumn) {
     const { col, keepFocus } = viewState.deferredColumn;
     viewState.deferredColumn = null;
     if (ui.view === 'overview') setActiveCol(col, keepFocus);
@@ -90,51 +113,32 @@ document.addEventListener('click', e => {
   if (perspectiveDock.isExpanded() && !e.target.closest('#viewDock')) {
     perspectiveDock.setExpanded(false);
   }
-  if (ui.focusedId && !e.target.closest('.ex-card.expanded')) {
-    focusDeck.setFocused(null);
-  }
 });
 
-window.addEventListener('resize', () => {
-  focusDeck.remeasureTargets();
-});
-
-const toolNew = document.getElementById('btnToolNew');
-const toolSet = document.getElementById('btnToolSettings');
-const overdueBtn = document.getElementById('btnOverdueToggle');
-toolNew.innerHTML = ICONS.plus;
-toolSet.innerHTML = ICONS.settings;
-mountButton(toolNew);
-mountButton(toolSet);
-
-const secondaryViewTriggers = { editor: toolNew, settings: toolSet, overdue: overdueBtn };
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.isComposing || e.repeat) return;
   if (cancelTopTransient()) { e.preventDefault(); e.stopPropagation(); return; }
-  const trigger = secondaryViewTriggers[ui.view];
-  if (!trigger) return;
+  const close = { editor: toggleEditor, settings: toggleSettings, overdue: toggleOverdue }[ui.view];
+  if (!close) return;
   e.preventDefault();
-  trigger.click();
+  close();
 }, true);
 
-overdueBtn.addEventListener('click', e => {
-  e.stopPropagation();
+function toggleOverdue() {
   if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
   switchWindowView(ui.view === 'overdue' ? perspectiveDock.selectedKey() : 'overdue');
-});
+}
 
-toolNew.addEventListener('click', e => {
-  e.stopPropagation();
+function toggleEditor() {
   if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
   if (ui.view === 'editor') {
     switchWindowView(ui.prevView === 'overdue' && getBuckets().overdue.length ? 'overdue' : perspectiveDock.selectedKey());
   } else {
     openUnifiedEditor();
   }
-});
+}
 
-toolSet.addEventListener('click', e => {
-  e.stopPropagation();
+function toggleSettings() {
   if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
   if (ui.view === 'settings') {
     switchWindowView(ui.prevView === 'overdue' && getBuckets().overdue.length ? 'overdue' : perspectiveDock.selectedKey());
@@ -142,7 +146,7 @@ toolSet.addEventListener('click', e => {
     if (ui.view !== 'editor') ui.prevView = ui.view;
     switchWindowView('settings');
   }
-});
+}
 
 motionPreference.addEventListener('change', e => setReducedMotion(e.matches));
 
@@ -185,7 +189,7 @@ async function refreshCalendar() {
   document.getElementById('menubarClock').textContent = `${now.getMonth() + 1}月${now.getDate()}日 周${weekdayNames[now.getDay()]} ${now.toTimeString().slice(0, 5)}`;
   if (!viewState.activePane || (!dayChanged && !changed && overdue === viewState.lastOverdue)) return;
   viewState.lastOverdue = overdue;
-  if (ui.view === 'editor' || ui.view === 'settings' || (viewState.confirmFeedbacks || focusDeck.hasPendingExits())) {
+  if (ui.view === 'editor' || ui.view === 'settings' || (viewState.confirmFeedbacks || hasPendingExits())) {
     updateTopBarUI();
     renderInspectorOnly();
   } else if (ui.view === 'overdue' && !overdue) {
@@ -196,7 +200,7 @@ async function refreshCalendar() {
 }
 
 const flushDeferredCommits = () => {
-  focusDeck.flushPendingCommits();
+  flushPendingExits();
   if (nativeState.deferredNativeState) {
     const state = nativeState.deferredNativeState;
     nativeState.deferredNativeState = null;

@@ -1,0 +1,25 @@
+/* 清理控件包装层仅移除自身盒模型，让 Hold Confirmation 保持动作区 flex 成员身份。 */
+.purgeSlot {
+  display: contents;
+}
+
+/* 清空按钮与记录滚动区的右侧内边距对齐 */
+:global([data-module="archive-box"] .subview-head) {
+  position: relative;
+  padding: 5px 11px;
+}
+
+:global(.subview-actions) {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+}
+
+:global(.alert-mode-controls) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}

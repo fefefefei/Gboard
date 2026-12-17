@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parents[3]
 os.chdir(root)
 base = root / 'build/verify'
 entry = root / '启动预览版.command'
-probe = Path('WebUI/styles/desktop-board.css')
+probe = Path('WebUI/src/components/DesktopBoard.module.css')
 switch = '/src/dev-preview/preview-switch.js'
 stage = '/src/dev-preview/workbench.jsx'
 
@@ -69,7 +69,7 @@ def doctor(run):
             'port is not owned by this server')
     for route, layers in (('/', [switch]), ('/workbench', [switch, stage])):
         html = page(found['url'] + route)
-        require('id="boardWindow"' in html, f'{route} is not the production page')
+        require('id="appRoot"' in html, f'{route} is not the production page')
         for layer in layers:
             require(layer in html, f'{route} lacks {layer}')
     require(stage not in page(found['url'] + '/'), 'Web Preview injects the workbench layer')

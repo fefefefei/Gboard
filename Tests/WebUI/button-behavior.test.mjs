@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { engine0 } from './helpers/test-helpers.js';
-import { ICONS } from '../../WebUI/modules/icons.js';
 import { readFile } from 'node:fs/promises';
-import { createButtonCore, mountButton, buttonHtml } from '../../WebUI/modules/button.js';
+import { createButtonCore, mountButton } from '../../WebUI/modules/button.js';
 
 // 可控时间驱动：与 motion-contract 套件同一积分路径，advance 按 1/30s 帧切片推进。
 
@@ -207,7 +206,7 @@ test('挂载：写入基础按钮标记并按帧把缩放写入 --button-scale',
   assert.equal(el.writes.length, settled, '静止后不再重复写入');
 });
 
-test('键盘与鼠标同规则：Space 与指针按压产生相同的反馈与单次激活', () => {
+test('键盘与鼠标同规则：原生 click 激活恰一次，释放只结束按压反馈', () => {
   const motion = engine0();
   const run = seed => {
     const el = fakeElement();
@@ -222,14 +221,28 @@ test('键盘与鼠标同规则：Space 与指针按压产生相同的反馈与�
   const keyboard = run(el => {
     el.fire('keydown', { key: ' ' });
     el.fire('keyup', { key: ' ' });
+    el.fire('click', {}, true);
   });
   const pointer = run((el, win) => {
     el.fire('pointerdown');
     win.fire('pointerup');
+    el.fire('click', {}, true);
   });
   assert.deepEqual(pointer, keyboard, '两种输入路径的外部结果一致');
   assert.equal(keyboard.activations, 1);
   assert.equal(keyboard.finalScale, 1);
+
+  const el = fakeElement();
+  const win = fakeWindow();
+  const activated = [];
+  const button = mountButton(el, { engine: motion, targetWindow: win, onActivate: () => activated.push('go') });
+  el.fire('pointerdown');
+  win.fire('pointerup');
+  motion.advance(4);
+  assert.equal(activated.length, 0, '释放只结束按压反馈');
+  el.fire('click', {}, true);
+  assert.equal(activated.length, 1, '原生 click 恰一次激活');
+  button.dispose();
 });
 
 test('键盘按压途中 Escape 取消：反馈回弹且随后的激活点击被拦截', () => {
@@ -277,7 +290,9 @@ test('指针按压中移出取消、移回再按、在内释放恰好激活一�
   assert.ok(core_moving_toward_pressed(el.writes), '按住移回应恢复按压反馈');
   win.fire('pointerup');
   motion.advance(4);
-  assert.equal(activated.length, 1, '在内释放恰好一次激活');
+  assert.equal(activated.length, 0, '释放本身只结束按压反馈');
+  el.fire('click', {}, true);
+  assert.equal(activated.length, 1, '原生 click 在内激活恰好一次');
   assert.equal(win.listenerCount('pointerup'), 0, '按压结束后不留全局监听');
   function core_moving_toward_pressed(writes) {
     const last = Number(writes.filter(([k]) => k === '--button-scale').at(-1)[1]);
@@ -336,6 +351,7 @@ test('挂载级 setEnabled 收口忙态：core 交互权与 disabled 投影同�
   button.setEnabled(true);
   assert.equal(el.disabled, false, '恢复启用同步移除禁用投影');
   el.fire('keydown', { key: 'Enter' });
+  el.fire('click', {}, true);
   el.fire('keyup', { key: 'Enter' });
   motion.advance(4);
   assert.equal(activated.length, 1, '恢复启用后激活正常');
@@ -343,30 +359,23 @@ test('挂载级 setEnabled 收口忙态：core 交互权与 disabled 投影同�
 
 // —— 组合：生产入口（顶栏新建/设置、编辑器保存）经由公共实现 ——
 
-test('保存按钮标记保留表单提交、可访问名称与主操作变体', () => {
-  const html = buttonHtml({ id: 'btnEditorSave', className: 'md primary', label: '保存', type: 'submit', form: 'eventForm', icon: ICONS.check });
-  assert.match(html, /^<button type="submit" form="eventForm" class="sym-btn md primary" id="btnEditorSave" aria-label="保存">/);
-  assert.ok(html.includes('<svg'), '包含操作图标');
-  assert.ok(html.endsWith('</button>'));
-});
-
-test('默认按钮标记：普通类型、无 form、保留可访问名称', () => {
-  const html = buttonHtml({ id: 'btnToolNew', label: '新建事件', icon: ICONS.plus });
-  assert.match(html, /type="button"/);
-  assert.ok(!html.includes('form='), '默认不携带 form 属性');
-  assert.match(html, /class="sym-btn"/);
-  assert.match(html, /aria-label="新建事件"/);
-});
-
 test('顶栏与编辑器按钮经由公共入口挂载，生产文件无残余自建按压实现', async () => {
   const appSrc = await readFile(new URL('../../WebUI/modules/app.js', import.meta.url), 'utf8');
+  const boardShellSrc = await readFile(new URL('../../WebUI/src/components/DesktopBoard.jsx', import.meta.url), 'utf8');
   const editorSrc = await readFile(new URL('../../WebUI/modules/event-editor.js', import.meta.url), 'utf8');
-  assert.match(appSrc, /mountButton\(toolNew\)/, '顶栏新建按钮走公共挂载');
-  assert.match(appSrc, /mountButton\(toolSet\)/, '顶栏设置按钮走公共挂载');
-  assert.match(editorSrc, /buttonHtml\(/, '保存按钮标记由公共实现生成');
-  assert.match(editorSrc, /mountButton\(/, '保存按钮走公共挂载');
+  const editorSliceSrc = await readFile(new URL('../../WebUI/src/components/EventEditor.jsx', import.meta.url), 'utf8');
+  assert.match(boardShellSrc, /<BaseButton[\s\S]*id="btnToolNew"/, '顶栏新建按钮复用 React Base Button');
+  assert.match(boardShellSrc, /<BaseButton[\s\S]*id="btnToolSettings"/, '顶栏设置按钮复用 React Base Button');
+  assert.doesNotMatch(appSrc, /mountButton\(/, '组合根不再直接挂载旧按钮适配器');
+  assert.doesNotMatch(boardShellSrc, /mountButton\(/, 'Desktop Board 外壳经 Base Button 间接复用公共状态机');
+  assert.doesNotMatch(editorSrc, /mountViewSlot\(|createElement\(EventEditor/, 'Event Editor 由组合根直接渲染，不经临时挂载桥');
+  assert.match(editorSliceSrc, /<BaseButton/, '保存按钮复用 React Base Button（共用 mountButton 状态机）');
+  assert.doesNotMatch(editorSrc, /buttonHtml\(/, '保存按钮不再由模板字符串生成');
+  assert.doesNotMatch(editorSrc, /mountButton\(/, '编辑器不再直挂按钮适配器');
   assert.doesNotMatch(appSrc, /--button-scale/, '按压缩放变量只允许公共按钮组件写入');
+  assert.doesNotMatch(boardShellSrc, /--button-scale/, 'Desktop Board 外壳不自建按钮缩放变量');
   assert.doesNotMatch(editorSrc, /--button-scale/, '按压缩放变量只允许公共按钮组件写入');
+  assert.doesNotMatch(editorSliceSrc, /--button-scale/, '视角切片不自建按钮缩放变量');
   assert.doesNotMatch(editorSrc, /pointerdown/, '编辑器内不得自建指针按压反馈');
 });
 
@@ -386,7 +395,7 @@ test('Escape 取消后改用 Enter 激活：新输入的点击不被旧抑制拦
     stopPropagation() { blocked.push('propagation'); }
   }, true);
   assert.deepEqual(blocked, [], 'Enter 是新的有效输入，不得被上一次取消的抑制拦截');
-  assert.equal(activated.length, 0, 'Enter 按压尚在进行，键盘释放才完成激活');
+  assert.equal(activated.length, 1, 'Enter 的默认 click 立即激活');
   el.fire('keyup', { key: 'Enter' });
-  assert.equal(activated.length, 1, 'Enter 释放完成一次激活');
+  assert.equal(activated.length, 1, '释放不重复激活');
 });

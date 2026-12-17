@@ -1,0 +1,11 @@
+.view {
+  min-width: 0;
+}
+
+:global([data-module="overdue-board"] .subview-head) {
+  padding: 5px 11px;
+}
+
+:global(.overdue-title) {
+  color: var(--text);
+}

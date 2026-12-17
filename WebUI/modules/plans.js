@@ -1,18 +1,21 @@
 import { boardState } from './state.js';
 import { getBuckets } from './calendar.js';
-import { registerFocusLists, renderRecordContent, renderRecordSection } from './record-components.js';
+import { createRecordViewController } from './record-view.js';
 
-function renderPlans(container) {
-  const rules = boardState.store.buckets.plansRules;
-  const { plansEvents: future } = getBuckets();
-  container.innerHTML = `
-    <div class="subview-card" data-module="plans">
-      ${renderRecordContent('计划', 'plans',
-        renderRecordSection('rules', '循环计划', rules, 'plans') +
-        renderRecordSection('future', '未来事项', future, 'plans'))}
-    </div>
-  `;
-  registerFocusLists(container);
+const controller = createRecordViewController({ view: 'plans' });
+
+function plansViewProps() {
+  return {
+    sections: [
+      { key: 'rules', label: '循环计划', records: boardState.store.buckets.plansRules },
+      { key: 'future', label: '未来事项', records: getBuckets().plansEvents }
+    ],
+    exitingIds: controller.exitingIds(),
+    onAction: controller.action,
+    onExitSettled: controller.onExitSettled,
+    onFocusChange: controller.focus,
+    onTeardown: controller.teardown
+  };
 }
 
-export { renderPlans };
+export { plansViewProps };

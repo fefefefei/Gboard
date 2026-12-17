@@ -1,13 +1,13 @@
+import { client } from './environment.js';
+import { ICONS, TAG_ICON_KEYS } from './icons.js';
+import { renderInspectorOnly } from './inspector.js';
+import { clamp, engine, f2, TOKENS } from './motion.js';
+import { nativeCommand, reportNativeError } from './native-state.js';
 import { newRecordId } from './record-id.js';
 import { boardState, ui } from './state.js';
-import { getTag, getTagIconSvg, makeOrbBackground, hexToHsl } from './tag.js';
-import { ICONS, TAG_ICON_KEYS } from './icons.js';
-import { syncTransient, viewDisposers } from './view-effects.js';
-import { client } from './environment.js';
-import { nativeCommand, reportNativeError } from './native-state.js';
-import { renderInspectorOnly } from './inspector.js';
+import { getTag, getTagIconSvg, hexToHsl, makeOrbBackground } from './tag.js';
 import { createTagWrites, tagRemovedFrom, tagWrittenIn } from './tag-save.js';
-import { TOKENS, clamp, engine, f2 } from './motion.js';
+import { syncTransient, viewDisposers } from './view-effects.js';
 
 // 提交中同一 Tag 的再次写入（重复提交或删除冲突）按 ADR-0006 拦截并反馈
 const TAG_WRITE_BUSY_MESSAGE = '该 Tag 正在保存中，请稍后再试';
@@ -153,21 +153,10 @@ function tagIconIndex(column, row) {
   return wrap(row) * TAG_PICKER.iconColumns + wrap(column);
 }
 
-function renderTagPickerSection(draft) {
-  const root = document.getElementById('tagPickerRoot');
-  if (!root) return;
-  const zone = document.createElement('div');
-  zone.className = 'tag-zone';
-  zone.id = 'edTagZone';
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'sym-btn sm';
-  add.id = 'btnToggleTagCreate';
-  add.setAttribute('aria-label', '新建 Tag');
-  add.innerHTML = ICONS.plus;
-  zone.appendChild(add);
-  root.replaceChildren(zone);
-  zone.style.setProperty('--tag-picker-size', `${TAG_PICKER.size}px`);
+// 标签轨装配：zone 需已含新建入口。
+// 标签球、环形重排、业务写入与手势绑定都由本函数独占。
+function mountTagPickerSection(zone, draft, { add = null, engine: motion = engine } = {}) {
+  const addButton = add ?? zone.querySelector('.sym-btn');
   const stride = TAG_PICKER.size + TAG_PICKER.gap;
   let scrollOffset = 0;
   let initialAligned = false;
@@ -232,7 +221,7 @@ function renderTagPickerSection(draft) {
   }
 
   function layoutRail() {
-    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill'), add];
+    const items = [...zone.querySelectorAll(':scope > .tag-icon-pill'), addButton];
     const viewH = zone.clientHeight;
     const linearH = items.length * stride - TAG_PICKER.gap + TAG_PICKER.padY * 2;
     const wasCircular = circular;
@@ -255,8 +244,8 @@ function renderTagPickerSection(draft) {
       const target = index * stride + TAG_PICKER.padY - scrollOffset;
       let handle = positions.get(item);
       if (!handle) {
-        const start = positions.get(add)?.x ?? target;
-        handle = engine.acquire({ value: start, params: TOKENS.cardPosition });
+        const start = positions.get(addButton)?.x ?? target;
+        handle = motion.acquire({ value: start, params: TOKENS.cardPosition });
         positions.set(item, handle);
       } else if (wasCircular && oldRingLen && (oldRingLen !== ringLen || !circular)) {
         rewrapIntoView(handle, target, oldRingLen, viewH);
@@ -267,7 +256,7 @@ function renderTagPickerSection(draft) {
     drawRail();
   }
 
-  ui.syncTagPicker = () => {
+  const sectionSync = () => {
     if (!boardState.store.tags.some(tag => tag.id === draft.snapshot().tagId)) draft.change({ field: 'tagId', value: 'default' });
     const mutate = () => {
       zone.querySelectorAll('[data-tag-id]').forEach(pill => {
@@ -281,7 +270,7 @@ function renderTagPickerSection(draft) {
           pill.className = 'tag-icon-pill orb-surface';
           pill.setAttribute('data-tag-id', tag.id);
           pill.setAttribute('aria-label', tag.id === 'default' ? '默认 Tag' : 'Tag');
-          zone.insertBefore(pill, add);
+          zone.insertBefore(pill, addButton);
           bindOrbDragDeleteItem(pill, {
             zoneEl: zone, outThreshold: 38,
             getBg: el => makeOrbBackground(getTag(el.dataset.tagId).color),
@@ -301,6 +290,7 @@ function renderTagPickerSection(draft) {
     mutate();
     layoutRail();
   };
+  ui.syncTagPicker = sectionSync;
 
   function select(pill) {
     if (draft.snapshot().tagId === pill.dataset.tagId) beginTagGesture(pill, getTag(draft.snapshot().tagId), commit);
@@ -349,11 +339,14 @@ function renderTagPickerSection(draft) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(layoutRail) : null;
   if (ro) ro.observe(zone);
   zone.addEventListener('wheel', onWheel, { passive: false });
-  const stopDrawRail = engine.onFrame(drawRail);
-  add.addEventListener('click', () => beginTagGesture(add, null, commit));
+  const stopDrawRail = motion.onFrame(drawRail);
+  addButton.addEventListener('click', () => beginTagGesture(addButton, null, commit));
   ui.syncTagPicker();
-  const stopFirstFrame = engine.onFrame(() => { stopFirstFrame(); layoutRail(); });
-  viewDisposers.push(() => {
+  const stopFirstFrame = motion.onFrame(() => { stopFirstFrame(); layoutRail(); });
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
     stopFirstFrame();
     zone.removeEventListener('wheel', onWheel);
     stopDrawRail();
@@ -361,7 +354,8 @@ function renderTagPickerSection(draft) {
     positions.clear();
     if (ro) ro.disconnect();
     gesture?.cancel();
-  });
+    if (ui.syncTagPicker === sectionSync) ui.syncTagPicker = null;
+  };
 }
 
 function hslColor(h, s) {
@@ -750,4 +744,4 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
   });
 }
 
-export { renderTagPickerSection, createTagGestureCore, TAG_PICKER };
+export { createTagGestureCore, mountTagPickerSection, TAG_PICKER };

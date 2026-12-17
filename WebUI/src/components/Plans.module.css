@@ -1,0 +1,7 @@
+.view {
+  min-width: 0;
+}
+
+:global([data-module="plans"] .subview-head) {
+  padding: 5px 11px;
+}

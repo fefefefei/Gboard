@@ -1,0 +1,82 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { engine } from '../../WebUI/modules/motion.js';
+import { getTag } from '../../WebUI/modules/tag.js';
+import { Tag } from '../../WebUI/src/components/Tag.jsx';
+import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+
+// Seam 是组件公开 props 与徽章节点的类名、球底背景与图标结构；默认标签回退走生产 getTag。
+
+let page = null;
+const mount = async initialProps => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(() => {
+    root.render(<Tag tag={initialProps.tag} className={initialProps.className} />);
+  });
+  page = {
+    container,
+    el: () => container.querySelector('[data-exp-tag]'),
+    unmount: () => {
+      act(() => { root.unmount(); });
+      container.remove();
+      page = null;
+    }
+  };
+  return page;
+};
+
+beforeEach(() => {
+  act(() => { engine.setDebugClock({ paused: true, timeScale: 1 }); });
+});
+
+afterEach(() => {
+  if (page) page.unmount();
+});
+
+describe('Tag 切片', () => {
+  test('默认标签：球底背景与图标结构与生产徽章一致，未知 tagId 回退默认标签', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(<div>
+        <Tag tag={getTag(null)} />
+        <Tag tag={getTag('missing-id')} />
+      </div>);
+    });
+    const badges = [...container.querySelectorAll('[data-exp-tag]')];
+    expect(badges).toHaveLength(2);
+    for (const badge of badges) {
+      expect(badge.dataset.tagColor).toBeTruthy();
+      expect(badge.dataset.tagIcon).toBe('circle');
+      expect(badge.querySelector('svg circle'), '默认图标为 circle 几何').toBeTruthy();
+    }
+    expect(badges[0].dataset.tagColor).toBe(badges[1].dataset.tagColor);
+    act(() => { root.unmount(); });
+    container.remove();
+  });
+
+  test('自定义标签：颜色换底、图标换形，pill 图标别名映射 activity', async () => {
+    await mount({ tag: { color: '#BF5AF2', icon: 'heart' } });
+    expect(page.el().dataset.tagColor).toBe('#BF5AF2');
+    expect(page.el().dataset.tagIcon).toBe('heart');
+    expect(page.el().querySelector('svg path'), 'heart 图标为 path 几何').toBeTruthy();
+    page.unmount();
+
+    await mount({ tag: { color: '#3898FF', icon: 'pill' } });
+    expect(page.el().dataset.tagColor).toBe('#3898FF');
+    expect(page.el().dataset.tagIcon).toBe('pill');
+    expect(page.el().querySelector('svg path')).toBeTruthy();
+  });
+
+  test('卸载释放：句柄计数回到基线', async () => {
+    const baseline = engineCounts(engine);
+    await mount({ tag: { color: '#34C759', icon: 'activity' } });
+    expect(page.el()).toBeTruthy();
+    page.unmount();
+    expect(engineCounts(engine)).toEqual(baseline);
+  });
+});

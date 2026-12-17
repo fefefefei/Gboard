@@ -6,17 +6,6 @@
   <title>Gboard</title>
   <link rel="stylesheet" href="styles/tokens.generated.css" />
   <link rel="stylesheet" href="styles/tokens.css" />
-  <link rel="stylesheet" href="styles/desktop-board.css" />
-  <link rel="stylesheet" href="styles/alert-switch.css" />
-  <link rel="stylesheet" href="styles/magical-reveal.css" />
-  <link rel="stylesheet" href="styles/perspective-dock.css" />
-  <link rel="stylesheet" href="styles/buttons.css" />
-  <link rel="stylesheet" href="styles/record-views.css" />
-  <link rel="stylesheet" href="styles/tag.css" />
-  <link rel="stylesheet" href="styles/hold-confirm.css" />
-  <link rel="stylesheet" href="styles/event-editor.css" />
-  <link rel="stylesheet" href="styles/tag-picker.css" />
-  <link rel="stylesheet" href="styles/app-settings.css" />
   <link rel="stylesheet" href="styles/native.css" />
 </head>
 <body data-theme="dark">
@@ -31,37 +20,7 @@
   </header>
 
   <main class="stage">
-    <section id="boardWindow" class="board-window" data-module="desktop-board" aria-label="Desktop Board">
-      <header class="window-topbar">
-        <div class="topbar-left">
-          <div id="viewDock" class="view-dock" data-module="perspective-dock" aria-label="Perspective Dock">
-            <div id="viewDockBg" class="view-dock-bg"></div>
-            <div id="viewDockMask" class="view-dock-mask">
-              <div id="viewDockTrack" class="view-dock-track">
-                <div id="viewBaseIcons" class="view-icons base" role="tablist"></div>
-                <div id="viewInd" class="view-indicator"></div>
-                <div id="viewTopIcons" class="view-icons top" aria-hidden="true"></div>
-              </div>
-            </div>
-          </div>
-          <div id="overdueTriggerWrap" class="overdue-trigger-wrap" data-module="overdue-trigger">
-            <button type="button" class="overdue-trigger-btn" id="btnOverdueToggle" aria-label="逾期"></button>
-          </div>
-        </div>
-        <div class="window-grip" id="windowGrip"></div>
-        <div class="topbar-right">
-          <button type="button" class="sym-btn" id="btnToolNew" aria-label="新建事件"></button>
-          <button type="button" class="sym-btn" id="btnToolSettings" aria-label="设置"></button>
-        </div>
-      </header>
-
-      <div id="windowViewport" class="window-viewport"></div>
-      <span class="window-resize" data-x="1"></span><span class="window-resize" data-x="-1"></span>
-      <span class="window-resize" data-y="1"></span><span class="window-resize" data-y="-1"></span>
-      <span class="window-resize" data-x="1" data-y="1"></span><span class="window-resize" data-x="-1" data-y="-1"></span>
-      <span class="window-resize" data-x="1" data-y="-1"></span><span class="window-resize" data-x="-1" data-y="1"></span>
-    </section>
-
+    <div id="appRoot" class="app-root"></div>
   </main>
 
   <script src="vendor/markdown-it-14.1.0.min.js"></script>

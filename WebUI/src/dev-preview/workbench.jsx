@@ -6,7 +6,7 @@ import { engineCounts, focusOutline, hostFocusOf, loadProduction, locateEntry, r
 import { REACT_STAGES } from './sliceStages.jsx';
 import './workbench.css';
 
-const SOURCE_LABEL = { legacy: '生产宿主', react: 'React', tooling: '工具' };
+const SOURCE_LABEL = { react: 'React', module: '领域模块', host: '原生宿主', tooling: '工具' };
 const KIND_LABEL = { domain: '领域概念', view: '视角', component: '组件', tooling: '开发工具' };
 const TIME_SCALES = [1, 0.5, 0.25, 0.0625];
 
@@ -44,7 +44,6 @@ const initialTerm = () => registry.some(entry => entry.id === new URLSearchParam
 
 function Workbench() {
   const [termId, setTermId] = useState(initialTerm);
-  const [stageChoice, setStageChoice] = useState('react');
   const [probe, setProbe] = useState(null);
   const [locating, setLocating] = useState(false);
   const [sources, setSources] = useState(null);
@@ -55,13 +54,12 @@ function Workbench() {
   const outlineRef = useRef(null);
   const stageRef = useRef(null);
   const entry = registry.find(item => item.id === termId) ?? registry[0];
-  const stageMode = entry.source === 'react' && stageChoice !== 'host' ? 'react' : 'host';
-  const focusSelector = stageMode === 'host' ? hostFocusOf(entry) : null;
   const StageComponent = REACT_STAGES[entry.id];
+  const stageMode = StageComponent ? 'react' : 'host';
+  const focusSelector = stageMode === 'host' ? hostFocusOf(entry) : null;
 
   const selectTerm = id => {
     setTermId(id);
-    setStageChoice('react');
     setProbe(null);
   };
 
@@ -95,7 +93,18 @@ function Workbench() {
       showHost(false).catch(error => errors.push(`host: ${error.message}`));
       return undefined;
     }
-    return relocate();
+    // 宿主场景会同步更新 React 生产树；放到定时任务里，避免在渲染生命周期内切换视角。
+    let cancelled = false;
+    let cleanup = null;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      cleanup = relocate();
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      cleanup?.();
+    };
   }, [stageMode, relocate]);
 
   // 高亮框经节点引用逐帧跟随生产宿主中的词条区域，不进入 React 状态。
@@ -257,13 +266,6 @@ function Workbench() {
           </label>
           <button type="button" className="wb-chip" aria-pressed={clock.reduceMotion} onClick={toggleReducedMotion}>减弱动态效果</button>
         </fieldset>
-
-        {entry.source === 'react' ? (
-          <div className="wb-tabs" role="tablist" aria-label="舞台">
-            <button type="button" role="tab" className="wb-tab" aria-selected={stageMode === 'react'} onClick={() => setStageChoice('react')}>React 组件</button>
-            <button type="button" role="tab" className="wb-tab" aria-selected={stageMode === 'host'} onClick={() => setStageChoice('host')}>生产宿主中的旧模块</button>
-          </div>
-        ) : null}
 
         {StageComponent && stageMode === 'react' ? (
           <section className="wb-stage-wrap" aria-label={`${entry.term.en} 舞台`}>

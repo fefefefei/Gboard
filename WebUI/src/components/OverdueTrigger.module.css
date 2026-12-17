@@ -1,0 +1,105 @@
+.icon {
+  display: contents;
+}
+
+:global(.overdue-trigger-wrap) {
+  width: 44px;
+  height: 44px;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:global(.overdue-trigger-wrap.hidden) {
+  width: 0;
+  opacity: 0;
+  transform: scale(0.6);
+  margin-left: -8px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:global(.overdue-trigger-btn) {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  --overdue-button-fill: var(--overdue-wash);
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease;
+}
+
+:global(.overdue-trigger-btn::before) {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--overdue-button-fill);
+}
+
+:global(.overdue-trigger-btn::before),
+:global(.overdue-trigger-btn svg),
+:global(.overdue-badge-num) {
+  scale: var(--overdue-button-scale, 1);
+  transition: scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+:global(.overdue-trigger-btn:hover) {
+  --overdue-button-fill: var(--overdue-wash-hover);
+  --overdue-button-scale: 1.06;
+}
+
+:global(.overdue-trigger-btn:active) {
+  --overdue-button-scale: 0.9;
+}
+
+:global(.overdue-trigger-btn.active) {
+  --overdue-button-fill: var(--overdue);
+  color: var(--on-accent);
+}
+
+:global(.overdue-trigger-btn svg) {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:global(.overdue-badge-num) {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--overdue);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+:global(.overdue-trigger-btn.active .overdue-badge-num) {
+  background: var(--on-accent);
+  color: var(--overdue);
+}

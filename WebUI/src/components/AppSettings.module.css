@@ -1,0 +1,90 @@
+.view {
+  min-width: 0;
+}
+
+/* 分组面板外缘须与其余视角主容器齐平：容器与滚动栈的外层 padding 归零，任何内缩都会叠加出边距 */
+:global(.subview-card[data-module="app-settings"]) {
+  background: transparent;
+  padding: 0;
+}
+
+:global(.settings-stack) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-content: start;
+  padding: 0;
+}
+
+:global(.settings-panel) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+}
+
+:global(.settings-sec-title) {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+:global(.setting-kv) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+:global(.setting-kv > span) {
+  min-width: 0;
+}
+
+:global(.setting-kv > :last-child) {
+  margin-left: auto;
+}
+
+:global(.setting-kv > .seg-pill) {
+  position: relative;
+  background: var(--glass-fill);
+  min-height: 32px;
+}
+
+:global(.setting-kv .seg-pills) {
+  min-width: 0;
+}
+
+:global(.settings-panel .seg-pill),
+:global(.settings-panel .seg-pill-ghost) {
+  padding-inline: 8px;
+}
+
+:global(.settings-panel .setting-value) {
+  text-align: right;
+  color: var(--muted);
+}
+
+:global(.setting-path) {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+:global(.setting-path[hidden]) {
+  display: none;
+}
+
+:global(.key-recording) {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}

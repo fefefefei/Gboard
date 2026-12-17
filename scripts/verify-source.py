@@ -5,13 +5,14 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-from webui_resources import DEV_PREFIX, MANIFEST, WEBUI, dev_files, resources
+from webui_resources import DEV_PREFIX, MANIFEST, VITE_SOURCE_PREFIX, WEBUI, dev_files, resources
 
 
-def check_reference(webui, source, reference, failures, manifest=None):
+def check_reference(webui, source, reference, failures, manifest=None, face='dev'):
     """校验 source 对 reference 的本地引用：返回包内目标名，失败时记录并返回 None。
 
-    manifest 给定时目标必须在发行清单内（打包面检查）；缺省只要求文件存在（dev/ 展示资源）。
+    manifest 给定时目标必须在发行清单内（打包面检查）；缺省只要求文件存在
+    （dev/ 展示资源与 src/ Vite 源面，按 face 区分提示语）。
     """
     url = urlsplit(reference)
     if reference.startswith(('#', 'data:')):
@@ -29,7 +30,7 @@ def check_reference(webui, source, reference, failures, manifest=None):
         failures.append(f'Unpackaged resource in {source}: {reference}')
         return None
     if manifest is None and not (webui / name).is_file():
-        failures.append(f'Missing dev resource in {source}: {reference}')
+        failures.append(f'Missing {face} resource in {source}: {reference}')
         return None
     return name
 
@@ -45,6 +46,9 @@ def js_references(source):
 
 def js_named_imports(source, name, imports):
     for names, target in re.findall(r'import\s*\{([^}]+)\}\s*from\s*[\'"]([^\'"]+)', source):
+        # 裸包名（react 等依赖）由 Vite/node_modules 解析，不在 WebUI 文件图内
+        if not target.startswith('.'):
+            continue
         imports.append((name, target, [n.strip().split(" as ")[0] for n in names.split(',')]))
 
 
@@ -66,12 +70,13 @@ class HTMLResources(HTMLParser):
                 self.references.extend(css_references(value))
 
 
-def scan_file_set(webui, names, manifest, failures):
+def scan_file_set(webui, names, manifest, failures, face='dev'):
     """扫描一组 WebUI 源文件（清单面或 dev/ 展示面）：语法、引用存在性与 dev 隔离。
 
     manifest 给定时按打包面检查：dev/ 只允许被 JS 动态 import（预览专用加载），
     静态引用——含 .html/.css——会在发行包运行时缺文件，一律失败；
-    dev/ 展示面内部引用只要求文件存在。返回 (exports, imports, module_dependencies)。
+    dev/ 展示面内部引用只要求文件存在。JS 对 src/（Vite 源面）的引用按 Vite 图解析：
+    只要求目标存在，不要求进零构建清单。返回 (exports, imports, module_dependencies)。
     """
     exports = {}
     imports = []
@@ -79,7 +84,7 @@ def scan_file_set(webui, names, manifest, failures):
     dynamic_imports: set[str] = set()
     for name in names:
         path = webui / name
-        if path.suffix not in {'.html', '.css', '.js'}:
+        if path.suffix not in {'.html', '.css', '.js', '.jsx'}:
             continue
         source = path.read_text()
         references = []
@@ -94,13 +99,17 @@ def scan_file_set(webui, names, manifest, failures):
             if source.count('{') != source.count('}'):
                 failures.append(f'Unbalanced stylesheet in {name}')
         else:
-            result = subprocess.run(['node', '--input-type=module', '--check'], input=source, capture_output=True, text=True)
-            if result.returncode:
-                failures.append(f'{name}: {result.stderr}')
-            references += js_references(source)
+            if path.suffix != '.jsx':
+                # JSX 语法由 Vitest/Vite/biome 校验，node --check 只覆盖纯 JS。
+                result = subprocess.run(['node', '--input-type=module', '--check'], input=source, capture_output=True, text=True)
+                if result.returncode:
+                    failures.append(f'{name}: {result.stderr}')
+            references += [item for item in js_references(source) if item.startswith('.')]
             dynamic_imports = set(re.findall(r'\bimport\s*\(\s*[\'"]([^\'"]+)[\'"]', source))
             js_named_imports(source, name, imports)
             exports[name] = set(n.strip() for group in re.findall(r'export\s*\{([^}]+)\}', source) for n in group.split(','))
+            exports[name] |= set(re.findall(r'export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)', source))
+            exports[name] |= set(re.findall(r'export\s+const\s+([A-Za-z_$][\w$]*)', source))
         if manifest is not None and path.suffix == '.js':
             module_dependencies[name] = []
         for reference in references:
@@ -111,11 +120,17 @@ def scan_file_set(webui, names, manifest, failures):
                 relative = None
             if relative is not None and relative.startswith(DEV_PREFIX) and manifest is not None:
                 # dev/ 只允许被动态 import（预览专用加载）；静态引用会在发行包运行时缺文件。
-                if path.suffix != '.js' or reference not in dynamic_imports:
+                if path.suffix not in {'.js', '.jsx'} or reference not in dynamic_imports:
                     failures.append(f'Static reference of dev-only resource in {name}: {reference}')
                 continue
-            target = check_reference(webui, name, reference, failures, manifest)
-            if manifest is not None and path.suffix == '.js' and target:
+            if relative is not None and relative.startswith(VITE_SOURCE_PREFIX) and manifest is not None:
+                # src/ 经 Vite 图编译进离线产物：要求存在并参与依赖环检查，不要求进零构建清单。
+                target = check_reference(webui, name, reference, failures, None, face='Vite source')
+                if target:
+                    module_dependencies[name].append(target)
+                continue
+            target = check_reference(webui, name, reference, failures, manifest, face=face)
+            if manifest is not None and path.suffix in {'.js', '.jsx'} and target:
                 module_dependencies[name].append(target)
     return exports, imports, module_dependencies
 
@@ -141,6 +156,15 @@ def check_named_imports(webui, imports, exports, failures):
                 failures.append(f'Missing export {name} in {target}, imported by {source}')
 
 
+def vite_source_files(webui):
+    src = webui / VITE_SOURCE_PREFIX.rstrip('/')
+    if not src.is_dir():
+        return
+    for path in sorted(src.rglob('*')):
+        if path.suffix in {'.js', '.jsx'}:
+            yield path.relative_to(webui).as_posix()
+
+
 def run_checks(webui, manifest_path):
     failures = []
     paths = resources(webui, manifest_path)
@@ -149,6 +173,10 @@ def run_checks(webui, manifest_path):
     dev_exports, dev_imports, _ = scan_file_set(webui, dev_files(webui), None, failures)
     exports.update(dev_exports)
     imports += dev_imports
+    vite_files = sorted(name for name in vite_source_files(webui))
+    vite_exports, vite_imports, _ = scan_file_set(webui, vite_files, None, failures, face='Vite source')
+    exports.update(vite_exports)
+    imports += vite_imports
     visited = set()
     for name in module_dependencies:
         check_module_dependencies(name, module_dependencies, visited, [], failures)
@@ -206,7 +234,8 @@ def self_test() -> bool:
 
     def manifest_for(webui: Path) -> Path:
         names = [p.relative_to(webui).as_posix() for p in sorted(webui.rglob('*'))
-                 if p.is_file() and not p.relative_to(webui).as_posix().startswith(DEV_PREFIX)]
+                 if p.is_file() and not p.relative_to(webui).as_posix().startswith(DEV_PREFIX)
+                 and not p.relative_to(webui).as_posix().startswith(VITE_SOURCE_PREFIX)]
         path = webui.parent / 'manifest.txt'
         path.write_text('\n'.join(names) + '\n')
         return path
@@ -238,6 +267,42 @@ def self_test() -> bool:
     expect('packaged static script referencing dev fails',
            {'index.html': '<!DOCTYPE html><html><body><script src="dev/panel.js"></script></body></html>\n'},
            ['Static reference of dev-only resource in index.html'])
+
+    def write_tree_with_vite_src(root, src_overrides):
+        webui = write_tree(root)
+        components = webui / 'src' / 'components'
+        components.mkdir(parents=True, exist_ok=True)
+        (components / 'thing.module.css').write_text('.thing { color: green; }\n')
+        sources = {
+            'modules/app.js': "import { thing } from '../src/components/thing.jsx';\nconst app = thing;\n",
+            'src/components/thing.jsx': "import { gone } from '../../modules/util.js';\nimport styles from './thing.module.css';\nimport { jsx as _jsx } from 'react/jsx-runtime';\nconst thing = gone;\nexport { thing };\n",
+            **src_overrides,
+        }
+        for rel, content in sources.items():
+            (webui / rel).write_text(content)
+        return webui
+
+    def expect_vite(label, src_overrides, want_failures):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            webui = write_tree_with_vite_src(Path(tmp), src_overrides)
+            failures, _ = run_checks(webui, manifest_for(webui))
+        if want_failures:
+            ok = all(any(w in f for f in failures) for w in want_failures) and bool(failures)
+        else:
+            ok = not failures
+        cases.append((label, ok, ' | '.join(failures) if failures else 'PASS'))
+
+    expect_vite('manifest module may import Vite src component (existence, exports, cross-graph cycle check)', {}, [])
+    expect_vite('missing named export from Vite src component fails',
+                {'src/components/thing.jsx': "import { util } from '../../modules/util.js';\nconst thing = util;\nexport { other };\n"},
+                ['Missing export thing in src/components/thing.jsx, imported by modules/app.js'])
+    expect_vite('missing Vite src target fails',
+                {'modules/app.js': "import { thing } from '../src/components/ghost.jsx';\nconst app = thing;\n"},
+                ['Missing Vite source resource in modules/app.js'])
+    expect_vite('Vite src component missing manifest export fails',
+                {'src/components/thing.jsx': "import { absent } from '../../modules/util.js';\nconst thing = absent;\nexport { thing };\n"},
+                ['Missing export absent in modules/util.js, imported by src/components/thing.jsx'])
 
     ok_all = True
     for label, ok, detail in cases:
