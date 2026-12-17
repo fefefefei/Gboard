@@ -19,6 +19,8 @@ function BaseButton({
   disabled = false,
   busy = false,
   icon = <CheckIcon />,
+  className = '',
+  buttonRef,
   onActivate
 }) {
   const ref = useRef(null);
@@ -41,13 +43,17 @@ function BaseButton({
 
   const variantName = variantClass[variant] ? ` ${variantClass[variant]}` : '';
   const sizeName = sizeClass[size] ? ` ${sizeClass[size]}` : '';
+  const extraName = className ? ` ${className}` : '';
   return (
     <button
-      ref={ref}
+      ref={node => {
+        ref.current = node;
+        if (buttonRef) buttonRef.current = node;
+      }}
       type={type}
       form={form}
       id={id}
-      className={`${styles.button}${variantName}${sizeName}`}
+      className={`${styles.button}${variantName}${sizeName}${extraName}`}
       aria-label={label}
       aria-busy={busy || undefined}
       disabled={disabled}

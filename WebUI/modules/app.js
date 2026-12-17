@@ -1,9 +1,8 @@
-import { renderOverview } from './overview.js';
+import { connectOverview, renderOverview } from './overview.js';
 import { perspectiveDock } from './perspective-dock.js';
-import { mountPerspectiveDockSlot } from '../src/components/PerspectiveDock.jsx';
-import { mountOverdueTriggerSlot } from '../src/components/OverdueTrigger.jsx';
+import { mountDesktopBoardSlot } from '../src/components/DesktopBoard.jsx';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
-import { boardWindow, connectOverdueTrigger, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
+import { boardWindow, connectDesktopBoardShell, connectOverdueTrigger, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { clamp, engine } from './motion.js';
@@ -11,8 +10,6 @@ import { boardState, nativeState, railPress, ui, viewState } from './state.js';
 import { connectInspector, renderInspectorOnly, updateTelemetryLive } from './inspector.js';
 import { cancelTopTransient } from './view-effects.js';
 import { initGlassEdges } from './glass-edge.js';
-import { mountButton } from './button.js';
-import { ICONS } from './icons.js';
 import { formatYMD, getBuckets, weekdayNames } from './calendar.js';
 import { connectEventEditor, openUnifiedEditor } from './event-editor.js';
 import { connectAppSettings, motionPreference, setReducedMotion, setTheme, stopHotkeyRecording } from './app-settings.js';
@@ -20,13 +17,14 @@ import { simNow } from './environment.js';
 
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
 connectEventEditor({ switchWindowView });
+connectOverview({ renderCurrentView, openUnifiedEditor });
 connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
-mountPerspectiveDockSlot(document.getElementById('viewDockSlot'), { switchWindowView });
-const overdueTriggerBridge = mountOverdueTriggerSlot(document.getElementById('overdueTriggerSlot'), { visible: false });
-connectOverdueTrigger(overdueTriggerBridge);
+const desktopBoardBridge = mountDesktopBoardSlot(document.getElementById('boardWindow'), { switchWindowView, embedded: true });
+connectDesktopBoardShell(document.getElementById('boardWindow'), document.getElementById('windowViewport'));
+connectOverdueTrigger(desktopBoardBridge);
 mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
 connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
   updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording });
@@ -105,11 +103,7 @@ window.addEventListener('resize', () => {
 
 const toolNew = document.getElementById('btnToolNew');
 const toolSet = document.getElementById('btnToolSettings');
-const overdueBtn = overdueTriggerBridge.button;
-toolNew.innerHTML = ICONS.plus;
-toolSet.innerHTML = ICONS.settings;
-mountButton(toolNew);
-mountButton(toolSet);
+const overdueBtn = desktopBoardBridge.button;
 
 const secondaryViewTriggers = { editor: toolNew, settings: toolSet, overdue: overdueBtn };
 document.addEventListener('keydown', e => {

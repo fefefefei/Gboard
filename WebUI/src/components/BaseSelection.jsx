@@ -66,7 +66,8 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
       groupEl.dataset.selectionValue = key ?? '';
     }
     for (const pill of groupEl.querySelectorAll('.seg-pill')) {
-      const on = (pill.dataset.value ?? pill.dataset.switchOpt) === key;
+      // dataset 读出的键恒为字符串：与数字/布尔键回显必须经同一字符串投影对账
+      const on = String(pill.dataset.value ?? pill.dataset.switchOpt) === String(key);
       pill.classList.toggle('on', on);
       if (!isSwitch) pill.setAttribute('aria-pressed', String(on));
     }

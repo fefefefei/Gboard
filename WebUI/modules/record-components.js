@@ -47,17 +47,23 @@ function renderFocusActionsHtml(record, isRule, context) {
   `;
 }
 
-function renderEventStateIconsHtml(record) {
+// 状态图标集合（循环/定时/通知）：legacy 模板与 React 卡片切片共用同一来源。
+function recordStateIcons(record) {
   const icons = [];
   if (record.schedule || record.kind === 'scheduled') {
-    icons.push(`<span class="card-state-icon" aria-label="循环">${EVENT_TYPES.rule.icon}</span>`);
+    icons.push({ label: '循环', icon: EVENT_TYPES.rule.icon });
   } else if (record.dueAt || record.remindAt) {
-    icons.push(`<span class="card-state-icon" aria-label="定时">${ICONS.alarm}</span>`);
+    icons.push({ label: '定时', icon: ICONS.alarm });
   }
   if (record.reminderLevel === 'alert') {
-    icons.push(`<span class="card-state-icon" aria-label="通知">${ICONS.bell}</span>`);
+    icons.push({ label: '通知', icon: ICONS.bell });
   }
-  return icons.length ? `<span class="card-state-icons">${icons.join('')}</span>` : '';
+  return icons;
+}
+
+function renderEventStateIconsHtml(record) {
+  const icons = recordStateIcons(record);
+  return icons.length ? `<span class="card-state-icons">${icons.map(icon => `<span class="card-state-icon" aria-label="${icon.label}">${icon.icon}</span>`).join('')}</span>` : '';
 }
 
 // 单行省略容不下块级 Markdown，摘要只取首个块的内联内容并截到首个换行
@@ -74,14 +80,21 @@ function noteSummary(note) {
   return '';
 }
 
-function renderExpandableCardHtml(record, context = 'overview') {
+// 卡片时刻行内容（转义时刻 + 摘要内联片段）与状态图标串：legacy 模板与 React 卡片切片
+// 共用同一来源，两套渲染不得各自演化。
+function renderRecordSecondHtml(record, context = 'overview') {
   const isRule = Boolean(record.schedule);
   const time = isRule
     ? [record.schedule.kind === 'daily' ? '每日' : `周${record.schedule.weekdays.map(day => weekdayNames[day]).join('、')}`, record.schedule.time || (record.reminderLevel === 'alert' ? record.schedule.remindTime : '')].filter(Boolean).join(' ')
     : context === 'overview-future' ? formatCountdown(record) : formatEventTime(record);
   const note = isRule ? record.defaultNote : record.note;
   const summary = note ? noteSummary(note) : '';
-  const second = `${escapeHtml(time)}${time && summary ? ' · ' : ''}${summary}`;
+  return `${escapeHtml(time)}${time && summary ? ' · ' : ''}${summary}`;
+}
+
+function renderExpandableCardHtml(record, context = 'overview') {
+  const isRule = Boolean(record.schedule);
+  const second = renderRecordSecondHtml(record, context);
   return `
     <div class="ex-card ${record.completedAt ? 'completed-card' : ''} ${!isRule && isOverdue(record) ? 'overdue' : ''}"
          data-card-id="${isRule ? 'rule:' : ''}${record.id}" data-module="focus-card">
@@ -135,4 +148,4 @@ function renderRecordSection(key, label, records, context) {
   `;
 }
 
-export { renderExpandableCardHtml, registerFocusLists, renderRecordContent, renderRecordList, renderRecordSection, renderTieredRecordList };
+export { recordStateIcons, renderEventStateIconsHtml, renderExpandableCardHtml, renderFocusActionsHtml, renderRecordSecondHtml, registerFocusLists, renderRecordContent, renderRecordList, renderRecordSection, renderTieredRecordList };
