@@ -7,7 +7,7 @@ import { archiveViewProps } from './archive-box.js';
 import { editorViewProps } from './event-editor.js';
 import { settingsViewProps } from './app-settings.js';
 import { disposeViewEffects } from './view-effects.js';
-import { focusDeck } from './focus-card.js';
+import { hasPendingExits } from './focus-gate.js';
 import { renderInspectorOnly } from './inspector.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
@@ -26,9 +26,9 @@ function updateTopBarUI() {
   viewHost?.updateOverdue({ count: overdue.length, active, visible: showOverdue });
 }
 
-// 组合根在 React 外壳挂载后回填；直测仍在模块加载期从同构替身宿主解析。
-let viewport = document.getElementById('windowViewport');
-let boardWindow = document.getElementById('boardWindow');
+// 组合根在 React 外壳挂载后注入面板引用。
+let viewport = null;
+let boardWindow = null;
 function connectDesktopBoardShell(nextBoardWindow, nextViewport) {
   boardWindow = nextBoardWindow;
   viewport = nextViewport;
@@ -62,7 +62,6 @@ function retireViewLayer(key, layer) {
 
 function renderCurrentView() {
   disposeViewEffects();
-  focusDeck.reset();
   if (!viewState.activePane) {
     viewState.activePane = document.createElement('div');
     viewState.activePane.className = 'view-pane';
@@ -83,7 +82,7 @@ function mountInitialViewLayer() {
 
 function switchWindowView(nextView) {
   railPress.retarget(1);
-  if (focusDeck.hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
+  if (hasPendingExits() || nativeState.nativeMutationCount) { viewState.deferredView = nextView; return; }
   if (nextView === ui.view) return;
   const prevView = ui.view;
   if (prevView === 'editor') { ui.editorDraft = null; ui.syncTagPicker = null; }
@@ -124,7 +123,6 @@ function renderViewMotion() {
 function resetBoardFrame() {
   if (client.capabilities.nativeWindow) { nativeCommand('resetBoardFrame').catch(reportNativeError); return; }
   ['width', 'height', 'translate'].forEach(property => boardWindow.style.removeProperty(property));
-  focusDeck.remeasureTargets();
 }
 
 export { connectDesktopBoardShell, connectViewHost, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };

@@ -6,7 +6,6 @@ import { THEMES, setReducedMotion } from '../modules/app-settings.js';
 import { nativeCommand, reportNativeError } from '../modules/native-state.js';
 import { renderInspectorOnly } from '../modules/inspector.js';
 import { boardWindow } from '../modules/desktop-board.js';
-import { focusDeck } from '../modules/focus-card.js';
 
 const CHROME_HTML = `
   <section id="stateInspector" class="state-inspector">
@@ -65,7 +64,7 @@ export function installPreviewChrome({ resetDemoData, nextPreviewDay }) {
   document.getElementById('btnResumePreview').addEventListener('click', e => {
     e.currentTarget.hidden = true;
     boardWindow.hidden = false;
-    focusDeck.remeasureTargets();
+    window.dispatchEvent(new Event('resize'));
   });
 
   document.getElementById('btnTheme').textContent =

@@ -63,7 +63,6 @@ function MagicalReveal({
     const card = cardRef.current;
     if (!flight || !card || card.hidden) return;
     const wanted = Number(Boolean(propsRef.current.open));
-    if (flight.handle.target !== wanted) flight.handle.retarget(wanted);
     const settledOpen = wanted === 1 && !flight.handle.active;
     const progress = clamp(flight.handle.value, 0, 1);
     if (flight.ready && !engine.reduceMotion) {
@@ -83,8 +82,6 @@ function MagicalReveal({
       presentationRef.current = presentation;
       propsRef.current.onPresentation?.(Number(presentation));
     }
-    // 收起转换 completed 才收尾：旧目标的收尾不落到新目标上
-    if (wanted === 0 && !flight.handle.active && flight.handle.value <= 0.01) hideFlight();
   };
 
   const syncReveal = () => {
@@ -117,7 +114,10 @@ function MagicalReveal({
       }
       flight.handle.retarget(1);
     } else if (flight) {
-      flight.handle.retarget(0);
+      flight.handle.retarget(0, result => {
+        if (result !== 'completed' || flightRef.current !== flight || propsRef.current.open) return;
+        hideFlight();
+      });
     }
     goo?.(isOpen);
     drawFlight();

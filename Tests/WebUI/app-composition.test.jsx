@@ -2,11 +2,9 @@ import { act, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { App } from '../../WebUI/src/App.jsx';
-import { mountFocusCard } from '../../WebUI/modules/focus-card.js';
 import { engine } from '../../WebUI/modules/motion.js';
 
 let page = null;
-mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
 
 const mount = () => {
   document.documentElement.style.setProperty('--perspective-size', '16px');

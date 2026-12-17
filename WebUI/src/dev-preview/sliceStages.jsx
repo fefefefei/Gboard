@@ -5,10 +5,8 @@ import { createAnalogClock } from '../../modules/analog-clock.js';
 import { simNow } from '../../modules/environment.js';
 import { createEventDraft } from '../../modules/event-draft.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
-import { focusDeck } from '../../modules/focus-card.js';
 import { engine, TOKENS } from '../../modules/motion.js';
 import { mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
-import { registerFocusLists } from '../../modules/record-components.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { AlertSwitch } from '../components/AlertSwitch.jsx';
@@ -44,10 +42,10 @@ const renderTagProbe = (slot, { tagId, className = 'tag-badge' }) => {
   };
 };
 export const INITIAL_CARDS = [
-  { id: 'a', title: '晨间补水与维生素', meta: '每日 07:30 · 空腹温水 300ml' },
-  { id: 'b', title: '早间服药', meta: '每日 08:00 · 饭后 15 分钟' },
-  { id: 'c', title: '每日写作 30 分钟', meta: '每日 10:00 · 先写草稿不回头改' },
-  { id: 'd', title: '晚间服药', meta: '每日 21:00 · 睡前 1 小时' }
+  { id: 'a', record: { id: 'a', title: '晨间补水与维生素', note: '每日 07:30 · 空腹温水 300ml', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' },
+  { id: 'b', record: { id: 'b', title: '早间服药', note: '每日 08:00 · 饭后 15 分钟', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' },
+  { id: 'c', record: { id: 'c', title: '每日写作 30 分钟', note: '每日 10:00 · 先写草稿不回头改', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' },
+  { id: 'd', record: { id: 'd', title: '晚间服药', note: '每日 21:00 · 睡前 1 小时', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' }
 ];
 
 // 用例统一经调试时钟接管，结束后恢复现场：暂停、慢放与减弱动态效果不跨用例残留。
@@ -602,8 +600,11 @@ function FocusCardStage({ onResults, ref }) {
     events.push(rec.frames.length - 1);
     const beforeRefresh = sample(ids);
     const nextCards = [
-      ...INITIAL_CARDS.map(card => ({ ...card, title: `${card.title} · 已刷新`, meta: `${card.meta} · 更新` })),
-      { id: 'e', title: '预约牙科复查', meta: '12-03 10:00 · 确认周六上午号源' }
+      ...INITIAL_CARDS.map(card => ({
+        ...card,
+        record: { ...card.record, title: `${card.record.title} · 已刷新`, note: `${card.record.note} · 更新` }
+      })),
+      { id: 'e', record: { id: 'e', title: '预约牙科复查', note: '12-03 10:00 · 确认周六上午号源', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' }
     ];
     flushSync(() => setCards(nextCards));
     await nextTick();
@@ -2614,7 +2615,6 @@ function OverdueBoardStage({ onResults, ref }) {
       setRemountKey(key => key + 1);
     });
     await nextTick();
-    registerFocusLists(rootRef.current);
     harness.renderCount.current = 0;
   };
 
@@ -2657,7 +2657,6 @@ function OverdueBoardStage({ onResults, ref }) {
     const before = engineCounts(engine);
     flushSync(() => setMounted(false));
     await nextTick();
-    focusDeck.reset();
     engine.advance(1);
     const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
     flushSync(() => setMounted(true));

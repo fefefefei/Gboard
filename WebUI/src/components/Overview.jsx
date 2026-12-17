@@ -1,22 +1,18 @@
 import { flushSync } from 'react-dom';
 import { useImperativeHandle, useEffect, useLayoutEffect, useRef } from 'react';
 import { engine, TOKENS, clamp, f2 } from '../../modules/motion.js';
+import { railBadgeOpacity } from '../../modules/focus-card.js';
 import { bindScrollEdgeFade } from '../../modules/view-effects.js';
 import { FocusCard } from './FocusCard.jsx';
 import { TagRail } from './TagRail.jsx';
 import './Overview.module.css';
 
-// 双栏互补的细节淡变运动与生产 focus-card.js 的 detailFades/departures 同构：
-// 出向内容捕获为下落层克隆继续运动，入向内容自 -10px 淡入，返回层复用原句柄反向。
-const settled = spring => Math.abs(spring.x - spring.t) < 0.01 && Math.abs(spring.v) < 0.04;
 const reducedVelocity = (handle, target) => {
   const limit = -Math.sqrt(TOKENS.fade[0]) * (handle.x - target);
   return handle.x === target ? 0 : handle.x < target ? Math.min(handle.v, limit) : Math.max(handle.v, limit);
 };
 
-// Overview 切片：总览视角的 React 身份。左栏 Tag Rail 与右栏详情列表分别由生产
-// TagRail / FocusCard 切片承载；换栏编排（出向捕获层、入向淡变、徽章下落与滚动还原）
-// 经宿主委托（生产 setActiveCol）驱动，句柄全部来自共享引擎。
+// Overview 切片：双栏互补，换栏编排的捕获层、入向淡变与徽章下落全部由共享引擎句柄驱动。
 function Overview({
   activeCol,
   railKey,
@@ -31,6 +27,7 @@ function Overview({
   onAction,
   onFocusChange,
   onExitSettled,
+  onTeardown,
   ref
 }) {
   const rootRef = useRef(null);
@@ -41,7 +38,9 @@ function Overview({
   const detailScrollRef = useRef(new WeakMap());
   const departuresRef = useRef([]);
   const propsRef = useRef({});
-  propsRef.current = { onColumnChange };
+  const teardownRef = useRef(onTeardown);
+  teardownRef.current = onTeardown;
+  propsRef.current = { onColumnChange, activeCol };
 
   const takeDetailMotion = el => {
     const motion = detailFadesRef.current.get(el);
@@ -54,11 +53,44 @@ function Overview({
     const position = prior?.position ?? engine.acquire({ value: entering ? -10 : 0, params: TOKENS.fade });
     const opacityTarget = entering ? 1 : 0;
     const positionTarget = entering ? 0 : 10;
-    opacity.retarget(opacityTarget, engine.reduceMotion ? { velocity: reducedVelocity(opacity, opacityTarget) } : undefined);
-    position.retarget(positionTarget, engine.reduceMotion ? { velocity: reducedVelocity(position, positionTarget) } : undefined);
+    const motion = { opacity, position, entering, key };
+    detailFadesRef.current.set(el, motion);
+    const ready = { opacity: false, position: false };
+    let finished = false;
+    const cleanup = () => {
+      if (finished) return;
+      finished = true;
+      const entries = [];
+      for (const [node, entry] of detailFadesRef.current) {
+        if (entry.opacity === opacity && entry.position === position) entries.push([node, entry]);
+      }
+      for (const [node, entry] of entries) {
+        if (!entry.entering) node.remove();
+        else { node.style.opacity = ''; node.style.transform = ''; }
+        detailFadesRef.current.delete(node);
+      }
+      opacity.release();
+      position.release();
+    };
+    const maybeFinish = () => { if (ready.opacity && ready.position) cleanup(); };
+    const track = (handle, prop, target) => {
+      const opts = engine.reduceMotion ? { velocity: reducedVelocity(handle, target) } : undefined;
+      if (handle.t === target && !handle.active && !opts?.velocity) {
+        ready[prop] = true;
+        return;
+      }
+      ready[prop] = false;
+      handle.retarget(target, opts, result => {
+        if (result !== 'completed') return;
+        ready[prop] = true;
+        maybeFinish();
+      });
+    };
     el.style.opacity = String(clamp(opacity.x, 0, 1));
     el.style.transform = `translateY(${f2(position.x)}px)`;
-    detailFadesRef.current.set(el, { opacity, position, entering, key });
+    track(opacity, 'opacity', opacityTarget);
+    track(position, 'position', positionTarget);
+    maybeFinish();
   };
 
   const captureColumnFade = (pane, children, offset) => {
@@ -81,9 +113,6 @@ function Overview({
     return layer;
   };
 
-  // 换栏编排（生产 setActiveCol + focusDeck.switchColumns 移植）：换栏前收起聚焦，捕获
-  // 旧详情内容与旧栏徽章落点，同步重渲染后挂出向捕获层、入向淡变与徽章下落层；
-  // 返回层复用原句柄反向（中途反向不丢目标事件、不截断运动）。
   const switchColumns = col => {
     const detail = detailRef.current;
     const rail = railApiRef.current?.pane;
@@ -93,8 +122,6 @@ function Overview({
     const previousDetailLayers = [...detail.children].filter(child => child.classList.contains('column-fall-layer'));
     const children = detailContent(detail);
     const outgoing = takeDetailMotion(children[0]);
-    // 同列进入元素共享同一对淡变句柄：与 outgoing 同句柄的在途运动继续交给退场层反向，
-    // 若随 slice(1) 释放，已死句柄的 retarget 不再推进，退场捕获层会永远停在半途
     const sharedWithOutgoing = motion => outgoing
       && (motion.opacity === outgoing.opacity || motion.position === outgoing.position);
     children.slice(1).forEach(el => {
@@ -115,7 +142,7 @@ function Overview({
     const metrics = railApiRef.current?.railMetrics();
     const railFalls = railApiRef.current?.specs() ?? [];
     const railBadgeSize = metrics?.badgeSize ?? 27;
-    const outgoingKey = activeCol;
+    const outgoingKey = propsRef.current.activeCol;
 
     flushSync(() => { propsRef.current.onColumnChange(col); });
 
@@ -150,44 +177,41 @@ function Overview({
       clone.style.cssText = `top:${spec.top}px;height:${spec.height}px;opacity:${spec.opacity};pointer-events:none;`;
       layer.appendChild(clone);
       const fall = engine.acquire({ value: 0, params: TOKENS.columnFall });
-      fall.after(spec.delay, () => { if (fall.t !== 1) fall.retarget(1); });
-      departuresRef.current.push({ el: clone, layer, fall, center: spec.center, travel: spec.travel, badgeSize: railBadgeSize });
+      const item = { el: clone, layer, fall, center: spec.center, travel: spec.travel, badgeSize: railBadgeSize };
+      departuresRef.current.push(item);
+      const finish = () => {
+        const index = departuresRef.current.indexOf(item);
+        if (index >= 0) departuresRef.current.splice(index, 1);
+        layer.remove();
+        fall.release();
+      };
+      fall.after(spec.delay, () => {
+        if (!departuresRef.current.includes(item) || fall.t === 1) return;
+        fall.retarget(1, result => {
+          if (result !== 'completed') return;
+          finish();
+        });
+      });
+      nextRail.appendChild(layer);
     });
-    departuresRef.current.forEach(item => nextRail.appendChild(item.layer));
   };
 
-  // 出向捕获层与徽章下落层的逐帧驱动（生产 frameRender 的 detailFades/departures 部分）。
+  // 出向捕获层与徽章下落层的逐帧样式写入；完成后的移除与释放由转换 completed 回调负责。
   useEffect(() => {
     const off = engine.onFrame(() => {
-      const fades = detailFadesRef.current;
-      for (const [el, motion] of [...fades]) {
-        if (!el.isConnected || (settled(motion.opacity) && settled(motion.position))) {
-          if (!motion.entering) el.remove();
-          else { el.style.opacity = ''; el.style.transform = ''; }
-          fades.delete(el);
-          motion.opacity.release();
-          motion.position.release();
-        } else {
-          el.style.opacity = String(clamp(motion.opacity.x, 0, 1));
-          el.style.transform = `translateY(${f2(motion.position.x)}px)`;
-        }
+      for (const [el, motion] of detailFadesRef.current) {
+        el.style.opacity = String(clamp(motion.opacity.x, 0, 1));
+        el.style.transform = `translateY(${f2(motion.position.x)}px)`;
       }
-      departuresRef.current = departuresRef.current.filter(item => {
-        if (!item.layer.isConnected || (item.fall.t === 1 && settled(item.fall))) {
-          item.layer.remove();
-          item.fall.release();
-          return false;
-        }
+      for (const item of departuresRef.current) {
         const y = item.fall.x * item.travel;
         item.el.style.transform = `translateY(${f2(y)}px)`;
         const metrics = railApiRef.current?.railMetrics();
         if (metrics) {
           item.layer.style.height = `${metrics.height}px`;
-          const clearance = Math.min(item.center + y, metrics.height - (item.center + y)) - item.badgeSize / 2;
-          item.el.style.opacity = clamp(clearance / (item.badgeSize / 4), 0, 1).toFixed(3);
+          item.el.style.opacity = railBadgeOpacity(item.center + y, metrics.height, item.badgeSize).toFixed(3);
         }
-        return true;
-      });
+      }
     });
     return () => {
       off();
@@ -200,6 +224,8 @@ function Overview({
       detailFadesRef.current.clear();
     };
   }, []);
+
+  useEffect(() => () => teardownRef.current?.(), []);
 
   useLayoutEffect(() => {
     bindScrollEdgeFade(detailRef.current?.querySelector('.ex-list-scroll'));

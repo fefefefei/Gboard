@@ -317,8 +317,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       return;
     }
     if (flight) {
-      flight.handle.retarget(0);
-      if (flight.ready && returnTarget) genie?.retarget(returnTarget, 1 - flight.handle.value);
+      const closing = flight;
+      closing.handle.retarget(0, result => {
+        if (result !== 'completed' || flight !== closing || currentKey !== null) return;
+        hideCard();
+      });
+      if (closing.ready && returnTarget) genie?.retarget(returnTarget, 1 - closing.handle.value);
     }
     drawFlights();
     sync();
@@ -327,7 +331,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   function drawFlights() {
     if (!flight || card.hidden) return;
     const target = Number(Boolean(currentKey));
-    if (flight.handle.target !== target) flight.handle.retarget(target);
     const settledOpen = target === 1 && !flight.handle.active;
     const progress = clamp(flight.handle.value, 0, 1);
     if (flight.ready && !motion.reduceMotion) {
@@ -343,10 +346,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       card.inert = !target;
     }
     setPresentation(f2(1 - progress * flight.dim), true);
-    // 退场转换 completed 才收尾：旧目标的收尾不能落到新目标的面板上
-    if (target === 0 && !flight.handle.active && flight.handle.value <= 0.01) {
-      hideCard();
-    }
   }
   const offFlights = motion.onFrame(drawFlights);
 

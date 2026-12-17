@@ -6,16 +6,14 @@ export function loadProduction() {
   productionPromise ??= Promise.all([
     import('../../modules/desktop-board.js'),
     import('../../modules/event-editor.js'),
-    import('../../modules/focus-card.js'),
     import('../../modules/perspective-dock.js'),
     import('../../modules/state.js'),
     import('../../modules/motion.js'),
     import('../../modules/app-settings.js')
-  ]).then(([board, editor, focus, dock, state, motion, settings]) => ({
+  ]).then(([board, editor, dock, state, motion, settings]) => ({
     boardWindow: board.boardWindow,
     switchWindowView: board.switchWindowView,
     openUnifiedEditor: editor.openUnifiedEditor,
-    focusDeck: focus.focusDeck,
     perspectiveDock: dock.perspectiveDock,
     ui: state.ui,
     engine: motion.engine,
@@ -120,7 +118,7 @@ export async function runHostScene(name) {
 export function showHost(visible) {
   return loadProduction().then(production => {
     production.boardWindow.hidden = !visible;
-    if (visible) production.focusDeck.remeasureTargets();
+    if (visible) window.dispatchEvent(new Event('resize'));
   });
 }
 

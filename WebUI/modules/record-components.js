@@ -1,8 +1,6 @@
 import { EVENT_TYPES, ICONS } from './icons.js';
 import { formatCountdown, formatEventTime, weekdayNames } from './calendar.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
-import { focusDeck } from './focus-card.js';
-import { bindScrollEdgeFade } from './view-effects.js';
 
 // 状态图标集合（循环/定时/通知）。
 function recordStateIcons(record) {
@@ -43,11 +41,34 @@ function recordSecond(record, context = 'overview') {
   return `${escapeHtml(time)}${time && summary ? ' · ' : ''}${summary}`;
 }
 
-function registerFocusLists(container) {
-  focusDeck.reset();
-  container.querySelectorAll('[data-list]').forEach(list => focusDeck.registerContainer(list, list.dataset.list));
-  container.querySelectorAll('.ex-list-scroll:not([data-scroll="overview-rail"])').forEach(scroller => bindScrollEdgeFade(scroller));
-  return () => focusDeck.reset();
+const recordCardId = record => `${record.schedule ? 'rule:' : ''}${record.id}`;
+
+// 卡片动作集合的唯一定义：组件渲染与手势绑定都读取同一描述。
+function recordActions(record, context = 'overview', confettiColor = null) {
+  if (!record) return [];
+  const isRule = Boolean(record.schedule);
+  if (context === 'archive') {
+    return [
+      { kind: 'restore', label: '恢复', attr: 'data-restore-record', extraAttr: 'data-card-restore' },
+      { kind: 'purge', label: '长按彻底删除', variant: 'danger', withConfetti: false, attr: 'data-purge-record' }
+    ];
+  }
+  if (record.status === 'completed' || record.completedAt) {
+    return [{ kind: 'restore', label: '撤销完成', attr: 'data-restore-record', extraAttr: 'data-card-restore' }];
+  }
+  return [
+    ...(context !== 'plans'
+      ? [{ kind: 'complete', label: '完成打卡', variant: 'complete', withConfetti: true, confettiColor, attr: 'data-hold-complete' }]
+      : []),
+    {
+      kind: 'archive',
+      label: isRule ? '停用循环计划' : record.ruleId ? '跳过这一次' : '归档',
+      variant: 'archive',
+      withConfetti: false,
+      attr: 'data-hold-archive'
+    },
+    { kind: 'edit', label: '编辑', attr: 'data-edit-event', extraAttr: 'data-card-edit' }
+  ];
 }
 
-export { recordStateIcons, recordSecond, registerFocusLists };
+export { recordStateIcons, recordSecond, recordCardId, recordActions };

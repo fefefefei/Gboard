@@ -2,6 +2,7 @@ import { syncElastic } from './view-effects.js';
 import { boardState, nativeState, ui, viewState } from './state.js';
 import { getBuckets } from './calendar.js';
 import { client } from './environment.js';
+import { hasPendingExits } from './focus-gate.js';
 
 // These native commands only control cursor/window/system UI or report telemetry and do not
 // mutate board data. Keeping them out of the mutation gate prevents a slow cursor unlock from
@@ -14,11 +15,11 @@ const STATE_NEUTRAL_COMMANDS = new Set([
   'webReady', 'reportRuntimeError', 'hapticFeedback'
 ]);
 
-let boardWindow, focusDeck, perspectiveDock;
+let boardWindow, perspectiveDock;
 let renderCurrentView, switchWindowView, updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording;
 
 function connectNativeState(dependencies) {
-  ({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
+  ({ boardWindow, perspectiveDock, renderCurrentView, switchWindowView,
     updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording } = dependencies);
   client.subscribe((event, payload) => {
     if (event === 'stateDidSync') applyNativeState(payload);
@@ -37,7 +38,6 @@ function connectNativeState(dependencies) {
     }
     if (event === 'boardVisibilityDidChange') {
       boardWindow.dataset.visible = String(typeof payload === 'boolean' ? payload : payload.visible);
-      focusDeck.remeasureTargets();
     }
   });
 }
@@ -53,7 +53,7 @@ function reportNativeError(error) {
 function applyNativeState(payload) {
   const state = payload?.state || payload;
   if (!state?.tags || !state?.rules || !state?.events || !state?.prefs) return;
-  if (viewState.confirmFeedbacks || nativeState.nativeMutationCount > 0 || focusDeck.hasPendingExits()) { nativeState.deferredNativeState = state; return; }
+  if (viewState.confirmFeedbacks || nativeState.nativeMutationCount > 0 || hasPendingExits()) { nativeState.deferredNativeState = state; return; }
   const tagsChanged = JSON.stringify(boardState.store.tags) !== JSON.stringify(state.tags);
   boardState.store = { ...state, tags: state.tags.map(tag => ({ ...tag, isDefault: tag.id === 'default' })) };
   setTheme(boardState.store.prefs.theme);

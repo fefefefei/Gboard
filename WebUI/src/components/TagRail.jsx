@@ -1,22 +1,12 @@
 import { useImperativeHandle, useLayoutEffect, useEffect, useRef } from 'react';
 import { engine, TOKENS, clamp } from '../../modules/motion.js';
+import { CARD_GAP, railBadgeOpacity } from '../../modules/focus-card.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { Tag } from './Tag.jsx';
 import './TagRail.module.css';
 
-const CARD_GAP = 8;
-// 生产 focus-card.js 的 railBadgeOpacity/getRailMetrics 同构：徽章越出滚动视口边缘按比例淡出。
-const railBadgeOpacity = (center, viewportHeight, badgeSize) => {
-  const clearance = Math.min(center, viewportHeight - center) - badgeSize / 2;
-  return clamp(clearance / (badgeSize / 4), 0, 1);
-};
-const frameSettled = handle => Math.abs(handle.x - handle.t) < 0.01 && Math.abs(handle.v) < 0.04;
-
-// Tag Rail 切片：Overview 左栏的互补状态轨。按压回弹复用生产 railPress 弹簧句柄；
-// 栏内卡片到位于生产同构（换栏新卡自视口下缘速度携带入场、到位时上推最近先行卡、
-// 离场卡滑出视口后提交移除），徽章边缘淡化与生产 frameRender 同口径；待办与已完成
-// 互换经 onToggle(keepFocus) 上抛，换栏编排由宿主（生产 setActiveCol）委托接管。
+// Tag Rail 切片：Overview 左栏互补状态轨，按压回弹与离场提交走共享引擎句柄结果契約。
 function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettled, ref }) {
   const paneRef = useRef(null);
   const scrollerRef = useRef(null);
@@ -61,6 +51,32 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
     }
   };
 
+  const checkRailExit = () => {
+    const pending = propsRef.current.exitingIds.filter(id => !committedRef.current.has(id));
+    if (!pending.length) return;
+    const ready = pending.every(id => {
+      const row = rowsRef.current.get(id);
+      return !row || (row.ready.y && row.ready.o);
+    });
+    if (!ready) return;
+    pending.forEach(id => committedRef.current.add(id));
+    propsRef.current.onExitSettled?.(pending);
+  };
+
+  const trackRail = (row, prop, target, opts) => {
+    const handle = row[prop];
+    if (handle.t === target && !handle.active && !opts?.velocity) {
+      row.ready[prop] = true;
+      return;
+    }
+    row.ready[prop] = false;
+    handle.retarget(target, opts, result => {
+      if (result !== 'completed' || row[prop] !== handle) return;
+      row.ready[prop] = true;
+      checkRailExit();
+    });
+  };
+
   useLayoutEffect(() => {
     const exitingSet = new Set(exitingIds);
     const liveCards = cards.filter(card => !exitingSet.has(card.id));
@@ -74,6 +90,9 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
     const rows = rowsRef.current;
     const scroller = scrollerRef.current;
 
+    for (const id of [...committedRef.current]) {
+      if (!exitingSet.has(id)) committedRef.current.delete(id);
+    }
     for (const [id, row] of [...rows]) {
       if (!cards.some(card => card.id === id)) {
         row.y.release();
@@ -96,14 +115,15 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
           railExiting,
           arriving: !railExiting,
           y: engine.acquire({ value: homeY, params: TOKENS.cardPosition }),
-          o: engine.acquire({ value: railExiting ? 0 : 1, params: TOKENS.cardFade })
+          o: engine.acquire({ value: railExiting ? 0 : 1, params: TOKENS.cardFade }),
+          ready: { y: false, o: false }
         };
         rows.set(card.id, row);
         if (!railExiting) {
           // 换栏与栏内新增的卡片自视口下缘入场：起点与速度携带与生产 registerContainer 同构
           const startY = Math.max(homeY + row.baseH, (scroller?.clientHeight ?? 0) + (scroller?.scrollTop ?? 0));
           const carryV = !engine.reduceMotion ? -Math.max(450, (startY - homeY) * 5) : undefined;
-          if (row.y.t !== homeY || carryV) row.y.retarget(homeY, carryV !== undefined ? { velocity: carryV } : undefined);
+          if (row.y.t !== homeY || carryV) trackRail(row, 'y', homeY, carryV !== undefined ? { velocity: carryV } : undefined);
         }
       }
       row.railExiting = railExiting;
@@ -115,11 +135,12 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
       const yTarget = railExiting
         ? Math.max(row.homeY + row.baseH, (scroller?.clientHeight ?? 0) + (scroller?.scrollTop ?? 0) + row.baseH)
         : row.homeY;
-      if (row.y.t !== yTarget) row.y.retarget(yTarget);
-      row.o.retarget(railExiting ? 0 : 1);
+      trackRail(row, 'y', yTarget);
+      trackRail(row, 'o', railExiting ? 0 : 1);
     }
     if (listRef.current) listRef.current.style.minHeight = `${Math.ceil(Math.max(40, accY))}px`;
     renderRows();
+    checkRailExit();
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 帧泵挂载一次，读数全部经 ref 直写
@@ -139,18 +160,6 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
               sibling.y.retarget(sibling.y.t, { velocity: sibling.y.v - 65 / (index + 1) });
             });
           }
-        }
-      }
-      // 离场卡滑出视口且淡出到位后恰一次提交移除；已提交集合随 props 收敛清理
-      const pending = propsRef.current.exitingIds.filter(id => !committedRef.current.has(id));
-      if (pending.length) {
-        const ready = pending.every(id => {
-          const row = rowsRef.current.get(id);
-          return row && frameSettled(row.y) && frameSettled(row.o);
-        });
-        if (ready) {
-          pending.forEach(id => committedRef.current.add(id));
-          propsRef.current.onExitSettled?.(pending);
         }
       }
       const pane = paneRef.current;

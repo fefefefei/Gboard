@@ -2,9 +2,10 @@ import { createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { App } from '../src/App.jsx';
-import { connectOverview, renderOverview } from './overview.js';
+import { connectOverview, setActiveCol } from './overview.js';
+import { connectRecordViews } from './record-view.js';
+import { flushPendingExits, hasPendingExits } from './focus-gate.js';
 import { perspectiveDock } from './perspective-dock.js';
-import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
 import { boardWindow, connectDesktopBoardShell, connectViewHost, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
@@ -21,11 +22,11 @@ import { simNow } from './environment.js';
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
 connectEventEditor({ switchWindowView });
 connectOverview({ renderCurrentView, openUnifiedEditor });
+connectRecordViews({ renderCurrentView, switchWindowView, openUnifiedEditor });
 connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
-mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
 
 const appRef = createRef();
 connectViewHost({
@@ -48,7 +49,7 @@ flushSync(() => {
   }));
 });
 connectDesktopBoardShell(document.getElementById('boardWindow'), document.getElementById('windowViewport'));
-connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
+connectNativeState({ boardWindow, perspectiveDock, renderCurrentView, switchWindowView,
   updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording });
 let frameX = 0;
 let frameY = 0;
@@ -76,7 +77,6 @@ boardWindow.addEventListener('pointerdown', e => {
     frameX = initialX + (moving ? dx : (width - bounds.width) * x / 2);
     frameY = initialY + (moving ? dy : y === -1 ? bounds.height - height : 0);
     boardWindow.style.translate = `${frameX}px ${frameY}px`;
-    if (!moving) focusDeck.remeasureTargets();
   };
   handle.addEventListener('pointermove', move);
   handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), { once: true });
@@ -91,18 +91,17 @@ initGlassEdges(client.capabilities.nativeWindow
 engine.onFrame(() => {
   renderViewMotion();
   perspectiveDock.frameRender();
-  focusDeck.frameRender();
-  if (!viewState.confirmFeedbacks && !nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && nativeState.deferredNativeState) {
+  if (!viewState.confirmFeedbacks && !nativeState.nativeMutationCount && !hasPendingExits() && nativeState.deferredNativeState) {
     const state = nativeState.deferredNativeState;
     nativeState.deferredNativeState = null;
     applyNativeState(state);
   }
-  if (!nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredView) {
+  if (!nativeState.nativeMutationCount && !hasPendingExits() && viewState.deferredView) {
     const nextView = viewState.deferredView;
     viewState.deferredView = null;
     viewState.deferredColumn = null;
     switchWindowView(nextView);
-  } else if (!nativeState.nativeMutationCount && !focusDeck.hasPendingExits() && viewState.deferredColumn) {
+  } else if (!nativeState.nativeMutationCount && !hasPendingExits() && viewState.deferredColumn) {
     const { col, keepFocus } = viewState.deferredColumn;
     viewState.deferredColumn = null;
     if (ui.view === 'overview') setActiveCol(col, keepFocus);
@@ -114,13 +113,6 @@ document.addEventListener('click', e => {
   if (perspectiveDock.isExpanded() && !e.target.closest('#viewDock')) {
     perspectiveDock.setExpanded(false);
   }
-  if (ui.focusedId && !e.target.closest('.ex-card.expanded')) {
-    focusDeck.setFocused(null);
-  }
-});
-
-window.addEventListener('resize', () => {
-  focusDeck.remeasureTargets();
 });
 
 document.addEventListener('keydown', e => {
@@ -197,7 +189,7 @@ async function refreshCalendar() {
   document.getElementById('menubarClock').textContent = `${now.getMonth() + 1}月${now.getDate()}日 周${weekdayNames[now.getDay()]} ${now.toTimeString().slice(0, 5)}`;
   if (!viewState.activePane || (!dayChanged && !changed && overdue === viewState.lastOverdue)) return;
   viewState.lastOverdue = overdue;
-  if (ui.view === 'editor' || ui.view === 'settings' || (viewState.confirmFeedbacks || focusDeck.hasPendingExits())) {
+  if (ui.view === 'editor' || ui.view === 'settings' || (viewState.confirmFeedbacks || hasPendingExits())) {
     updateTopBarUI();
     renderInspectorOnly();
   } else if (ui.view === 'overdue' && !overdue) {
@@ -208,7 +200,7 @@ async function refreshCalendar() {
 }
 
 const flushDeferredCommits = () => {
-  focusDeck.flushPendingCommits();
+  flushPendingExits();
   if (nativeState.deferredNativeState) {
     const state = nativeState.deferredNativeState;
     nativeState.deferredNativeState = null;

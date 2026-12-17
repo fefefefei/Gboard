@@ -6,8 +6,6 @@ import {
   CARD_GAP,
   CARD_RECESSED_OPACITY,
   CARD_RECESSED_SCALE,
-  CARD_SETTLED_POSITION,
-  CARD_SETTLED_VELOCITY,
   DIVIDER_SPACE,
   TWO_COLUMN_MIN
 } from '../../modules/focus-card.js';
@@ -50,8 +48,4 @@ function cardTargets({ id, focusedId, exiting = false }) {
   return { a: 0, o: CARD_RECESSED_OPACITY, s: CARD_RECESSED_SCALE };
 }
 
-const frameSettledHandle = handle =>
-  Math.abs(handle.x - handle.t) < CARD_SETTLED_POSITION
-  && Math.abs(handle.v) < CARD_SETTLED_VELOCITY;
-
-export { CARD_HEIGHT, CARD_GAP, cardTargets, frameSettledHandle, layoutHomes };
+export { CARD_HEIGHT, CARD_GAP, cardTargets, layoutHomes };
