@@ -69,6 +69,7 @@ RULE_DESCRIPTIONS = {
     'deps/assembly-outside-root': '组合根专属的装配入口在 app.js 之外被调用（可复用的组件级挂载如 mountButton 不在管制内）',
     'workbench/display-copy': '术语组件在规范路径之外声明，或开发目录手搭生产 DOM 骨架（data-module 字面量）',
     'workbench/term-mismatch': 'registry.json 清单与 GLOSSARY.md 的术语写法、所属 section 或出现顺序不一致',
+    'workbench/source-truth': 'registry.json 的 source 标注与模块承载身份不一致（React 组件/领域模块/原生宿主/工具）',
     'deps/swift-framework-boundary': 'Swift 模块导入了超出目录边界的框架或引用了越界符号',
     'bridge/execute-bypass': '业务模块绕过 nativeCommand 包装直接调用 client.execute',
     'contracts/motion-contract-coverage': '采用公共动效接口的模块缺少共享动效契约测试套件',
@@ -845,6 +846,33 @@ def scan_workbench(root: Path, js_rels: list[str], violations: list[Violation]) 
                         f'清单第 {index + 1} 项 {mismatched} 为 {actual[mismatched]!r}，与词表不一致（应为 {expected[mismatched]!r}）；'
                         '术语写法、所属 section 与出现顺序以 GLOSSARY.md 为准'))
 
+    # workbench/source-truth：source 标注须与源码承载身份一致。
+    if registry is not None:
+        allowed_sources = {'react', 'module', 'host', 'tooling'}
+        for index, entry in enumerate(registry):
+            ident = entry.get('id', index)
+            source = entry.get('source')
+            modules = entry.get('modules') or []
+            if source not in allowed_sources:
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'清单词条 {ident} 的 source 为 {source!r}，不在 {sorted(allowed_sources)} 中'))
+                continue
+            jsx = [path for path in modules if str(path).endswith('.jsx')]
+            swift = [path for path in modules if str(path).startswith('Sources/')]
+            if source == 'react' and not jsx:
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'React 词条 {ident} 未列出任何 .jsx 组件源码；领域模块/宿主承载不得标为 react'))
+            elif source == 'module' and (jsx or swift):
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'领域模块词条 {ident} 不应列出 React 组件或 Swift 宿主源码；请如实区分 source'))
+            elif source == 'host' and not swift:
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'宿主词条 {ident} 未列出任何 Sources/ Swift 宿主源码；请如实区分 source'))
+
     # workbench/display-copy：术语组件只在规范路径声明；开发目录不得手搭生产 DOM 骨架。
     if terms is None:
         return
@@ -1314,8 +1342,9 @@ def self_test() -> bool:
               'data-module'], 'display copy invalid (jsx skeleton attribute)')
 
     # workbench/term-mismatch：清单与词表的中文写法、section、出现顺序不一致为违规；一致则通过。
-    registry_entry = lambda ident, section, en, zh: (
-        {'id': ident, 'section': section, 'term': {'en': en, 'zh': zh}})
+    registry_entry = lambda ident, section, en, zh, source='react', modules=None: (
+        {'id': ident, 'section': section, 'term': {'en': en, 'zh': zh}, 'source': source,
+         'modules': modules if modules is not None else ['WebUI/src/components/BaseButton.jsx']})
     expect({
         'GLOSSARY.md': glossary_fixture,
         'WebUI/src/dev-preview/registry.json': json.dumps([
@@ -1343,6 +1372,35 @@ def self_test() -> bool:
             registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮')], ensure_ascii=False),
     }, None, ['new violation: [workbench/term-mismatch] WebUI/src/dev-preview/registry.json',
               'en'], 'term mismatch invalid (order swap)')
+
+    # workbench/source-truth：source 标注须与模块承载身份一致。
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'react', ['WebUI/modules/foo.js']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/source-truth] WebUI/src/dev-preview/registry.json',
+              'base-button:source'], 'source truth invalid (react without jsx)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'module', ['WebUI/modules/foo.js']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡', 'host', ['Sources/GboardSystem/BoardIdentity.swift'])], ensure_ascii=False),
+    }, None, [], 'source truth valid (module and host)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'module', ['WebUI/src/components/BaseButton.jsx']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/source-truth] WebUI/src/dev-preview/registry.json',
+              'base-button:source'], 'source truth invalid (module with jsx)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'host', ['WebUI/modules/foo.js']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/source-truth] WebUI/src/dev-preview/registry.json',
+              'base-button:source'], 'source truth invalid (host without swift)')
 
     # tokens/generated-drift：生成产物与 DesignTokens/tokens.json 不一致必须失败；一致则通过。
     token_source = {
