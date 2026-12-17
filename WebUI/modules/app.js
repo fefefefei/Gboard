@@ -22,7 +22,7 @@ connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
-const desktopBoardBridge = mountDesktopBoardSlot(document.getElementById('desktopBoardStage'), { switchWindowView });
+const desktopBoardBridge = mountDesktopBoardSlot(document.getElementById('boardWindow'), { switchWindowView, embedded: true });
 connectDesktopBoardShell(document.getElementById('boardWindow'), document.getElementById('windowViewport'));
 connectOverdueTrigger(desktopBoardBridge);
 mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });

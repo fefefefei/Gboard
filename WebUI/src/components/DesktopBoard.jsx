@@ -24,14 +24,14 @@ function BoardOverdueTrigger({ ref }) {
 
 // Desktop Board React 外壳：板窗、顶栏、视角坞、逾期入口、视图挂载区与八个缩放热区
 // 由同一生产组件拥有；视角层运动与业务命令仍由 desktop-board.js 编排。
-function DesktopBoard({ switchWindowView, ref }) {
+function DesktopBoard({ switchWindowView, embedded = false, ref }) {
   const overdueRef = useRef(null);
   useImperativeHandle(ref, () => ({
     syncOverdue(next) { overdueRef.current?.sync(next); }
   }), []);
 
-  return (
-    <section id="boardWindow" className="board-window" data-module="desktop-board" aria-label="Desktop Board">
+  const content = (
+    <>
       <header className="window-topbar">
         <div className="topbar-left">
           <PerspectiveDock switchWindowView={switchWindowView} />
@@ -63,6 +63,12 @@ function DesktopBoard({ switchWindowView, ref }) {
       <span className="window-resize" data-x="-1" data-y="-1" />
       <span className="window-resize" data-x="1" data-y="-1" />
       <span className="window-resize" data-x="-1" data-y="1" />
+    </>
+  );
+  if (embedded) return content;
+  return (
+    <section id="boardWindow" className="board-window" data-module="desktop-board" aria-label="Desktop Board">
+      {content}
     </section>
   );
 }
