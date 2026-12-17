@@ -14,3 +14,23 @@ globalThis.ResizeObserver ??= class ResizeObserverStub {
   unobserve() {}
   disconnect() {}
 };
+
+// WAAPI 是系统边界（系统动画封装）：jsdom 未实现 Element.animate/getAnimations。
+// 生产模块（读数滑动条带、铃铛波纹、日历指针等）以一次性样式过渡调用 animate；
+// 替身在微任务末触发 onfinish 并允许 cancel，与「过渡立即完成」等价，不承载断言。
+if (!Element.prototype.animate) {
+  Element.prototype.animate = function animate(keyframes, options) {
+    const animation = {
+      cancel() {},
+      finish() {},
+      finished: Promise.resolve()
+    };
+    queueMicrotask(() => { animation.onfinish?.(); });
+    return animation;
+  };
+}
+if (!Element.prototype.getAnimations) {
+  Element.prototype.getAnimations = function getAnimations() {
+    return [];
+  };
+}

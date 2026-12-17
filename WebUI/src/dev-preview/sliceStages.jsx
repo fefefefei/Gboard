@@ -1,19 +1,25 @@
 import { Profiler, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { TOKENS, engine } from '../../modules/motion.js';
+import { createAnalogClock } from '../../modules/analog-clock.js';
+import { simNow } from '../../modules/environment.js';
+import { createEventDraft } from '../../modules/event-draft.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
+import { engine, TOKENS } from '../../modules/motion.js';
 import { mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
+import { AlertSwitch } from '../components/AlertSwitch.jsx';
+import { AnalogClock } from '../components/AnalogClock.jsx';
 import { BaseButton } from '../components/BaseButton.jsx';
-import { FocusCard } from '../components/FocusCard.jsx';
 import { BaseSelection } from '../components/BaseSelection.jsx';
-import { NumberDial } from '../components/NumberDial.jsx';
-import { MagicalReveal } from '../components/MagicalReveal.jsx';
-import { Tag, mountTagSlot } from '../components/Tag.jsx';
+import { FocusCard } from '../components/FocusCard.jsx';
 import { HoldConfirmation } from '../components/HoldConfirmation.jsx';
-import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
+import { MagicalReveal } from '../components/MagicalReveal.jsx';
+import { NumberDial } from '../components/NumberDial.jsx';
 import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
+import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
+import { mountTagSlot, Tag } from '../components/Tag.jsx';
+import { TagPicker } from '../components/TagPicker.jsx';
 import { TagRail } from '../components/TagRail.jsx';
 import { engineCounts, loadProduction, nextTick } from './hostScenes.js';
 
@@ -40,6 +46,20 @@ const restoreClock = () => {
 };
 
 const frame = () => { flushSync(() => { engine.advance(DT); }); };
+
+// 舞台草稿与表盘核心：与生产编辑器/排期卡同一状态机，预览时钟保证排期推导一致。
+const makeEditorDraft = ({ tagId = 'default', scheduled = false } = {}) => {
+  const draft = createEventDraft({ now: simNow, tagId });
+  draft.change({ field: 'title', value: '工作台用例' });
+  if (scheduled) draft.change({ field: 'scheduled', value: true });
+  return draft;
+};
+const makeClockSession = (start, { allowAllDay = true, minuteStep = 5 } = {}, onValue = () => {}) => ({
+  start,
+  allowAllDay,
+  minuteStep,
+  clock: createAnalogClock(start, onValue, { minuteStep })
+});
 export const dispatchPointer = (el, type) => el.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true, cancelable: true }));
 // React 的 onPointerLeave 由 pointerout/over 合成，原生 mountButton 直接监听 pointerleave；两者同时派发。
 export const leavePointer = el => {
@@ -1111,7 +1131,6 @@ function TagStage({ onResults, ref }) {
     };
   };
   const badge = () => readBadge(rootRef.current?.querySelector('[data-exp-tag]'));
-  const slotBadge = () => readBadge(slotRef.current?.querySelector('[data-exp-tag]'));
 
   const reset = async () => {
     flushSync(() => {
@@ -1124,7 +1143,7 @@ function TagStage({ onResults, ref }) {
   const runParity = async () => {
     pauseClock();
     await reset();
-    const metrics = await withBridgeSlot(async (slot, bridge) => ({
+    const metrics = await withBridgeSlot(async slot => ({
       default: badge(),
       custom: readBadge(rootRef.current?.querySelector('[data-exp-tag].custom')),
       slot: readBadge(slot.querySelector('[data-exp-tag]'))
@@ -1714,6 +1733,449 @@ function TagRailStage({ onResults, ref }) {
   );
 }
 
+function AnalogClockStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const reads = useRef({ value: '09:00' });
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const [session, setSession] = useState(() => makeClockSession('09:00', {}, value => { reads.current.value = value; }));
+  const harness = useStageHarness({ schema: 'gboard-workbench-analog-clock/1', component: 'Analog Clock', onResults });
+
+  const reset = async (start = '09:00', options = {}) => {
+    flushSync(() => {
+      setSession(makeClockSession(start, options, value => { reads.current.value = value; }));
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const face = () => rootRef.current.querySelector('.analog-face');
+  const readout = part => rootRef.current.querySelector(`[data-clock-part="${part}"]`);
+  const labels = () => [readout('hour').getAttribute('aria-label'), readout('minute').getAttribute('aria-label')];
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const fireKey = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const fireWheel = (el, deltaY, timeStamp) => {
+    const event = new WheelEvent('wheel', { deltaY, deltaX: 0, deltaMode: 0, cancelable: true });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    el.dispatchEvent(event);
+  };
+
+  const runAllDay = async () => {
+    pauseClock();
+    await reset();
+    const initial = { pressed: face().getAttribute('aria-pressed'), labels: labels() };
+    fireClick(face());
+    for (let i = 0; i < 90; i += 1) frame();
+    const allDay = { pressed: face().getAttribute('aria-pressed'), labels: labels() };
+    fireWheel(face(), -120, 1000);
+    engine.advance(2);
+    const metrics = {
+      initial,
+      allDay,
+      awake: { pressed: face().getAttribute('aria-pressed'), labels: labels(), value: reads.current.value }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runFiveMinuteStep = async () => {
+    pauseClock();
+    await reset('23:55');
+    fireWheel(face(), -120, 1000);
+    const crossHour = { labels: labels(), value: reads.current.value };
+    fireWheel(face(), 120, 1300);
+    engine.advance(2);
+    const metrics = {
+      crossHour,
+      stepBack: { labels: labels(), value: reads.current.value }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runLinkage = async () => {
+    pauseClock();
+    await reset('23:55');
+    fireClick(readout('hour'));
+    fireKey(readout('hour'), 'ArrowDown');
+    const hourStep = { labels: labels(), value: reads.current.value };
+    fireClick(readout('minute'));
+    fireKey(readout('minute'), 'ArrowDown');
+    const minuteCarry = { labels: labels(), value: reads.current.value };
+    engine.advance(2);
+    const metrics = { hourStep, minuteCarry, expanded: readout('hour').getAttribute('aria-expanded') };
+    await reset();
+    return metrics;
+  };
+
+  const runReminderMinute = async () => {
+    pauseClock();
+    await reset('12:59', { allowAllDay: false, minuteStep: 1 });
+    fireClick(readout('minute'));
+    fireKey(readout('minute'), 'ArrowDown');
+    const minuteCarry = { labels: labels(), value: reads.current.value };
+    fireKey(readout('minute'), 'ArrowUp');
+    const metrics = {
+      faceLabel: face().getAttribute('aria-label'),
+      pressedAbsent: face().hasAttribute('aria-pressed'),
+      minuteCarry,
+      minuteBack: { labels: labels(), value: reads.current.value }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    fireClick(face());
+    const metrics = {
+      pressed: face().getAttribute('aria-pressed'),
+      labels: labels(),
+      value: reads.current.value
+    };
+    engine.setReduceMotion(false);
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(face());
+    frame();
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'all-day-toggle': await runAllDay(),
+    'five-minute-step': await runFiveMinuteStep(),
+    'hour-minute-linkage': await runLinkage(),
+    'reminder-minute': await runReminderMinute(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="analog-clock" ref={rootRef}>
+      <div className="wb-demo wb-demo-button">
+        {mounted ? (
+          <Profiler id="analog-clock" onRender={harness.onRender}>
+            <AnalogClock
+              key={remountKey}
+              clock={session.clock}
+              allowAllDay={session.allowAllDay}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">读数 {reads.current.value}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function AlertSwitchStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const [draft, setDraft] = useState(() => makeEditorDraft());
+  const harness = useStageHarness({ schema: 'gboard-workbench-alert-switch/1', component: 'Alert Switch', onResults });
+  const controlsRef = useRef(null);
+  const presentation = useRef([]);
+  const draftRef = useRef(null);
+
+  const get = selector => rootRef.current?.querySelector(selector) ?? null;
+  const pull = key => get(`[data-schedule-card="${key}"]`);
+  const card = () => get('#scheduleCard');
+  const controls = () => controlsRef.current;
+  const reset = async (initial = {}) => {
+    presentation.current = [];
+    // 用例经 draftRef 读真源：闭包捕获的 draft 在 reset 换新后会过期
+    draftRef.current = makeEditorDraft(initial);
+    flushSync(() => {
+      setDraft(draftRef.current);
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+
+  const runScheduleToggle = async () => {
+    pauseClock();
+    await reset();
+    const calendar = get('#scheduleCalendar');
+    fireClick(calendar);
+    const on = {
+      pressed: calendar.getAttribute('aria-pressed'),
+      scheduled: draftRef.current.snapshot().scheduled,
+      bellDisabled: get('#btnNotifyOnce').disabled
+    };
+    fireClick(calendar);
+    const metrics = {
+      on,
+      off: { pressed: calendar.getAttribute('aria-pressed'), scheduled: draftRef.current.snapshot().scheduled }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runBell = async () => {
+    pauseClock();
+    await reset({ scheduled: true });
+    const bell = get('#btnNotifyOnce');
+    fireClick(bell);
+    const on = {
+      pressed: bell.getAttribute('aria-pressed'),
+      notifyOnce: draftRef.current.snapshot().notifyOnce,
+      reminderDate: draftRef.current.snapshot().reminderDate,
+      reminderTime: draftRef.current.snapshot().reminderTime
+    };
+    fireClick(bell);
+    const metrics = {
+      on,
+      off: { pressed: bell.getAttribute('aria-pressed'), notifyOnce: draftRef.current.snapshot().notifyOnce }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runOpenCard = async () => {
+    pauseClock();
+    await reset();
+    fireClick(pull('due'));
+    const flight = controls()?.motion().card ?? null;
+    const opening = { target: flight?.target ?? null };
+    for (let i = 0; i < 90; i += 1) frame();
+    const metrics = {
+      opening,
+      settled: flight?.value ?? null,
+      cardInert: card()?.inert,
+      expanded: pull('due').getAttribute('aria-expanded')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runModeSwitch = async () => {
+    pauseClock();
+    await reset();
+    draftRef.current.change({ field: 'type', value: 'rule' });
+    controls()?.syncMode();
+    const mode = controls()?.motion().mode ?? null;
+    for (let i = 0; i < 90; i += 1) frame();
+    const recurring = {
+      target: mode?.target ?? null,
+      onceInert: get('[data-schedule-mode="once"]')?.inert,
+      recurringInert: get('[data-schedule-mode="recurring"]')?.inert,
+      kind: draftRef.current.snapshot().scheduleKind
+    };
+    draftRef.current.change({ field: 'type', value: 'once' });
+    controls()?.syncMode();
+    for (let i = 0; i < 90; i += 1) frame();
+    const metrics = {
+      recurring,
+      once: {
+        target: mode?.target ?? null,
+        onceInert: get('[data-schedule-mode="once"]')?.inert,
+        recurringInert: get('[data-schedule-mode="recurring"]')?.inert
+      }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    const calendar = get('#scheduleCalendar');
+    fireClick(calendar);
+    const metrics = {
+      pressed: calendar.getAttribute('aria-pressed'),
+      scheduled: draftRef.current.snapshot().scheduled
+    };
+    engine.setReduceMotion(false);
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(pull('due'));
+    frame();
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'schedule-toggle': await runScheduleToggle(),
+    'bell-toggle': await runBell(),
+    'open-due-card': await runOpenCard(),
+    'mode-switch': await runModeSwitch(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="alert-switch" ref={rootRef}>
+      <div className="wb-demo">
+        {mounted ? (
+          <Profiler id="alert-switch" onRender={harness.onRender}>
+            <AlertSwitch
+              key={remountKey}
+              draft={draft}
+              controlsRef={controlsRef}
+              setPresentation={(opacity, inert) => { presentation.current.push([opacity, inert]); }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">排期 {String(draft.snapshot().scheduled)} · 单次提醒 {String(draft.snapshot().notifyOnce)}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
+function TagPickerStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const [draft, setDraft] = useState(() => makeEditorDraft());
+  const harness = useStageHarness({ schema: 'gboard-workbench-tag-picker/1', component: 'Tag Picker', onResults });
+  const draftRef = useRef(null);
+
+  const pill = id => rootRef.current?.querySelector(`[data-tag-id="${id}"]`) ?? null;
+  const reset = async (tagId = 'default') => {
+    // 用例经 draftRef 读真源：闭包捕获的 draft 在 reset 换新后会过期
+    draftRef.current = makeEditorDraft({ tagId });
+    flushSync(() => {
+      setDraft(draftRef.current);
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+  const runSelect = async () => {
+    pauseClock();
+    await reset();
+    fireClick(pill('health'));
+    const metrics = {
+      tagId: draftRef.current.snapshot().tagId,
+      healthPressed: pill('health')?.getAttribute('aria-pressed'),
+      defaultPressed: pill('default')?.getAttribute('aria-pressed'),
+      selectedClasses: pill('health')?.classList.contains('selected')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runDefaultProtected = async () => {
+    pauseClock();
+    await reset('health');
+    fireClick(pill('default'));
+    const metrics = {
+      tagId: draftRef.current.snapshot().tagId,
+      defaultPressed: pill('default')?.getAttribute('aria-pressed'),
+      defaultLabel: pill('default')?.getAttribute('aria-label'),
+      pills: [...rootRef.current.querySelectorAll('[data-tag-id]')].map(el => el.dataset.tagId)
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runGhostReassign = async () => {
+    pauseClock();
+    await reset('ghost');
+    const metrics = {
+      reassigned: draftRef.current.snapshot().tagId,
+      defaultPressed: pill('default')?.getAttribute('aria-pressed')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(pill('health'));
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'select-tag': await runSelect(),
+    'default-protected': await runDefaultProtected(),
+    'missing-tag-reassigns-default': await runGhostReassign(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="tag-picker" ref={rootRef}>
+      <div className="wb-demo wb-demo-tag-picker">
+        {mounted ? (
+          <Profiler id="tag-picker" onRender={harness.onRender}>
+            <TagPicker key={remountKey} draft={draft} />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">当前 Tag {draft.snapshot().tagId}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -1727,23 +2189,29 @@ const REACT_STAGES = {
   'hold-to-complete': HoldToCompleteStage,
   'hold-to-archive': HoldToArchiveStage,
   'perspective-dock': PerspectiveDockStage,
-  'overdue-trigger': OverdueTriggerStage
+  'overdue-trigger': OverdueTriggerStage,
+  'analog-clock': AnalogClockStage,
+  'alert-switch': AlertSwitchStage,
+  'tag-picker': TagPickerStage
 };
 
 export {
+  AlertSwitchStage,
+  AnalogClockStage,
   BaseButtonStage,
-  FocusCardStage,
   BaseSelectionStage,
-  NumberDialStage,
-  MagicalRevealStage,
-  TagStage,
-  TagRailStage,
+  FocusCardStage,
   HoldConfirmationStage,
-  HoldToCompleteStage,
   HoldToArchiveStage,
-  PerspectiveDockStage,
+  HoldToCompleteStage,
+  MagicalRevealStage,
+  NumberDialStage,
   OverdueTriggerStage,
+  PerspectiveDockStage,
   pauseClock,
+  REACT_STAGES,
   restoreClock,
-  REACT_STAGES
+  TagPickerStage,
+  TagRailStage,
+  TagStage
 };

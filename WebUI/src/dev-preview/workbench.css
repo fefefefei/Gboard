@@ -245,6 +245,12 @@ fieldset.wb-controls {
   min-height: 96px;
 }
 
+/* Tag Picker 的标签轨在生产编辑器里占编辑块剩余高度：舞台给同量级的观察高度 */
+.wb-demo-tag-picker {
+  display: flex;
+  min-height: 220px;
+}
+
 .wb-stage .wb-row,
 .wb-probe .wb-row {
   margin-top: 8px;
