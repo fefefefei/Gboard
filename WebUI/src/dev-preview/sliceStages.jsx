@@ -18,6 +18,7 @@ import { FocusCard } from '../components/FocusCard.jsx';
 import { HoldConfirmation } from '../components/HoldConfirmation.jsx';
 import { MagicalReveal } from '../components/MagicalReveal.jsx';
 import { NumberDial } from '../components/NumberDial.jsx';
+import { OverdueBoard } from '../components/OverdueBoard.jsx';
 import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
 import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
 import { Plans } from '../components/Plans.jsx';
@@ -2580,6 +2581,101 @@ function PlansStage({ onResults, ref }) {
   );
 }
 
+function OverdueBoardStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-overdue-board/1', component: 'Overdue Board', onResults });
+  const confirms = useRef(0);
+  const OVERDUE = [
+    { id: 'staged-overdue', title: '未还的书籍', dueAt: '2026-12-01T18:00:00', status: 'open', tagId: 'default' },
+    { id: 'staged-overdue-2', title: '逾期缴费', dueAt: '2026-11-20T09:00:00', status: 'open', tagId: 'work' }
+  ];
+
+  const completeButton = () => rootRef.current?.querySelector('[data-hold-complete] button') ?? null;
+  const reset = async () => {
+    confirms.current = 0;
+    flushSync(() => {
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runList = async () => {
+    pauseClock();
+    await reset();
+    const metrics = {
+      title: rootRef.current.querySelector('.subview-title.overdue-title')?.textContent,
+      cards: [...rootRef.current.querySelectorAll('[data-list="overdue"] .ex-card')].map(card => card.dataset.cardId),
+      allOverdueClass: [...rootRef.current.querySelectorAll('.ex-card')].every(card => card.classList.contains('overdue')),
+      completeLabels: [...rootRef.current.querySelectorAll('[data-hold-complete] button')].map(button => button.getAttribute('aria-label'))
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReleaseCancels = async () => {
+    pauseClock();
+    await reset();
+    const el = completeButton();
+    dispatchPointer(el, 'pointerdown');
+    for (let i = 0; i < 20; i += 1) frame();
+    const midOffset = el.querySelector('.hold-ring-prog')?.style.strokeDashoffset ?? null;
+    dispatchPointer(el, 'pointerup');
+    for (let i = 0; i < 4; i += 1) frame();
+    const metrics = {
+      midOffset,
+      confirms: confirms.current,
+      holdingClassGone: !el.classList.contains('holding')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    dispatchPointer(completeButton(), 'pointerdown');
+    engine.advance(0.3);
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(1);
+    const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'list-render': await runList(),
+    'release-cancels': await runReleaseCancels(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="overdue-board" ref={rootRef}>
+      <div className="wb-demo">
+        {mounted ? (
+          <Profiler id="overdue-board" onRender={harness.onRender}>
+            <OverdueBoard key={remountKey} records={OVERDUE} />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">打卡确认 {confirms.current}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2599,7 +2695,8 @@ const REACT_STAGES = {
   'tag-picker': TagPickerStage,
   'app-settings': AppSettingsStage,
   'archive-box': ArchiveBoxStage,
-  plans: PlansStage
+  plans: PlansStage,
+  'overdue-board': OverdueBoardStage
 };
 
 export {
@@ -2617,6 +2714,7 @@ export {
   NumberDialStage,
   OverdueTriggerStage,
   PerspectiveDockStage,
+  OverdueBoardStage,
   PlansStage,
   pauseClock,
   REACT_STAGES,
