@@ -11,6 +11,7 @@ import { getTag } from '../../modules/tag.js';
 import { AlertSwitch } from '../components/AlertSwitch.jsx';
 import { AnalogClock } from '../components/AnalogClock.jsx';
 import { AppSettings } from '../components/AppSettings.jsx';
+import { ArchiveBox } from '../components/ArchiveBox.jsx';
 import { BaseButton } from '../components/BaseButton.jsx';
 import { BaseSelection } from '../components/BaseSelection.jsx';
 import { FocusCard } from '../components/FocusCard.jsx';
@@ -2341,6 +2342,145 @@ function AppSettingsStage({ onResults, ref }) {
   );
 }
 
+function ArchiveBoxStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-archive-box/1', component: 'Archive Box', onResults });
+  const confirms = useRef(0);
+  const feedbacks = useRef(0);
+  const SECTIONS = [
+    { key: 'inactive', label: '已停用 / 已归档', records: [{ id: 'staged-a', title: '停用的服药提醒', status: 'archived', tagId: 'health' }] },
+    { key: 'history', label: '历史已完成', records: [{ id: 'staged-b', title: '已完成的历史事项', status: 'completed', completedAt: '2026-12-03T10:00:00', tagId: 'work' }] }
+  ];
+
+  const purge = () => rootRef.current?.querySelector('[data-purge-archive] button') ?? null;
+  const cards = () => [...(rootRef.current?.querySelectorAll('.ex-card') ?? [])];
+  const reset = async () => {
+    confirms.current = 0;
+    feedbacks.current = 0;
+    flushSync(() => {
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runSections = async () => {
+    pauseClock();
+    await reset();
+    const metrics = {
+      sections: [...rootRef.current.querySelectorAll('.record-section h3')].map(node => node.textContent),
+      cardIds: cards().map(card => card.dataset.cardId),
+      restoreButtons: rootRef.current.querySelectorAll('[data-restore-record]').length,
+      purgeMounted: Boolean(purge())
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReleaseCancels = async () => {
+    pauseClock();
+    await reset();
+    const el = purge();
+    dispatchPointer(el, 'pointerdown');
+    for (let i = 0; i < 20; i += 1) frame();
+    const midOffset = el.querySelector('.hold-ring-prog')?.style.strokeDashoffset ?? null;
+    dispatchPointer(el, 'pointerup');
+    for (let i = 0; i < 4; i += 1) frame();
+    const metrics = {
+      midOffset,
+      confirms: confirms.current,
+      holdingClassGone: !el.classList.contains('holding')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runThreshold = async () => {
+    pauseClock();
+    await reset();
+    const el = purge();
+    dispatchPointer(el, 'pointerdown');
+    engine.advance(0.79);
+    const beforeThreshold = confirms.current;
+    engine.advance(0.02);
+    const atThreshold = confirms.current;
+    for (let i = 0; i < 60; i += 1) frame();
+    const metrics = {
+      confirmsBeforeThreshold: beforeThreshold,
+      confirmsAtThreshold: atThreshold,
+      feedbackEnds: feedbacks.current
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    const el = purge();
+    dispatchPointer(el, 'pointerdown');
+    engine.advance(0.9);
+    for (let i = 0; i < 60; i += 1) frame();
+    const metrics = { confirms: confirms.current };
+    engine.setReduceMotion(false);
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    dispatchPointer(purge(), 'pointerdown');
+    engine.advance(0.3);
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.5);
+    const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'section-render': await runSections(),
+    'release-cancels': await runReleaseCancels(),
+    'threshold-commits-once': await runThreshold(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="archive-box" ref={rootRef}>
+      <div className="wb-demo">
+        {mounted ? (
+          <Profiler id="archive-box" onRender={harness.onRender}>
+            <ArchiveBox
+              key={remountKey}
+              sections={SECTIONS}
+              onConfirmPurge={() => { confirms.current += 1; }}
+              onFeedbackEndPurge={() => { feedbacks.current += 1; }}
+              onTeardownPurge={() => {}}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">确认 {confirms.current} · 反馈结束 {feedbacks.current}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2358,13 +2498,15 @@ const REACT_STAGES = {
   'analog-clock': AnalogClockStage,
   'alert-switch': AlertSwitchStage,
   'tag-picker': TagPickerStage,
-  'app-settings': AppSettingsStage
+  'app-settings': AppSettingsStage,
+  'archive-box': ArchiveBoxStage
 };
 
 export {
   AlertSwitchStage,
   AnalogClockStage,
   AppSettingsStage,
+  ArchiveBoxStage,
   BaseButtonStage,
   BaseSelectionStage,
   FocusCardStage,
