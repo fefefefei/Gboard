@@ -7,6 +7,7 @@ import { boardState, ui } from './state.js';
 import { getTag } from './tag.js';
 
 let onSwitchView;
+let editorSession = 0;
 
 function connectEventEditor({ switchWindowView }) {
   onSwitchView = switchWindowView;
@@ -15,6 +16,7 @@ function connectEventEditor({ switchWindowView }) {
 function openUnifiedEditor({ ruleId, eventId } = {}) {
   if (ui.view !== 'editor' && ui.view !== 'settings') ui.prevView = ui.view;
   ui.focusedId = null;
+  editorSession += 1;
   const rule = boardState.store.rules.find(item => item.id === ruleId);
   const event = boardState.store.events.find(item => item.id === eventId);
   ui.editorDraft = createEventDraft({ rule, event, tagId: getTag(rule?.tagId || event?.tagId).id, now: simNow });
@@ -58,6 +60,7 @@ function editorViewProps() {
   }
 
   return {
+    sessionKey: `editor:${editorSession}`,
     draft,
     onSave: (prepared, controls) => saveEditor(prepared, controls)
   };

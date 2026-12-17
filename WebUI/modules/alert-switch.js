@@ -405,18 +405,21 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   }
   const offWeek = motion.onFrame(stepWeekSequence);
 
+  const listeners = new AbortController();
   const onOutsideClick = e => {
     if (!currentKey) return;
     if (e.target.closest('#scheduleCard') || e.target.closest('.goo-pull-btn')) return;
     closeCard();
   };
-  document.addEventListener('click', onOutsideClick);
-  card.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', onOutsideClick, { signal: listeners.signal });
+  card.addEventListener('click', e => e.stopPropagation(), { signal: listeners.signal });
   // 释放幂等：视角切换（viewDisposers）与 React 切片卸载可能各触发一次
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    listeners.abort();
+    syncTransient(closeCard, false);
     if (flight) {
       flight.handle.release();
       flight = null;
@@ -425,13 +428,14 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     genie?.dispose();
     [splitDue, splitReminder, splitRecurring, splitWeek].forEach(split => split?.dispose());
     setCalendar.dispose();
+    setBellOnce.dispose?.();
+    setBellRecurring.dispose?.();
     frequencySwitch?.dispose();
     offFlights();
     offMode();
     offWeek();
-    releaseCardDom();
+    releaseCardDom(true);
     disposeCardContent();
-    document.removeEventListener('click', onOutsideClick);
   };
   viewDisposers.push(dispose);
 
@@ -479,12 +483,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     }
     sync();
     clearError();
-  });
+  }, { signal: listeners.signal });
 
   pullButtons.forEach(btn => btn.addEventListener('click', e => {
     e.stopPropagation();
     openCard(btn.dataset.scheduleCard);
-  }));
+  }, { signal: listeners.signal }));
 
   const frequencySwitch = mountToggleSwitch(frequency, SCHEDULE_FREQUENCIES, () => d.scheduleKind, next => {
     change('scheduleKind', next);

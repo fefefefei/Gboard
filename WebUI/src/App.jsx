@@ -57,7 +57,7 @@ function App({ actions, switchWindowView, ref }) {
       />
       {[...views].map(([key, { pane, props }]) => {
         const Component = VIEW_COMPONENTS[key];
-        return Component && pane?.isConnected ? createPortal(<Component {...props} />, pane, key) : null;
+        return Component && pane?.isConnected ? createPortal(<Component key={props.sessionKey ?? key} {...props} />, pane, key) : null;
       })}
     </>
   );

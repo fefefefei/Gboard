@@ -244,6 +244,36 @@ describe('Desktop Board 视角层过渡与组合根', () => {
       advance(4);
       await act(async () => {});
       expect(frame.style.width).toBe('520px');
+      // 编辑器打开排期卡后退场途中立即重开：新会话独立挂载，按钮与排期拨盘不残留旧监听或隐藏状态
+      const baselineBeforeEditor = engineCounts(engine);
+      act(() => { openUnifiedEditorVia(); });
+      advance(4);
+      const firstEditor = viewport.querySelector('[data-module="event-editor"]');
+      expect(firstEditor).toBeTruthy();
+      act(() => {
+        firstEditor.querySelector('[data-schedule-card="due"]')?.click();
+      });
+      advance(2);
+      expect(document.querySelectorAll('[data-module="number-dial"]')).toHaveLength(1);
+      act(() => { switchWindowView('overview'); });
+      advance(0.04);
+      act(() => { openUnifiedEditorVia(); });
+      advance(4);
+      const reopenedEditor = viewport.querySelector('[data-module="event-editor"]');
+      expect(reopenedEditor).toBeTruthy();
+      expect(reopenedEditor).not.toBe(firstEditor);
+      expect(reopenedEditor.style.getPropertyValue('--editor-content-opacity')).toBe('');
+      expect(reopenedEditor.querySelector('#btnEditorSave')?.closest('[inert]')).toBeNull();
+      act(() => {
+        reopenedEditor.querySelector('[data-schedule-card="due"]')?.click();
+      });
+      advance(2);
+      expect(document.querySelectorAll('[data-module="number-dial"]')).toHaveLength(1);
+      expect(reopenedEditor.querySelector('#scheduleCard')?.hidden).toBe(false);
+      act(() => { switchWindowView('plans'); });
+      advance(4);
+      expect(document.querySelectorAll('[data-module="number-dial"]')).toHaveLength(0);
+      expect(engineCounts(engine)).toEqual(baselineBeforeEditor);
     } finally {
       if (mounted) {
         act(() => { root.unmount(); });

@@ -68,9 +68,9 @@ export const HOST_SCENES = {
   },
   async editor(production) {
     if (production.ui.view === 'editor') {
-      // 同视角切换是空操作：先回概览再进编辑器，强制重建编辑器 DOM，重置排期卡层等在途状态。
+      // 同视角切换是空操作：先回概览等退场完成再重开编辑器，重置排期卡层等在途状态。
       production.switchWindowView('overview');
-      await nextTick();
+      await settleMotion(production.engine);
     }
     production.openUnifiedEditor();
   },
