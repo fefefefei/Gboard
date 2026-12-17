@@ -154,7 +154,7 @@ function MagicalReveal({
   return (
     <div ref={rootRef} className={styles.layer} data-exp-reveal="">
       <div ref={surfaceRef} className={styles.row}>
-        <svg className="goo-fluid" aria-hidden="true" />
+        <svg className={`goo-fluid ${styles.fluid}`} aria-hidden="true" />
         <button
           ref={anchorRef}
           type="button"

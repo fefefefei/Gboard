@@ -2,7 +2,7 @@ import { ICONS } from '../../modules/icons.js';
 import { BaseButton } from './BaseButton.jsx';
 import { OverdueTrigger } from './OverdueTrigger.jsx';
 import { PerspectiveDock } from './PerspectiveDock.jsx';
-import './DesktopBoard.module.css';
+import styles from './DesktopBoard.module.css';
 
 const iconHtml = html => (
   // biome-ignore lint/security/noDangerouslySetInnerHtml: 图标字符串来自仓库内 icons.js 单一来源，与旧模板同源注入
@@ -50,7 +50,7 @@ function DesktopBoard({ switchWindowView, activeView, overdue, onOverdue, onNew,
   );
   if (embedded) return content;
   return (
-    <section id="boardWindow" className="board-window" data-module="desktop-board" aria-label="Desktop Board">
+    <section id="boardWindow" className={`${styles.board} board-window`} data-module="desktop-board" aria-label="Desktop Board">
       {content}
     </section>
   );

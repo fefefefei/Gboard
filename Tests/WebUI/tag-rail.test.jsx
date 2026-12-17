@@ -71,7 +71,8 @@ describe('Tag Rail 切片', () => {
     expect(page.container.querySelector('[data-list="overview-rail"]').dataset.railKey).toBe('completed');
     expect(page.badges()).toHaveLength(2);
     for (const badge of page.badges()) {
-      expect(badge.className).toBe('tag-badge orb-surface');
+      expect(badge.classList.contains('tag-badge')).toBe(true);
+      expect(badge.classList.contains('orb-surface')).toBe(true);
       expect(badge.style.background).toContain('radial-gradient');
     }
     expect(page.pane().getAttribute('aria-label')).toBe('今日已完成');

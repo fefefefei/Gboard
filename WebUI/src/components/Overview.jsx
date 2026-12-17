@@ -5,7 +5,7 @@ import { railBadgeOpacity } from '../../modules/focus-card.js';
 import { bindScrollEdgeFade } from '../../modules/view-effects.js';
 import { FocusCard } from './FocusCard.jsx';
 import { TagRail } from './TagRail.jsx';
-import './Overview.module.css';
+import styles from './Overview.module.css';
 
 const reducedVelocity = (handle, target) => {
   const limit = -Math.sqrt(TOKENS.fade[0]) * (handle.x - target);
@@ -235,7 +235,7 @@ function Overview({
   useImperativeHandle(ref, () => ({ switchColumns }), []);
 
   return (
-    <div className="board-two-cols" data-module="overview" ref={rootRef}>
+    <div className={`${styles.twoCols} board-two-cols`} data-module="overview" ref={rootRef}>
       <TagRail
         ref={railApiRef}
         railKey={railKey}

@@ -4,7 +4,7 @@ import { CARD_GAP, railBadgeOpacity } from '../../modules/focus-card.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { Tag } from './Tag.jsx';
-import './TagRail.module.css';
+import styles from './TagRail.module.css';
 
 // Tag Rail 切片：Overview 左栏互补状态轨，按压回弹与离场提交走共享引擎句柄结果契約。
 function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettled, ref }) {
@@ -228,7 +228,7 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
   return (
     <div
       ref={paneRef}
-      className="col-pane compressed"
+      className={`${styles.pane} col-pane compressed`}
       data-module="tag-rail"
       role="button"
       tabIndex={0}

@@ -10,6 +10,7 @@ import { perspectiveDock } from '../../modules/perspective-dock.js';
 import { RecordCardHead } from './recordCard.jsx';
 import { HoldConfirmation } from './HoldConfirmation.jsx';
 import { CARD_HEIGHT, cardTargets, layoutHomes } from './focusCardScene.js';
+import styles from './FocusCard.module.css';
 
 const EMPTY = [];
 const HOLD_KINDS = new Set(['complete', 'archive', 'purge']);
@@ -322,7 +323,7 @@ function FocusCard({
   return (
     <div
       ref={rootRef}
-      className="ex-list"
+      className={`${styles.list} ex-list`}
       style={{ minHeight: `${Math.ceil(layout.height)}px` }}
       data-focus-deck=""
       data-list={listKey || undefined}

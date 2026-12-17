@@ -1,2 +1,59 @@
-/* Tag Rail 的视觉层由生产 record-views.css/desktop-board.css 承载（.col-pane.compressed/
-   .rail-card 等），本文件只承载切片自身的接缝样式，无组件专属规则。 */
+.pane {
+  cursor: pointer;
+}
+
+:global(.col-pane.compressed) {
+  --tag-size: 27px;
+  --tag-glyph-size: 14px;
+  order: 0;
+  flex: 0 0 var(--perspective-size);
+  min-width: var(--perspective-size);
+  cursor: pointer;
+  padding: 0 4px;
+  gap: 0;
+}
+
+:global(.col-pane.compressed:hover) {
+  background: var(--vessel-hover);
+}
+
+:global(.col-pane.compressed:focus-visible) {
+  outline-offset: -3px;
+}
+
+:global(.col-pane.compressed .ex-list-scroll) {
+  position: relative;
+  padding: 12px 0 8px;
+}
+
+:global(.col-pane.compressed .ex-head) {
+  padding: 6px 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
+:global(.col-pane.compressed .card-title-row) {
+  justify-content: center;
+  gap: 0;
+}
+
+:global(.col-pane.compressed .card-title),
+:global(.col-pane.compressed .card-state-icons),
+:global(.col-pane.compressed .card-time) {
+  display: none;
+}
+
+:global(.col-pane.compressed .card-title) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:global(.col-pane.compressed .ex-more) {
+  display: none;
+}
+
+:global(.rail-card.ex-card) {
+  background: transparent;
+}

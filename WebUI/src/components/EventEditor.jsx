@@ -6,7 +6,7 @@ import { AlertSwitch } from './AlertSwitch.jsx';
 import { BaseButton } from './BaseButton.jsx';
 import { BaseSelection } from './BaseSelection.jsx';
 import { TagPicker } from './TagPicker.jsx';
-import './EventEditor.module.css';
+import styles from './EventEditor.module.css';
 
 const eventTypeOptions = Object.entries(EVENT_TYPES).map(([key, { label, icon }]) => ({ key, label, icon }));
 
@@ -101,7 +101,7 @@ function EventEditor({ draft, onSave }) {
   };
 
   return (
-    <div className="subview-card" data-module="event-editor" ref={rootRef}>
+    <div className={`${styles.editor} subview-card`} data-module="event-editor" ref={rootRef}>
       <div className="subview-head" ref={headerRef}>
         {isNew ? (
           <span className="editor-type-slot">

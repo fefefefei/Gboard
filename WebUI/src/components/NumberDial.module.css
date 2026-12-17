@@ -1,9 +1,11 @@
+.cardScope {
+  --dial-z: 150;
+}
+
 .scope {
   display: inline-flex;
 }
 
-/* 触发按钮即拨盘读数：等宽数字与玻璃填充沿用全局令牌；film 的数字层样式
-   由生产模块的 number-dial 类承载（styles/alert-switch.css），不在组件内复制。 */
 .dial {
   appearance: none;
   border: none;
@@ -20,4 +22,33 @@
 
 .dial:focus-visible {
   outline: 1px solid var(--seg-icon);
+}
+
+:global(.number-dial) {
+  position: fixed;
+  z-index: 150;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:global(.number-dial[hidden]) {
+  display: none;
+}
+
+:global(.number-dial-membrane) {
+  inset: 0;
+  mask-image: linear-gradient(to bottom,
+    black calc(50% - var(--dial-field-edge)),
+    transparent calc(50% - var(--dial-field-edge)) calc(50% + var(--dial-field-edge)),
+    black calc(50% + var(--dial-field-edge)));
+}
+
+:global(.number-dial-option) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  white-space: nowrap;
 }

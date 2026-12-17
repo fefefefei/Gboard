@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TOKENS, engine } from '../../modules/motion.js';
 import { createSegmentedCore } from '../../modules/segmented-control.js';
 import { mountElasticSegmented } from '../../modules/view-effects.js';
-import './BaseSelection.module.css';
+import styles from './BaseSelection.module.css';
 
 // 互斥选择组：选择状态机复用生产 createSegmentedCore，弹性指示器复用生产 mountElasticSegmented；
 // React 只拥有选项 DOM 与 aria 投影，重复同步相同状态由机制内部幂等。
@@ -82,7 +82,7 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
         ref={ref}
         type="button"
         role="switch"
-        className={`seg-pills editor-intent${variant ? ` ${variant}` : ''}`}
+        className={`${styles.pills} seg-pills editor-intent${variant ? ` ${variant}` : ''}`}
         aria-label={label}
         aria-checked={current === secondKey}
         title={active?.label ?? ''}
@@ -111,7 +111,7 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
     <div
       ref={ref}
       role="group"
-      className={`seg-pills${variant ? ` ${variant}` : ''}`}
+      className={`${styles.pills} seg-pills${variant ? ` ${variant}` : ''}`}
       aria-label={label}
       data-exp-selection=""
       data-selection-value={current ?? ''}

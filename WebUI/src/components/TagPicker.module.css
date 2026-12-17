@@ -1,2 +1,255 @@
-/* 标签轨骨架沿用生产 tag-picker.css 的 .tag-zone 系列与全局 sym-btn；标签球、环形镜像、
-   拖拽替身与编辑手势覆盖层都是生产模块直写的节点，挂载期间共享同一全局来源，不复制样式。 */
+.zone {
+  position: relative;
+}
+
+:global(.tag-zone) {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: hidden;
+  overflow-x: hidden;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.2s ease;
+  /* 上下 8pt 完成整枚淡出，与 Overview 图标轨的边界观感一致 */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
+}
+
+:global(.tag-zone.circular) {
+  display: block;
+  overflow-y: hidden;
+  padding: 0;
+}
+
+:global(.tag-zone > .tag-icon-pill),
+:global(.tag-zone > #btnToggleTagCreate),
+:global(.tag-zone > .tag-wrap-mirror) {
+  position: absolute;
+  left: 5px;
+  top: 0;
+}
+
+:global(.tag-wrap-mirror) {
+  border: none;
+  padding: 0;
+  width: var(--tag-picker-size);
+  height: var(--tag-picker-size);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+:global(.tag-wrap-mirror.is-pill) {
+  color: var(--on-accent);
+}
+
+:global(.tag-wrap-mirror.is-pill.selected) {
+  outline: 2.5px solid var(--on-accent);
+  outline-offset: 2px;
+  transform: scale(0.9);
+}
+
+:global(.tag-wrap-mirror.is-add) {
+  background: var(--fill-1);
+  color: var(--text);
+}
+
+:global(.tag-wrap-mirror svg) {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+:global(.tag-wrap-mirror.is-pill svg) {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+
+:global(.tag-wrap-mirror.is-add svg) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+:global(.tag-zone.drag-active) {
+  background: var(--fill-1);
+}
+
+:global(.tag-icon-pill) {
+  appearance: none;
+  border: none;
+  width: var(--tag-picker-size);
+  height: var(--tag-picker-size);
+  border-radius: 50%;
+  color: var(--on-accent);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--tag-picker-size);
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
+}
+
+:global(.tag-icon-pill:hover) {
+  transform: scale(1.08);
+}
+
+:global(.tag-icon-pill.selected) {
+  outline: 2.5px solid var(--on-accent);
+  outline-offset: 2px;
+  transform: scale(0.9);
+}
+
+:global(.tag-icon-pill.selected:focus-visible) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+:global(.tag-icon-pill.dragging-origin) {
+  opacity: 0.16;
+  transform: scale(0.9);
+}
+
+:global(.tag-icon-pill svg) {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+:global(.tag-icon-pill.returning-origin) {
+  transition-property: transform;
+}
+
+:global(.tag-drag-ghost) {
+  position: fixed;
+  z-index: 130;
+  pointer-events: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%) scale(1.1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, filter 0.22s ease;
+}
+
+:global(.tag-drag-orb) {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.18s ease;
+}
+
+:global(.tag-drag-ghost.armed .tag-drag-orb) {
+  background: var(--overdue) !important;
+}
+
+:global(.tag-drag-ghost.armed) {
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(1.16);
+}
+
+:global(.tag-drag-ghost svg.glyph) {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:global(.tag-drag-ring) {
+  position: absolute;
+  inset: -6px;
+  width: 50px;
+  height: 50px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+:global(.tag-gesture-active),
+:global(.tag-gesture-active *) {
+  cursor: none !important;
+}
+
+:global(.tag-icon-pill.tag-gesture-origin),
+:global(.sym-btn.tag-gesture-origin) {
+  opacity: 0;
+}
+
+:global(.tag-gesture) {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 150;
+  pointer-events: none;
+  color: white;
+}
+
+:global(.tag-gesture-orb) {
+  position: absolute;
+  width: var(--tag-orb-size);
+  height: var(--tag-orb-size);
+  border-radius: 50%;
+}
+
+:global(.picker-membrane) {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--picker-membrane-fill);
+}
+
+:global(.tag-membrane) {
+  width: var(--tag-membrane-size);
+  height: var(--tag-membrane-size);
+}
+
+:global(.tag-sphere-icons) {
+  position: absolute;
+  inset: 0;
+}
+
+:global(.tag-sphere-icons span) {
+  position: absolute;
+  width: var(--tag-icon-size);
+  height: var(--tag-icon-size);
+}
+
+:global(.tag-sphere-icons svg) {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:global(html.tag-drag-lock),
+:global(html.tag-drag-lock *) {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}

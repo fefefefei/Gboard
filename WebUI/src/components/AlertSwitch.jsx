@@ -2,7 +2,10 @@ import { useLayoutEffect, useRef } from 'react';
 import { mountScheduleFields } from '../../modules/alert-switch.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from '../../modules/icons.js';
 import { engine } from '../../modules/motion.js';
-import './AlertSwitch.module.css';
+import styles from './AlertSwitch.module.css';
+import clockStyles from './AnalogClock.module.css';
+import magicalStyles from './MagicalReveal.module.css';
+import dialStyles from './NumberDial.module.css';
 
 const pullButton = (card, label) => (
   <span className="schedule-slot">
@@ -45,13 +48,13 @@ function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
   }, [draft, controlsRef]);
 
   return (
-    <div ref={ref} className="subview-foot editor-foot" data-module="alert-switch" data-exp-alert-switch="">
+    <div ref={ref} className={`${styles.foot} subview-foot editor-foot`} data-module="alert-switch" data-exp-alert-switch="">
       <div className="schedule-card-layer" id="scheduleCardLayer">
-        <div className="schedule-card" id="scheduleCard" role="dialog" aria-label="排期设置" hidden />
+        <div className={`schedule-card ${clockStyles.cardScope} ${dialStyles.cardScope}`} id="scheduleCard" role="dialog" aria-label="排期设置" hidden />
       </div>
       <div className="schedule-modes">
         <div className="schedule-row" data-schedule-mode="once">
-          <svg className="goo-fluid" aria-hidden="true" />
+          <svg className={`goo-fluid ${magicalStyles.fluid}`} aria-hidden="true" />
           <div className="schedule-side">
             <button type="button" className="sym-btn md schedule-anchor" id="scheduleCalendar" aria-label="排期" title="排期" aria-pressed="false">
               <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -73,7 +76,7 @@ function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
           </div>
         </div>
         <div className="schedule-row" data-schedule-mode="recurring">
-          <svg className="goo-fluid" aria-hidden="true" />
+          <svg className={`goo-fluid ${magicalStyles.fluid}`} aria-hidden="true" />
           <div className="schedule-side schedule-primary">
             {draft.snapshot().type !== 'instance' ? (
               <>

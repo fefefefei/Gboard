@@ -6,7 +6,7 @@ import { ICONS } from '../../modules/icons.js';
 import { nativeCommand, reportNativeError } from '../../modules/native-state.js';
 import { nativeState } from '../../modules/state.js';
 import { bindScrollEdgeFade, syncTransient } from '../../modules/view-effects.js';
-import './AppSettings.module.css';
+import styles from './AppSettings.module.css';
 
 const recorderCapture = event => {
   const modifiers = [event.ctrlKey && '⌃', event.altKey && '⌥', event.shiftKey && '⇧', event.metaKey && '⌘'].filter(Boolean).join('');
@@ -97,7 +97,7 @@ function AppSettings({
   );
 
   return (
-    <div className="subview-card" data-module="app-settings">
+    <div className={`${styles.view} subview-card`} data-module="app-settings">
       <div className="settings-stack" data-scroll="settings" ref={stackRef}>
         <div className="settings-panel">
           <span className="settings-sec-title">外观与窗口</span>

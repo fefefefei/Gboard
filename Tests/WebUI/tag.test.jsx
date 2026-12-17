@@ -50,7 +50,8 @@ describe('Tag 切片', () => {
     const badges = [...container.querySelectorAll('[data-exp-tag]')];
     expect(badges).toHaveLength(2);
     for (const badge of badges) {
-      expect(badge.className).toBe('tag-badge orb-surface');
+      expect(badge.classList.contains('tag-badge')).toBe(true);
+      expect(badge.classList.contains('orb-surface')).toBe(true);
       expect(badge.style.background).toContain('radial-gradient');
       expect(badge.querySelector('svg circle'), '默认图标为 circle 几何').toBeTruthy();
     }

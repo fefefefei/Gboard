@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { mountAnalogClock } from '../../modules/analog-clock.js';
 import { engine } from '../../modules/motion.js';
 import { createNumberDial } from '../../modules/number-dial.js';
-import './AnalogClock.module.css';
+import styles from './AnalogClock.module.css';
 
 const TICKS = Array.from({ length: 12 }, (_, index) => index * 30);
 
@@ -22,7 +22,7 @@ function AnalogClock({ clock, dial = null, allowAllDay = true }) {
   }, [clock, dial]);
 
   return (
-    <div ref={ref} className="analog-clock" data-module="analog-clock" data-exp-clock="">
+    <div ref={ref} className={`${styles.cardScope} analog-clock`} data-module="analog-clock" data-exp-clock="">
       <button
         type="button"
         className="analog-face"
