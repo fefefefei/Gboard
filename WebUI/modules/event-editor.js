@@ -1,16 +1,16 @@
-import { getTag } from './tag.js';
-import { boardState, ui } from './state.js';
-import { createEventDraft } from './event-draft.js';
+import { mountAlertSwitchSlot } from '../src/components/AlertSwitch.jsx';
+import { mountBaseButtonSlot } from '../src/components/BaseButton.jsx';
+import { mountBaseSelectionSlot } from '../src/components/BaseSelection.jsx';
+import { mountTagPickerSlot } from '../src/components/TagPicker.jsx';
+import { saveWrittenIn, startEditorSave } from './editor-save.js';
 import { simNow } from './environment.js';
+import { createEventDraft } from './event-draft.js';
+import { escapeHtml, renderEventNote } from './event-note.js';
+import { EVENT_TYPES } from './icons.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
-import { saveWrittenIn, startEditorSave } from './editor-save.js';
-import { mountBaseSelectionSlot } from '../src/components/BaseSelection.jsx';
-import { mountBaseButtonSlot } from '../src/components/BaseButton.jsx';
-import { EVENT_TYPES } from './icons.js';
-import { escapeHtml, renderEventNote } from './event-note.js';
-import { mountScheduleFields, renderScheduleFields } from './alert-switch.js';
-import { renderTagPickerSection } from './tag-picker.js';
+import { boardState, ui } from './state.js';
+import { getTag } from './tag.js';
 import { viewDisposers } from './view-effects.js';
 
 let onSwitchView;
@@ -55,7 +55,7 @@ function renderEditorView(container) {
           <div data-module="tag-picker" id="tagPickerRoot"></div>
         </div>
       </form>
-      ${renderScheduleFields(d)}
+      <span class="editor-foot-slot"></span>
     </div>
   `;
 
@@ -65,13 +65,16 @@ function renderEditorView(container) {
   const error = container.querySelector('#editorError');
   const editor = container.querySelector('[data-module="event-editor"]');
   const editorContent = [...editor.querySelectorAll(':scope > :is(.subview-head, .editor-stack)')];
-  const scheduleControls = mountScheduleFields(container.querySelector('.editor-foot'), draft, () => clearError(), {
+  const scheduleControls = mountAlertSwitchSlot(container.querySelector('.editor-foot-slot'), {
+    draft,
+    clearError: () => clearError(),
     setPresentation(opacity, inert) {
       if (opacity === 1) editor.style.removeProperty('--editor-content-opacity');
       else editor.style.setProperty('--editor-content-opacity', String(opacity));
       editorContent.forEach(node => { node.inert = inert; });
     }
   });
+  viewDisposers.push(scheduleControls.dispose);
 
   function clearError() {
     error.hidden = true;
@@ -181,7 +184,7 @@ function renderEditorView(container) {
     saveEditor(prepared);
   });
 
-  renderTagPickerSection(draft);
+  viewDisposers.push(mountTagPickerSlot(container.querySelector('#tagPickerRoot'), draft).dispose);
 }
 
 export { connectEventEditor, openUnifiedEditor, renderEditorView };
