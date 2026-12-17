@@ -124,10 +124,12 @@ test('首次构建按锁文件自举依赖：缺失或旧于锁文件才安装',
   assert.ok(read('scripts/package-webui-vite.sh').includes('ensure_webui_deps'), '打包先自举依赖');
 });
 
-test('门禁适配：JSX 纳入扫描并逐文件登记层号，React 源码不进旧资源清单', () => {
-  const resources = read('scripts/webui_resources.py');
-  assert.ok(resources.includes("VITE_SOURCE_PREFIX = 'src/'"));
-  assert.ok(resources.includes('if name.startswith(VITE_SOURCE_PREFIX)'));
+test('门禁适配：JSX 纳入扫描并逐文件登记层号，清理旧零构建资源清单', () => {
+  assert.equal(existsSync(`${root}scripts/webui-resources.txt`), false, '旧零构建资源清单应已删除');
+  assert.equal(existsSync(`${root}scripts/webui_resources.py`), false, '旧零构建清单校验器应已删除');
+  const verifySource = read('scripts/verify-source.py');
+  assert.ok(verifySource.includes("VITE_SOURCE_PREFIX = 'src/'"), '源码校验应显式识别 Vite src/ 源面');
+  assert.ok(verifySource.includes('def prod_files('), '源码校验应直接扫描 WebUI/ 生产文件');
   const biome = JSON.parse(read('biome.json'));
   assert.ok(biome.files.includes.some(pattern => pattern === 'WebUI/src/**'), 'biome 应包含新 React 源目录');
   assert.ok(biome.overrides?.some(override => override.includes.includes('WebUI/modules/**')), '旧模块 gl.useProgram 误报需按路径豁免');

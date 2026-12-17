@@ -13,8 +13,8 @@ require_tool() {
 
 static_checks() {
     python3 "$project_dir/scripts/verify-source.py"
+    python3 "$project_dir/scripts/verify-source.py" --self-test
     python3 "$project_dir/scripts/design_tokens.py" --self-test
-    python3 "$project_dir/scripts/webui_resources.py" --self-test
     python3 "$project_dir/scripts/verify-architecture.py" --self-test
     python3 "$project_dir/scripts/verify-vite-bundle.py" --self-test
     python3 "$project_dir/scripts/release_notes.py" --self-test

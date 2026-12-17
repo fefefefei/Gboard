@@ -1,32 +1,6 @@
 import { TOKENS, clamp, engine, f2 } from './motion.js';
 import { resetGlassMotion } from './glass-edge.js';
 
-function runFlip(containerEl, selector, mutateFn, dur = 280) {
-  if (!containerEl || engine.reduceMotion) {
-    mutateFn();
-    return;
-  }
-  const beforeEls = [...containerEl.querySelectorAll(selector)];
-  const beforeRects = new Map(beforeEls.map(el => [el, el.getBoundingClientRect()]));
-  mutateFn();
-  const afterEls = [...containerEl.querySelectorAll(selector)];
-  afterEls.forEach(el => {
-    const prev = beforeRects.get(el);
-    if (!prev) return;
-    const next = el.getBoundingClientRect();
-    const dx = prev.left - next.left;
-    const dy = prev.top - next.top;
-    if (Math.hypot(dx, dy) < 0.5) return;
-    el.animate(
-      [
-        { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` },
-        { transform: 'translate(0px, 0px)' }
-      ],
-      { duration: dur / engine.timeScale, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-    );
-  });
-}
-
 let viewDisposers = [];
 let transients = [];
 function disposeViewEffects() {
@@ -178,4 +152,4 @@ function bindScrollEdgeFade(el, maxFade = 16) {
   });
 }
 
-export { runFlip, viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented, bindScrollEdgeFade, syncElastic, resetGlassMotion };
+export { viewDisposers, syncTransient, cancelTopTransient, disposeViewEffects, mountElasticSegmented, bindScrollEdgeFade, syncElastic, resetGlassMotion };

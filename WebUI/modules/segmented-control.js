@@ -33,48 +33,6 @@ function createSegmentedCore({ options, selected, onSelect, disabled = false } =
   };
 }
 
-const optionKeyOf = el => el.dataset.switchOpt ?? el.dataset.value;
-
-// 互斥选择组（role="group"）：DOM .on 类是外部可写投影（native 同步直改），点击先对账再决策。
-function mountSegmented(groupEl, { onSelect, autoDispose = true, engine: motion = engine } = {}) {
-  if (!groupEl) return null;
-  const options = [...groupEl.querySelectorAll('.seg-pill')];
-  const selectedKey = () => optionKeyOf(options.find(el => el.classList.contains('on')));
-  const elastic = mountElasticSegmented(groupEl, { autoDispose, engine: motion });
-  const core = createSegmentedCore({
-    options: options.map(optionKeyOf),
-    selected: selectedKey(),
-    onSelect: key => {
-      options.forEach(el => {
-        const on = optionKeyOf(el) === key;
-        el.classList.toggle('on', on);
-        el.setAttribute('aria-pressed', String(on));
-      });
-      elastic?.sync(false);
-      onSelect?.(key, options.find(el => optionKeyOf(el) === key));
-    }
-  });
-  const onClick = e => {
-    const option = e.target?.closest?.('.seg-pill');
-    if (!option || option.disabled) return;
-    core.setSelected(selectedKey());
-    core.select(optionKeyOf(option));
-  };
-  groupEl.addEventListener('click', onClick);
-  return {
-    core,
-    elastic,
-    sync(immediate = false) {
-      options.forEach(el => el.setAttribute('aria-pressed', String(el.classList.contains('on'))));
-      elastic?.sync(immediate);
-    },
-    dispose() {
-      groupEl.removeEventListener('click', onClick);
-      elastic?.dispose();
-    }
-  };
-}
-
 function renderToggleSwitchHtml(config, { cls = '', label = '', attrs = '' } = {}) {
   return `
     <button type="button" class="seg-pills editor-intent ${cls}" role="switch" aria-label="${escapeHtml(label)}" data-elastic-seg ${attrs}>
@@ -123,4 +81,4 @@ function mountToggleSwitch(switchEl, config, getValue, onToggle, { getVisual = g
   };
 }
 
-export { createSegmentedCore, mountSegmented, renderToggleSwitchHtml, mountToggleSwitch };
+export { createSegmentedCore, renderToggleSwitchHtml, mountToggleSwitch };

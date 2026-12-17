@@ -5,13 +5,38 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-from webui_resources import DEV_PREFIX, MANIFEST, VITE_SOURCE_PREFIX, WEBUI, dev_files, resources
+ROOT = Path(__file__).resolve().parents[1]
+WEBUI = ROOT / 'WebUI'
+DEV_PREFIX = 'dev/'
+VITE_SOURCE_PREFIX = 'src/'
+RESOURCE_SUFFIXES = {'.html', '.js', '.css'}
 
 
-def check_reference(webui, source, reference, failures, manifest=None, face='dev'):
-    """校验 source 对 reference 的本地引用：返回包内目标名，失败时记录并返回 None。
+def tree_files(webui):
+    files = set()
+    for path in webui.rglob('*'):
+        if not path.is_file():
+            continue
+        name = path.relative_to(webui).as_posix()
+        if name.startswith(VITE_SOURCE_PREFIX):
+            continue
+        if path.suffix in RESOURCE_SUFFIXES or path.name.endswith('-LICENSE'):
+            files.add(name)
+    return files
 
-    manifest 给定时目标必须在发行清单内（打包面检查）；缺省只要求文件存在
+
+def prod_files(webui=WEBUI):
+    return sorted(name for name in tree_files(webui) if not name.startswith(DEV_PREFIX))
+
+
+def dev_files(webui=WEBUI):
+    return sorted(name for name in tree_files(webui) if name.startswith(DEV_PREFIX))
+
+
+def check_reference(webui, source, reference, failures, packaged_targets=None, face='dev'):
+    """校验 source 对 reference 的本地引用：返回目标相对路径，失败时记录并返回 None。
+
+    packaged_targets 给定时目标必须在生产文件集合内（非 dev/ 与 src/）；缺省只要求文件存在
     （dev/ 展示资源与 src/ Vite 源面，按 face 区分提示语）。
     """
     url = urlsplit(reference)
@@ -26,10 +51,10 @@ def check_reference(webui, source, reference, failures, manifest=None, face='dev
     except ValueError:
         failures.append(f'Resource escapes WebUI in {source}: {reference}')
         return None
-    if manifest is not None and name not in manifest:
+    if packaged_targets is not None and name not in packaged_targets:
         failures.append(f'Unpackaged resource in {source}: {reference}')
         return None
-    if manifest is None and not (webui / name).is_file():
+    if packaged_targets is None and not (webui / name).is_file():
         failures.append(f'Missing {face} resource in {source}: {reference}')
         return None
     return name
@@ -70,13 +95,13 @@ class HTMLResources(HTMLParser):
                 self.references.extend(css_references(value))
 
 
-def scan_file_set(webui, names, manifest, failures, face='dev'):
-    """扫描一组 WebUI 源文件（清单面或 dev/ 展示面）：语法、引用存在性与 dev 隔离。
+def scan_file_set(webui, names, packaged_targets, failures, face='dev'):
+    """扫描一组 WebUI 源文件（生产源面或 dev/ 展示面）：语法、引用存在性与 dev 隔离。
 
-    manifest 给定时按打包面检查：dev/ 只允许被 JS 动态 import（预览专用加载），
+    packaged_targets 给定时按生产源面检查：dev/ 只允许被 JS 动态 import（预览专用加载），
     静态引用——含 .html/.css——会在发行包运行时缺文件，一律失败；
     dev/ 展示面内部引用只要求文件存在。JS 对 src/（Vite 源面）的引用按 Vite 图解析：
-    只要求目标存在，不要求进零构建清单。返回 (exports, imports, module_dependencies)。
+    只要求目标存在并参与依赖环检查。返回 (exports, imports, module_dependencies)。
     """
     exports = {}
     imports = []
@@ -110,7 +135,7 @@ def scan_file_set(webui, names, manifest, failures, face='dev'):
             exports[name] = set(n.strip() for group in re.findall(r'export\s*\{([^}]+)\}', source) for n in group.split(','))
             exports[name] |= set(re.findall(r'export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)', source))
             exports[name] |= set(re.findall(r'export\s+const\s+([A-Za-z_$][\w$]*)', source))
-        if manifest is not None and path.suffix == '.js':
+        if packaged_targets is not None and path.suffix == '.js':
             module_dependencies[name] = []
         for reference in references:
             resolved = ((webui / name).parent / unquote(urlsplit(reference).path)).resolve()
@@ -118,19 +143,19 @@ def scan_file_set(webui, names, manifest, failures, face='dev'):
                 relative = resolved.relative_to(webui.resolve()).as_posix()
             except ValueError:
                 relative = None
-            if relative is not None and relative.startswith(DEV_PREFIX) and manifest is not None:
+            if relative is not None and relative.startswith(DEV_PREFIX) and packaged_targets is not None:
                 # dev/ 只允许被动态 import（预览专用加载）；静态引用会在发行包运行时缺文件。
                 if path.suffix not in {'.js', '.jsx'} or reference not in dynamic_imports:
                     failures.append(f'Static reference of dev-only resource in {name}: {reference}')
                 continue
-            if relative is not None and relative.startswith(VITE_SOURCE_PREFIX) and manifest is not None:
-                # src/ 经 Vite 图编译进离线产物：要求存在并参与依赖环检查，不要求进零构建清单。
+            if relative is not None and relative.startswith(VITE_SOURCE_PREFIX) and packaged_targets is not None:
+                # src/ 经 Vite 图编译进离线产物：要求存在并参与依赖环检查。
                 target = check_reference(webui, name, reference, failures, None, face='Vite source')
                 if target:
                     module_dependencies[name].append(target)
                 continue
-            target = check_reference(webui, name, reference, failures, manifest, face=face)
-            if manifest is not None and path.suffix in {'.js', '.jsx'} and target:
+            target = check_reference(webui, name, reference, failures, packaged_targets, face=face)
+            if packaged_targets is not None and path.suffix in {'.js', '.jsx'} and target:
                 module_dependencies[name].append(target)
     return exports, imports, module_dependencies
 
@@ -165,11 +190,11 @@ def vite_source_files(webui):
             yield path.relative_to(webui).as_posix()
 
 
-def run_checks(webui, manifest_path):
+def run_checks(webui):
     failures = []
-    paths = resources(webui, manifest_path)
-    manifest = set(paths)
-    exports, imports, module_dependencies = scan_file_set(webui, paths, manifest, failures)
+    paths = prod_files(webui)
+    packaged_targets = set(paths)
+    exports, imports, module_dependencies = scan_file_set(webui, paths, packaged_targets, failures)
     dev_exports, dev_imports, _ = scan_file_set(webui, dev_files(webui), None, failures)
     exports.update(dev_exports)
     imports += dev_imports
@@ -182,19 +207,6 @@ def run_checks(webui, manifest_path):
         check_module_dependencies(name, module_dependencies, visited, [], failures)
     check_named_imports(webui, imports, exports, failures)
     return failures, paths
-
-
-def check_bundle(bundle, webui, paths, failures):
-    for name in paths:
-        target = bundle / name
-        if not target.is_file() or target.read_bytes() != (webui / name).read_bytes():
-            failures.append(f'Missing or stale packaged resource: {name}')
-    for packaged in sorted(bundle.rglob('*')):
-        if packaged.is_file() and packaged.relative_to(bundle).as_posix().startswith(DEV_PREFIX):
-            failures.append(f'Dev-only resource in release bundle: {packaged.relative_to(bundle).as_posix()}')
-    extras = {p.relative_to(bundle).as_posix() for p in bundle.rglob('*') if p.is_file()} - set(paths)
-    if extras:
-        failures.append(f'Unexpected packaged resources: {extras}')
 
 
 def check_swift_sources(webui, failures):
@@ -232,19 +244,11 @@ def self_test() -> bool:
         (webui / 'vendor' / 'lib-LICENSE').write_text('license\n')
         return webui
 
-    def manifest_for(webui: Path) -> Path:
-        names = [p.relative_to(webui).as_posix() for p in sorted(webui.rglob('*'))
-                 if p.is_file() and not p.relative_to(webui).as_posix().startswith(DEV_PREFIX)
-                 and not p.relative_to(webui).as_posix().startswith(VITE_SOURCE_PREFIX)]
-        path = webui.parent / 'manifest.txt'
-        path.write_text('\n'.join(names) + '\n')
-        return path
-
     def expect(label, overrides, want_failures):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             webui = write_tree(Path(tmp), overrides)
-            failures, _ = run_checks(webui, manifest_for(webui))
+            failures, _ = run_checks(webui)
         if want_failures:
             ok = all(any(w in f for f in failures) for w in want_failures) and bool(failures)
         else:
@@ -286,21 +290,21 @@ def self_test() -> bool:
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             webui = write_tree_with_vite_src(Path(tmp), src_overrides)
-            failures, _ = run_checks(webui, manifest_for(webui))
+            failures, _ = run_checks(webui)
         if want_failures:
             ok = all(any(w in f for f in failures) for w in want_failures) and bool(failures)
         else:
             ok = not failures
         cases.append((label, ok, ' | '.join(failures) if failures else 'PASS'))
 
-    expect_vite('manifest module may import Vite src component (existence, exports, cross-graph cycle check)', {}, [])
+    expect_vite('prod module may import Vite src component (existence, exports, cross-graph cycle check)', {}, [])
     expect_vite('missing named export from Vite src component fails',
                 {'src/components/thing.jsx': "import { util } from '../../modules/util.js';\nconst thing = util;\nexport { other };\n"},
                 ['Missing export thing in src/components/thing.jsx, imported by modules/app.js'])
     expect_vite('missing Vite src target fails',
                 {'modules/app.js': "import { thing } from '../src/components/ghost.jsx';\nconst app = thing;\n"},
                 ['Missing Vite source resource in modules/app.js'])
-    expect_vite('Vite src component missing manifest export fails',
+    expect_vite('Vite src component missing prod export fails',
                 {'src/components/thing.jsx': "import { absent } from '../../modules/util.js';\nconst thing = absent;\nexport { thing };\n"},
                 ['Missing export absent in modules/util.js, imported by src/components/thing.jsx'])
 
@@ -315,15 +319,8 @@ def self_test() -> bool:
 if __name__ == '__main__':
     if '--self-test' in sys.argv:
         raise SystemExit(0 if self_test() else 1)
-    arguments = [arg for arg in sys.argv[1:] if not arg.startswith('--')]
-    failures, paths = run_checks(WEBUI, MANIFEST)
-    if arguments:
-        check_bundle(Path(arguments[0]), WEBUI, paths, failures)
-    else:
-        check_swift_sources(WEBUI, failures)
+    failures, paths = run_checks(WEBUI)
+    check_swift_sources(WEBUI, failures)
     if failures:
         raise SystemExit('\n'.join(failures))
-    if arguments:
-        print(f'Release bundle matches source resources: PASS ({len(paths)} files)')
-    else:
-        print(f'JavaScript syntax, acyclic modules, exports and offline resources: PASS ({len(paths)} files)')
+    print(f'JavaScript syntax, acyclic modules, exports and source references: PASS ({len(paths)} files)')

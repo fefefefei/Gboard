@@ -157,7 +157,7 @@ def launch(release):
     snapshot_prefs(run)
     head = output('git', 'rev-parse', 'HEAD')
     (run / 'status.txt').write_text(output('git', 'status', '--short'))
-    inputs = [Path('project.yml'), Path('scripts/webui-resources.txt'), *chain]
+    inputs = [Path('project.yml'), *chain]
     for directory in ('Sources', 'WebUI', 'Resources'):
         inputs.extend(p for p in Path(directory).rglob('*') if p.is_file())
     (run / 'inputs.json').write_text(json.dumps({str(p): digest(p) for p in sorted(inputs)}, indent=2))
