@@ -1,5 +1,4 @@
-/* 迁移期挂载槽位（#119 收口）：整箱清理按钮由 React Hold Confirmation 直接渲染进
-   subview-actions，display:contents 让按钮直接成为 flex 成员，布局与旧模板一致。 */
+/* 清理控件包装层仅移除自身盒模型，让 Hold Confirmation 保持动作区 flex 成员身份。 */
 .purgeSlot {
   display: contents;
 }

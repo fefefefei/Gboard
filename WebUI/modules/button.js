@@ -178,8 +178,4 @@ function mountButton(element, { engine: motion = engine, targetWindow = globalTh
   };
 }
 
-const buttonHtml = ({ id, className = '', label, type = 'button', form, icon = '' }) =>
-  `<button type="${type}"${form ? ` form="${form}"` : ''} class="sym-btn${className ? ` ${className}` : ''}"` +
-  ` id="${id}" aria-label="${label}">${icon}</button>`;
-
-export { createButtonCore, mountButton, buttonHtml };
+export { createButtonCore, mountButton };

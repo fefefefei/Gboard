@@ -1,12 +1,14 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { focusDeck, mountFocusCard } from '../../WebUI/modules/focus-card.js';
-import { renderArchiveView } from '../../WebUI/modules/archive-box.js';
+import { archiveViewProps } from '../../WebUI/modules/archive-box.js';
 import { connectNativeState } from '../../WebUI/modules/native-state.js';
 import { boardState, ui, viewState } from '../../WebUI/modules/state.js';
 import { disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+import { ArchiveBox } from '../../WebUI/src/components/ArchiveBox.jsx';
 
 // Archive Box 永久清理测试：Seam 为 renderArchiveView 公开接口（注入 execute 替身）与
 // 可控时间。观察确认即提交、反馈窗口后补位退场、失败恢复；视角由 React 身份渲染，
@@ -46,20 +48,22 @@ const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done', emp
   };
   const container = document.createElement('div');
   document.body.appendChild(container);
-  act(() => { renderArchiveView(container, { execute }); });
+  const root = createRoot(container);
+  act(() => { root.render(<ArchiveBox {...archiveViewProps({ execute })} />); });
   viewState.activePane = container;
   ui.view = 'archive';
   const purge = container.querySelector('[data-purge-archive] button');
   page = {
     container,
+    rerender: () => act(() => { root.render(<ArchiveBox {...archiveViewProps({ execute })} />); }),
     unmount: () => {
       // 与 renderCurrentView 同序：先跑视图销毁队列再复位 focusDeck，句柄全部释放
-      act(() => { disposeViewEffects(); focusDeck.reset(); });
+      act(() => { root.unmount(); disposeViewEffects(); focusDeck.reset(); });
       container.remove();
       page = null;
     }
   };
-  return { container, purge };
+  return { container, purge, rerender: page.rerender };
 };
 
 const fire = (el, type) => el?.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true, cancelable: true }));
@@ -151,7 +155,7 @@ describe('Archive Box 整箱清理', () => {
     }
   });
 
-  test('重渲染丢弃旧清理挂载：销毁在途挂载，提交结算即收口，不等过期反馈回调', async () => {
+  test('重渲染保留清理会话：提交结算与卸载收口互不重复，旧反馈回调不生效', async () => {
     let resolvePurge;
     const execute = command => {
       if (command === 'purgeArchive') return new Promise(resolve => { resolvePurge = resolve; });
@@ -163,12 +167,14 @@ describe('Archive Box 整箱清理', () => {
       tick(0.85);
       expect(viewState.confirmFeedbacks).toBe(1, '确认反馈入账');
 
-      freshArchive({ execute, inactiveId: 'teardown-b', historyId: 'done-b' });
+      first.rerender();
       await act(async () => { resolvePurge(); });
       await act(async () => {});
-      expect(viewState.confirmFeedbacks).toBe(0, '挂载销毁后提交结算即收口，过期反馈回调不再触达旧闭包');
+      expect(viewState.confirmFeedbacks).toBe(1, '同一清理会话跨重渲染存活，反馈仍等待退场');
       tick(2);
-      expect(viewState.confirmFeedbacks).toBe(0, '旧反馈窗口走完也不产生第二次收口');
+      expect(viewState.confirmFeedbacks).toBe(0, '反馈窗口结束后提交与退场各自只结算一次');
+      tick(2);
+      expect(viewState.confirmFeedbacks).toBe(0, '过期反馈回调不会重复扣减其他反馈保护');
     } finally {
       viewState.confirmFeedbacks = 0;
     }

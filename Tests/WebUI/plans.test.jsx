@@ -1,12 +1,14 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { focusDeck, mountFocusCard } from '../../WebUI/modules/focus-card.js';
 import { mountPerspectiveDock } from '../../WebUI/modules/perspective-dock.js';
-import { renderPlans } from '../../WebUI/modules/plans.js';
+import { plansViewProps } from '../../WebUI/modules/plans.js';
 import { boardState, viewState } from '../../WebUI/modules/state.js';
 import { disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+import { Plans } from '../../WebUI/src/components/Plans.jsx';
 
 // Plans 视角测试：Seam 为 renderPlans 公开接口与渲染出的分区骨架。观察循环计划与
 // 未来事项的展示、停用与编辑入口的挂载、以及视角句柄的卸载释放。
@@ -43,13 +45,14 @@ const freshPlans = ({ rules = [], future = [] } = {}) => {
   };
   const container = document.createElement('div');
   document.body.appendChild(container);
-  act(() => { renderPlans(container); });
+  const root = createRoot(container);
+  act(() => { root.render(<Plans {...plansViewProps()} />); });
   viewState.activePane = container;
   page = {
     container,
     unmount: () => {
       // 与 renderCurrentView 同序：先跑视图销毁队列再复位 focusDeck，句柄全部释放
-      act(() => { disposeViewEffects(); focusDeck.reset(); });
+      act(() => { root.unmount(); disposeViewEffects(); focusDeck.reset(); });
       container.remove();
       page = null;
     }

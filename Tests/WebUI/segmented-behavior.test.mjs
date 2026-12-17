@@ -425,9 +425,9 @@ test('设置分段与编辑器类型开关经由 React 基础选择控件，业�
   const editorSrc = await readFile(new URL('../../WebUI/modules/event-editor.js', import.meta.url), 'utf8');
   const editorSliceSrc = await readFile(new URL('../../WebUI/src/components/EventEditor.jsx', import.meta.url), 'utf8');
   const controlSrc = await readFile(new URL('../../WebUI/modules/segmented-control.js', import.meta.url), 'utf8');
-  assert.match(settingsSrc, /mountAppSettingsViewSlot\(/, 'App Settings 视角走 React 身份挂载桥');
+  assert.doesNotMatch(settingsSrc, /mountAppSettingsViewSlot\(|createElement\(AppSettings/, 'App Settings 由组合根直接渲染，不经临时挂载桥');
   assert.match(settingsSliceSrc, /<BaseSelection/, 'App Settings 分段复用 React 基础选择控件');
-  assert.match(editorSrc, /mountViewSlot\(/, 'Event Editor 由 React 身份承载');
+  assert.doesNotMatch(editorSrc, /mountViewSlot\(|createElement\(EventEditor/, 'Event Editor 由组合根直接渲染，不经临时挂载桥');
   assert.match(editorSliceSrc, /<BaseSelection/, '编辑器类型开关复用 React 基础选择控件');
   assert.doesNotMatch(settingsSrc, /mountSegmented\(/, 'App Settings 不再直挂组适配器');
   assert.doesNotMatch(editorSrc, /mountToggleSwitch\(/, '编辑器不再直挂开关适配器');

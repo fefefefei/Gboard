@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { client, simNow } from '../../WebUI/modules/environment.js';
 import { createEventDraft } from '../../WebUI/modules/event-draft.js';
-import { renderEditorView } from '../../WebUI/modules/event-editor.js';
+import { editorViewProps } from '../../WebUI/modules/event-editor.js';
 import { engine } from '../../WebUI/modules/motion.js';
 import { mountPerspectiveDock, perspectiveDock } from '../../WebUI/modules/perspective-dock.js';
 import { boardState, ui, viewState } from '../../WebUI/modules/state.js';
@@ -150,7 +150,12 @@ describe('Event Editor 切片', () => {
     viewState.activePane = container;
     ui.view = 'editor';
     ui.editorDraft = createEventDraft({ now: simNow });
-    act(() => { renderEditorView(container); });
+    let editorRoot = createRoot(container);
+    const renderDraft = () => {
+      const props = editorViewProps();
+      act(() => { editorRoot.render(<EventEditor {...props} />); });
+    };
+    renderDraft();
 
     const persist = async () => {
       page.container.querySelector('#eventForm')
@@ -166,7 +171,7 @@ describe('Event Editor 切片', () => {
       container,
       draft: ui.editorDraft,
       unmount: () => {
-        act(() => { disposeViewEffects(); });
+        act(() => { editorRoot.unmount(); disposeViewEffects(); });
         container.remove();
         dock.remove();
         page = null;
@@ -187,9 +192,11 @@ describe('Event Editor 切片', () => {
     expect(ui.editorDraft).toBe(null, '提交成功后才结束编辑');
 
     act(() => { disposeViewEffects(); });
+    act(() => { editorRoot.unmount(); });
     ui.view = 'editor';
     ui.editorDraft = createEventDraft({ event: saved, now: simNow });
-    act(() => { renderEditorView(container); });
+    editorRoot = createRoot(container);
+    renderDraft();
     const editTitle = container.querySelector('#edTitle');
     expect(editTitle.value).toBe('新建往返');
     expect(container.querySelector('.subview-title')?.textContent).toBe('编辑事件');

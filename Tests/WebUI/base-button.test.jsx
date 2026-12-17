@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
-import { BaseButton, mountBaseButtonSlot } from '../../WebUI/src/components/BaseButton.jsx';
+import { BaseButton } from '../../WebUI/src/components/BaseButton.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 import { buttonScale, dispatchKey, dispatchPointer, leavePointer, releasePointer } from '../../WebUI/src/dev-preview/sliceStages.jsx';
 
@@ -192,45 +192,4 @@ describe('Base Button', () => {
     expect(scaleOf(el)).toBe(1);
   });
 
-  test('挂载桥：setEnabled/setBusy 同步禁用与忙碌语义，dispose 释放', async () => {
-    const flush = () => act(async () => {});
-    const baseline = engineCounts(engine);
-    const slot = document.createElement('span');
-    document.body.appendChild(slot);
-    let activated = 0;
-    const bridge = mountBaseButtonSlot(slot, { label: '保存', onActivate: () => { activated += 1; } });
-    await flush();
-    const el = () => slot.querySelector('[data-exp-button]');
-    expect(el().getAttribute('aria-label')).toBe('保存');
-
-    bridge.setEnabled(false);
-    await flush();
-    press(el());
-    advance(FRAME * 4);
-    release();
-    advance(FRAME * 4);
-    expect(activated).toBe(0);
-    expect(el().disabled).toBe(true);
-
-    bridge.setEnabled(true);
-    bridge.setBusy(true);
-    await flush();
-    expect(el().getAttribute('aria-busy')).toBe('true');
-    expect(el().disabled).toBe(false);
-    bridge.setBusy(false);
-    await flush();
-    expect(el().getAttribute('aria-busy')).toBeNull();
-    key(el(), 'keydown', ' ');
-    advance(FRAME * 2);
-    key(el(), 'keyup', ' ');
-    advance(2);
-    expect(activated).toBe(1);
-    expect(scaleOf(el())).toBe(1);
-
-    press(el());
-    advance(FRAME * 2);
-    bridge.dispose();
-    advance(0.2);
-    expect(engineCounts(engine)).toEqual(baseline);
-  });
 });

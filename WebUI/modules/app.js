@@ -1,8 +1,11 @@
+import { createElement, createRef } from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { App } from '../src/App.jsx';
 import { connectOverview, renderOverview } from './overview.js';
 import { perspectiveDock } from './perspective-dock.js';
-import { mountDesktopBoardSlot } from '../src/components/DesktopBoard.jsx';
 import { focusDeck, mountFocusCard, setActiveCol } from './focus-card.js';
-import { boardWindow, connectDesktopBoardShell, connectOverdueTrigger, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
+import { boardWindow, connectDesktopBoardShell, connectViewHost, mountInitialViewLayer, renderCurrentView, renderViewMotion, resetBoardFrame, switchWindowView, updateTopBarUI } from './desktop-board.js';
 import { client } from './environment.js';
 import { applyNativeState, connectNativeState, nativeCommand, reportNativeError, syncNativeSettings } from './native-state.js';
 import { clamp, engine } from './motion.js';
@@ -22,10 +25,29 @@ connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');
 } });
-const desktopBoardBridge = mountDesktopBoardSlot(document.getElementById('boardWindow'), { switchWindowView, embedded: true });
-connectDesktopBoardShell(document.getElementById('boardWindow'), document.getElementById('windowViewport'));
-connectOverdueTrigger(desktopBoardBridge);
 mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview });
+
+const appRef = createRef();
+connectViewHost({
+  updateView(key, pane, props) {
+    flushSync(() => appRef.current?.updateView(key, pane, props));
+  },
+  removeView(key) {
+    flushSync(() => appRef.current?.removeView(key));
+  },
+  updateOverdue(next) {
+    flushSync(() => appRef.current?.updateTopBar({ overdue: next, view: ui.view }));
+  }
+});
+const appRoot = createRoot(document.getElementById('appRoot'));
+flushSync(() => {
+  appRoot.render(createElement(App, {
+    ref: appRef,
+    switchWindowView,
+    actions: { overdue: toggleOverdue, newEvent: toggleEditor, settings: toggleSettings }
+  }));
+});
+connectDesktopBoardShell(document.getElementById('boardWindow'), document.getElementById('windowViewport'));
 connectNativeState({ boardWindow, focusDeck, perspectiveDock, renderCurrentView, switchWindowView,
   updateTopBarUI, renderInspectorOnly, setTheme, setReducedMotion, stopHotkeyRecording });
 let frameX = 0;
@@ -101,38 +123,30 @@ window.addEventListener('resize', () => {
   focusDeck.remeasureTargets();
 });
 
-const toolNew = document.getElementById('btnToolNew');
-const toolSet = document.getElementById('btnToolSettings');
-const overdueBtn = desktopBoardBridge.button;
-
-const secondaryViewTriggers = { editor: toolNew, settings: toolSet, overdue: overdueBtn };
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.isComposing || e.repeat) return;
   if (cancelTopTransient()) { e.preventDefault(); e.stopPropagation(); return; }
-  const trigger = secondaryViewTriggers[ui.view];
-  if (!trigger) return;
+  const close = { editor: toggleEditor, settings: toggleSettings, overdue: toggleOverdue }[ui.view];
+  if (!close) return;
   e.preventDefault();
-  trigger.click();
+  close();
 }, true);
 
-overdueBtn.addEventListener('click', e => {
-  e.stopPropagation();
+function toggleOverdue() {
   if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
   switchWindowView(ui.view === 'overdue' ? perspectiveDock.selectedKey() : 'overdue');
-});
+}
 
-toolNew.addEventListener('click', e => {
-  e.stopPropagation();
+function toggleEditor() {
   if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
   if (ui.view === 'editor') {
     switchWindowView(ui.prevView === 'overdue' && getBuckets().overdue.length ? 'overdue' : perspectiveDock.selectedKey());
   } else {
     openUnifiedEditor();
   }
-});
+}
 
-toolSet.addEventListener('click', e => {
-  e.stopPropagation();
+function toggleSettings() {
   if (perspectiveDock.isExpanded()) perspectiveDock.setExpanded(false);
   if (ui.view === 'settings') {
     switchWindowView(ui.prevView === 'overdue' && getBuckets().overdue.length ? 'overdue' : perspectiveDock.selectedKey());
@@ -140,7 +154,7 @@ toolSet.addEventListener('click', e => {
     if (ui.view !== 'editor') ui.prevView = ui.view;
     switchWindowView('settings');
   }
-});
+}
 
 motionPreference.addEventListener('change', e => setReducedMotion(e.matches));
 

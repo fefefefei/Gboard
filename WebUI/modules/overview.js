@@ -1,4 +1,3 @@
-import { createElement } from 'react';
 import { getBuckets } from './calendar.js';
 import { engine } from './motion.js';
 import { ui, viewState } from './state.js';
@@ -6,9 +5,6 @@ import { focusDeck, setActiveCol } from './focus-card.js';
 import { nativeCommand } from './native-state.js';
 import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordRestoredIn } from './record-commits.js';
 import { renderInspectorOnly } from './inspector.js';
-import { viewDisposers } from './view-effects.js';
-import { mountViewSlot } from '../src/components/viewSlot.js';
-import { Overview } from '../src/components/Overview.jsx';
 
 const OVERVIEW_COLUMNS = { pending: '今日待办', completed: '今日已完成' };
 const PENDING_TIERS = [
@@ -25,7 +21,6 @@ function connectOverview({ renderCurrentView, openUnifiedEditor }) {
   onOpenUnifiedEditor = openUnifiedEditor;
 }
 
-let overviewSlot = null;
 const overviewColumnRef = { current: null };
 // 写入契约（ADR-0006）：打卡/归档确认即提交，反馈窗口走完再补位退场，提交终态与退场
 // 都完成才收尾渲染；明确失败立即恢复并放弃退场。退场改由 React 切片编排后，未决退场
@@ -105,7 +100,7 @@ function startHoldSession(cardId, kind, phase) {
   const session = ctrl.sessions.get(sessionKey);
   if (!session?.ownsExit || session.exitSettled) return;
   ctrl.exiting = [...new Set([...ctrl.exiting, cardId])];
-  renderOverview(viewState.activePane);
+  renderOverview();
 }
 
 function restoreSession(cardId) {
@@ -126,7 +121,7 @@ function restoreSession(cardId) {
   });
   // 恢复点击即确认并立即提交，补位退场并行（生产 restoreCommit 同构）
   ctrl.exiting = [...new Set([...ctrl.exiting, cardId])];
-  renderOverview(viewState.activePane);
+  renderOverview();
 }
 
 function railIdsOf(col) {
@@ -173,8 +168,7 @@ function onDeckFocus(id) {
   renderInspectorOnly();
 }
 
-function renderOverview(container) {
-  if (!container || container.nodeType !== 1) return;
+function overviewViewProps() {
   const ctrl = overviewController();
   const buckets = getBuckets();
   const showingPending = ui.activeCol === 'pending';
@@ -198,11 +192,11 @@ function renderOverview(container) {
       ui.activeCol = col;
       const nextRailIds = railIdsOf(ui.activeCol === 'pending' ? 'completed' : 'pending');
       ctrl.exitingRail = previousRailIds.filter(id => !nextRailIds.includes(id));
-      renderOverview(viewState.activePane);
+      renderOverview();
     },
     onRailExitSettled: () => {
       ctrl.exitingRail = [];
-      renderOverview(viewState.activePane);
+      renderOverview();
     },
     onAction: onCardAction,
     onFocusChange: onDeckFocus,
@@ -213,20 +207,11 @@ function renderOverview(container) {
       settleSessions();
     }
   };
-  if (!overviewSlot || overviewSlot.container !== container) {
-    overviewSlot?.dispose();
-    overviewSlot = {
-      ...mountViewSlot(container, createElement(Overview, { ref: overviewColumnRef, ...props })),
-      container
-    };
-    viewDisposers.push(() => {
-      if (viewState.activePane === container) return;
-      overviewSlot?.dispose();
-      overviewSlot = null;
-    });
-  } else {
-    overviewSlot.render(createElement(Overview, { ref: overviewColumnRef, ...props }));
-  }
+  return { ref: overviewColumnRef, ...props };
 }
 
-export { connectOverview, renderOverview };
+function renderOverview() {
+  if (ui.view === 'overview') onRenderCurrentView?.();
+}
+
+export { connectOverview, overviewViewProps, renderOverview };

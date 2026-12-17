@@ -73,7 +73,7 @@ const editorHost = new StubElement('div');
 editorHost.innerHTML = '<div id="tagPickerRoot" data-module="tag-picker"></div><div id="boardWindow" class="board-window"></div>';
 docRoot.appendChild(editorHost);
 
-const { createTagGestureCore, renderTagPickerSection, TAG_PICKER } =
+const { createTagGestureCore, mountTagPickerSection, TAG_PICKER } =
   await import('../../WebUI/modules/tag-picker.js');
 const { engine } = await import('../../WebUI/modules/motion.js');
 const { boardState, ui } = await import('../../WebUI/modules/state.js');
@@ -122,7 +122,18 @@ const mountSection = (tagId = 'default', tags = SEED_TAGS) => {
   // 假桥的权威数据与 boardState.store 同源播种，写入经 request 落到隔离数据
   fake.setStore({ tags: boardState.store.tags, rules: boardState.store.rules, events: [] });
   const draft = makeDraft(tagId);
-  renderTagPickerSection(draft);
+  const root = document.getElementById('tagPickerRoot');
+  const zone = document.createElement('div');
+  zone.className = 'tag-zone';
+  zone.id = 'edTagZone';
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'sym-btn sm';
+  add.id = 'btnToggleTagCreate';
+  add.setAttribute('aria-label', '新建 Tag');
+  zone.appendChild(add);
+  root.replaceChildren(zone);
+  viewDisposers.push(mountTagPickerSection(zone, draft, { add }));
   ui.view = 'editor';
   return draft;
 };

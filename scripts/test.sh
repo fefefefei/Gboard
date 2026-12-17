@@ -94,8 +94,7 @@ webui_tests() {
     ensure_webui_deps
     # Vitest 承载 React 切片组件测试；旧 node:test 套件继续覆盖存量模块。
     (cd "$project_dir" && node_modules/.bin/vitest run --config vitest.config.js)
-    # 迁移后 legacy 渲染点经挂载桥导入 JSX 切片：node:test 用与 Vite 同源的 oxc 转换加载 .jsx。
-    node --test --import "$project_dir"/Tests/WebUI/helpers/jsx-register.mjs "$project_dir"/Tests/WebUI/*.test.mjs
+    node --test "$project_dir"/Tests/WebUI/*.test.mjs
 }
 
 unit_tests() {

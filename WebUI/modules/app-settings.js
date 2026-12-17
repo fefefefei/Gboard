@@ -1,7 +1,6 @@
 import { engine } from './motion.js';
 import { boardState, nativeState, viewState } from './state.js';
-import { mountAppSettingsViewSlot } from '../src/components/AppSettings.jsx';
-import { syncTransient, resetGlassMotion, viewDisposers } from './view-effects.js';
+import { syncTransient, resetGlassMotion } from './view-effects.js';
 import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { renderInspectorOnly } from './inspector.js';
@@ -63,17 +62,10 @@ function stopHotkeyRecording(notifyNative = true) {
   recorder.textContent = boardState.store.prefs.hotkey;
 }
 
-// 迁移期挂载桥（#119 收口）：App Settings 视角由 React 身份 AppSettings 渲染；
-// 与旧模板同频整体重建（flushSync 保证模板之后的查询与探针看到已提交 DOM），
-// 原生联动（updatePref / 快捷键录制 / 数据目录）沿用生产命令面。
-let settingsViewSlot = null;
-function renderSettingsView(container) {
-  settingsViewSlot?.dispose();
-  settingsViewSlot = null;
-  if (!container || container.nodeType !== 1) return;
+function settingsViewProps() {
   const prefs = boardState.store.prefs;
   const permission = { authorized: '已授权', granted: '已授权', denied: '已拒绝', notDetermined: '未授权', default: '未授权', provisional: '已授权', ephemeral: '已授权' }[nativeState.notificationPermission || window.Notification?.permission] || '不可用';
-  settingsViewSlot = mountAppSettingsViewSlot(container, {
+  return {
     hotkey: prefs.hotkey,
     permissionLabel: permission,
     dataDirectory: nativeState.dataDirectory || '~/Library/Application Support/Gboard',
@@ -87,11 +79,7 @@ function renderSettingsView(container) {
       else onExitPreview();
     },
     stopRecording: () => stopHotkeyRecording()
-  });
-  viewDisposers.push(() => {
-    settingsViewSlot?.dispose();
-    settingsViewSlot = null;
-  });
+  };
 }
 
-export { connectAppSettings, THEMES, motionPreference, setTheme, setReducedMotion, stopHotkeyRecording, renderSettingsView };
+export { connectAppSettings, THEMES, motionPreference, setTheme, setReducedMotion, stopHotkeyRecording, settingsViewProps };

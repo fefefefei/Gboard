@@ -13,12 +13,18 @@ const repoRoot = resolve(dirname(thisFile), '../..');
 const hostSceneOf = entry => entry.host?.scene ?? entry.scene;
 
 describe('Component Workbench 清单', () => {
-  test('source:react 词条与 React 舞台一一对应', () => {
+  test('所有领域词条由 React 承载，React 舞台只对应可独立挂载的组件', () => {
     const reactIds = registry.filter(entry => entry.source === 'react').map(entry => entry.id);
-    for (const id of reactIds) {
-      expect(REACT_STAGES[id], `词条 ${id} 缺少 React 舞台`).toBeTypeOf('function');
+    expect(reactIds).toHaveLength(registry.filter(entry => entry.source !== 'tooling').length);
+    for (const id of Object.keys(REACT_STAGES)) {
+      expect(reactIds, `React 舞台 ${id} 必须来自 React 词条`).toContain(id);
     }
-    expect(Object.keys(REACT_STAGES).sort()).toEqual([...reactIds].sort());
+    for (const entry of registry.filter(item => item.source === 'react')) {
+      expect(
+        typeof REACT_STAGES[entry.id] === 'function' || Boolean(hostSceneOf(entry)),
+        `词条 ${entry.id} 既没有 React 舞台，也没有生产宿主场景`
+      ).toBe(true);
+    }
   });
 
   test('每个词条的宿主场景都已注册', () => {

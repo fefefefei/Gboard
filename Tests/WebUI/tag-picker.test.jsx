@@ -1,11 +1,12 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { simNow, client } from '../../WebUI/modules/environment.js';
 import { createEventDraft } from '../../WebUI/modules/event-draft.js';
 import { engine } from '../../WebUI/modules/motion.js';
 import { connectNativeState, nativeCommand } from '../../WebUI/modules/native-state.js';
 import { boardState, ui } from '../../WebUI/modules/state.js';
-import { mountTagPickerSlot } from '../../WebUI/src/components/TagPicker.jsx';
+import { TagPicker } from '../../WebUI/src/components/TagPicker.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
 // Seam 是标签轨公开交互面（标签球 aria-pressed/aria-label、轨道 data-tag-id）与
@@ -45,11 +46,13 @@ const mountPicker = ({ tagId = 'default' } = {}) => {
   document.body.appendChild(container);
   const draft = createEventDraft({ now: simNow, tagId });
   draft.change({ field: 'title', value: '标签用例' });
+  const root = createRoot(container);
   act(() => {
+    root.render(<TagPicker draft={draft} />);
     page = {
       container,
       draft,
-      bridge: mountTagPickerSlot(container, draft),
+      bridge: { dispose: () => act(() => root.unmount()) },
       unmount: () => {
         page.bridge.dispose();
         container.remove();

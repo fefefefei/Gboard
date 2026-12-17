@@ -153,26 +153,8 @@ function tagIconIndex(column, row) {
   return wrap(row) * TAG_PICKER.iconColumns + wrap(column);
 }
 
-function renderTagPickerSection(draft) {
-  const root = document.getElementById('tagPickerRoot');
-  if (!root) return;
-  const zone = document.createElement('div');
-  zone.className = 'tag-zone';
-  zone.id = 'edTagZone';
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'sym-btn sm';
-  add.id = 'btnToggleTagCreate';
-  add.setAttribute('aria-label', '新建 Tag');
-  add.innerHTML = ICONS.plus;
-  zone.appendChild(add);
-  root.replaceChildren(zone);
-  zone.style.setProperty('--tag-picker-size', `${TAG_PICKER.size}px`);
-  viewDisposers.push(mountTagPickerSection(zone, draft, { add }));
-}
-
-// 标签轨装配（React 切片与 legacy 模板共用的生产状态机）：zone 需已含新建入口
-// （React 骨架按 sym-btn 类解析）；标签球、环形重排、业务写入与手势绑定都由本函数独占。
+// 标签轨装配：zone 需已含新建入口。
+// 标签球、环形重排、业务写入与手势绑定都由本函数独占。
 function mountTagPickerSection(zone, draft, { add = null, engine: motion = engine } = {}) {
   const addButton = add ?? zone.querySelector('.sym-btn');
   const stride = TAG_PICKER.size + TAG_PICKER.gap;
@@ -762,4 +744,4 @@ function bindOrbDragDeleteItem(el, { zoneEl, outThreshold = 38, getBg, getGlyphS
   });
 }
 
-export { createTagGestureCore, mountTagPickerSection, renderTagPickerSection, TAG_PICKER };
+export { createTagGestureCore, mountTagPickerSection, TAG_PICKER };

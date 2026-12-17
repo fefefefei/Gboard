@@ -18,7 +18,7 @@ boardShell.innerHTML = `
   <div id="boardWindow" class="board-window"></div>
   <div id="windowViewport" class="window-viewport"></div>
   <div id="overdueTriggerWrap" class="overdue-trigger-wrap"></div>
-  <button type="button" id="btnOverdueToggle" aria-label="逾期"></button>
+  <button type="button" id="btnOverdueToggle" aria-label="逾期"><span class="overdue-badge-num"></span></button>
   <button type="button" id="btnToolNew" aria-label="新建事件"></button>
   <button type="button" id="btnToolSettings" aria-label="设置"></button>`;
 docRoot.appendChild(boardShell);
@@ -29,6 +29,18 @@ const { engine } = await import('../../WebUI/modules/motion.js');
 const { nativeState, ui, viewLayers, viewState } = await import('../../WebUI/modules/state.js');
 
 focusCard.mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
+board.connectViewHost({
+  updateView() {},
+  removeView() {},
+  updateOverdue({ count, active, visible }) {
+    const wrap = document.getElementById('overdueTriggerWrap');
+    const button = document.getElementById('btnOverdueToggle');
+    wrap.classList.toggle('hidden', !visible);
+    button.disabled = !visible;
+    button.setAttribute('aria-pressed', String(active));
+    button.querySelector('.overdue-badge-num').textContent = String(count);
+  }
+});
 
 const settle = () => {
   engine.advance(4);

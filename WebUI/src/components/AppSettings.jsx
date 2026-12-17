@@ -1,6 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
 import { BaseSelection } from './BaseSelection.jsx';
 import { client } from '../../modules/environment.js';
 import { renderInspectorOnly } from '../../modules/inspector.js';
@@ -152,27 +150,4 @@ function AppSettings({
   );
 }
 
-// 迁移期挂载桥（#119 收口）：legacy 渲染点临时挂 React 根；flushSync 保证模板之后的
-// 场景查询与 syncNativeSettings 直写看到已提交 DOM。结构化替身宿主（直测）没有 React
-// 渲染面：非真实元素返回无操作桥，与 Tag 槽位守卫同类。
-function mountAppSettingsViewSlot(container, initialProps = {}) {
-  if (!container || container.nodeType !== 1) return { render() {}, dispose() {} };
-  let root = null;
-  let props = initialProps;
-  const render = next => {
-    if (next) props = next;
-    root ??= createRoot(container);
-    flushSync(() => { root.render(<AppSettings {...props} />); });
-  };
-  render();
-  return {
-    render,
-    dispose() {
-      root?.unmount();
-      root = null;
-      container.textContent = '';
-    }
-  };
-}
-
-export { AppSettings, mountAppSettingsViewSlot };
+export { AppSettings };

@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
-import { BaseSelection, mountBaseSelectionSlot } from '../../WebUI/src/components/BaseSelection.jsx';
+import { BaseSelection } from '../../WebUI/src/components/BaseSelection.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
 // Seam 是组件公开 props（kind/label/options/value/onSelect）与渲染的 role、aria、选中类投影；
@@ -182,33 +182,4 @@ describe('Base Selection 生命周期', () => {
     expect(engineCounts(engine)).toEqual(baseline);
   });
 
-  test('挂载桥：业务声明选项、真源与选择回调，sync 外部对账', async () => {
-    const flush = () => act(async () => {});
-    const baseline = engineCounts(engine);
-    const slot = document.createElement('span');
-    document.body.appendChild(slot);
-    const seen = [];
-    const bridge = mountBaseSelectionSlot(slot, {
-      kind: 'group', label: '外观', options: GROUP_OPTIONS, value: 'system',
-      onSelect: key => seen.push(key)
-    });
-    await flush();
-    const group = slot.querySelector('[role="group"]');
-    const pill = key => [...slot.querySelectorAll('.seg-pill')].find(item => item.dataset.value === key);
-    expect(pill('system').classList.contains('on')).toBe(true);
-
-    click(pill('dark'));
-    expect(seen).toEqual(['dark']);
-    expect(pill('dark').classList.contains('on')).toBe(true);
-
-    bridge.sync('light');
-    await flush();
-    expect(seen).toEqual(['dark']);
-    expect(pill('light').classList.contains('on')).toBe(true);
-    expect(group.getAttribute('aria-label')).toBe('外观');
-
-    bridge.dispose();
-    act(() => { engine.advance(0.2); });
-    expect(engineCounts(engine)).toEqual(baseline);
-  });
 });

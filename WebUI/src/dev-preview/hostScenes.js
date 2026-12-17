@@ -32,7 +32,13 @@ export async function settleMotion(engine, timeout = 1600) {
   while (performance.now() < deadline) {
     let active = false;
     engine.handles.forEach(handle => { if (handle.active) active = true; });
-    if (!active) return true;
+    if (!active) {
+      // 让 React 的卸载清理在当前任务后运行，再确认资源计数确实收敛。
+      await new Promise(resolve => setTimeout(resolve, 0));
+      let stillActive = false;
+      engine.handles.forEach(handle => { if (handle.active) stillActive = true; });
+      if (!stillActive) return true;
+    }
     await new Promise(resolve => setTimeout(resolve, 16));
   }
   return false;
@@ -91,8 +97,7 @@ export const HOST_SCENES = {
     await settleMotion(production.engine);
     click('.analog-clock [data-clock-part="hour"]');
   },
-  // Base Selection 旧实现的宿主对照：编辑器类型开关已是 React 桥，点开进入循环模式后，
-  // Alert Switch 的频次开关（mountToggleSwitch）是仍在生产宿主里的实例。
+  // 打开编辑器并切到循环模式，定位生产 Alert Switch 的频次开关。
   async 'frequency-switch'(production) {
     await HOST_SCENES.editor(production);
     await nextTick();

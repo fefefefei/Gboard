@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { engine0 } from './helpers/test-helpers.js';
-import { ICONS } from '../../WebUI/modules/icons.js';
 import { readFile } from 'node:fs/promises';
-import { createButtonCore, mountButton, buttonHtml } from '../../WebUI/modules/button.js';
+import { createButtonCore, mountButton } from '../../WebUI/modules/button.js';
 
 // 可控时间驱动：与 motion-contract 套件同一积分路径，advance 按 1/30s 帧切片推进。
 
@@ -343,21 +342,6 @@ test('挂载级 setEnabled 收口忙态：core 交互权与 disabled 投影同�
 
 // —— 组合：生产入口（顶栏新建/设置、编辑器保存）经由公共实现 ——
 
-test('保存按钮标记保留表单提交、可访问名称与主操作变体', () => {
-  const html = buttonHtml({ id: 'btnEditorSave', className: 'md primary', label: '保存', type: 'submit', form: 'eventForm', icon: ICONS.check });
-  assert.match(html, /^<button type="submit" form="eventForm" class="sym-btn md primary" id="btnEditorSave" aria-label="保存">/);
-  assert.ok(html.includes('<svg'), '包含操作图标');
-  assert.ok(html.endsWith('</button>'));
-});
-
-test('默认按钮标记：普通类型、无 form、保留可访问名称', () => {
-  const html = buttonHtml({ id: 'btnToolNew', label: '新建事件', icon: ICONS.plus });
-  assert.match(html, /type="button"/);
-  assert.ok(!html.includes('form='), '默认不携带 form 属性');
-  assert.match(html, /class="sym-btn"/);
-  assert.match(html, /aria-label="新建事件"/);
-});
-
 test('顶栏与编辑器按钮经由公共入口挂载，生产文件无残余自建按压实现', async () => {
   const appSrc = await readFile(new URL('../../WebUI/modules/app.js', import.meta.url), 'utf8');
   const boardShellSrc = await readFile(new URL('../../WebUI/src/components/DesktopBoard.jsx', import.meta.url), 'utf8');
@@ -367,7 +351,7 @@ test('顶栏与编辑器按钮经由公共入口挂载，生产文件无残余�
   assert.match(boardShellSrc, /<BaseButton[\s\S]*id="btnToolSettings"/, '顶栏设置按钮复用 React Base Button');
   assert.doesNotMatch(appSrc, /mountButton\(/, '组合根不再直接挂载旧按钮适配器');
   assert.doesNotMatch(boardShellSrc, /mountButton\(/, 'Desktop Board 外壳经 Base Button 间接复用公共状态机');
-  assert.match(editorSrc, /mountViewSlot\(/, 'Event Editor 由 React 身份承载并复用公共挂载桥');
+  assert.doesNotMatch(editorSrc, /mountViewSlot\(|createElement\(EventEditor/, 'Event Editor 由组合根直接渲染，不经临时挂载桥');
   assert.match(editorSliceSrc, /<BaseButton/, '保存按钮复用 React Base Button（共用 mountButton 状态机）');
   assert.doesNotMatch(editorSrc, /buttonHtml\(/, '保存按钮不再由模板字符串生成');
   assert.doesNotMatch(editorSrc, /mountButton\(/, '编辑器不再直挂按钮适配器');

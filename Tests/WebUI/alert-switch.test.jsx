@@ -1,13 +1,14 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createEventDraft } from '../../WebUI/modules/event-draft.js';
 import { simNow } from '../../WebUI/modules/environment.js';
 import { engine } from '../../WebUI/modules/motion.js';
 import { nativeCommand } from '../../WebUI/modules/native-state.js';
-import { mountAlertSwitchSlot } from '../../WebUI/src/components/AlertSwitch.jsx';
+import { AlertSwitch } from '../../WebUI/src/components/AlertSwitch.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
-// Seam 是挂载桥公开返回值（syncMode/reveal/motion 只读运动句柄）、event-draft 真源
+// Seam 是 production controls（syncMode/reveal/motion 只读运动句柄）、event-draft 真源
 // 与底栏 DOM 的公开属性（aria-pressed/aria-checked/inert）。保存往返走 preview 适配器
 // 的真实 saveEvent/syncCalendar 命令链，不 mock 仓库内部协作者。
 
@@ -23,11 +24,22 @@ const mount = ({ scheduled = true, notifyOnce = false } = {}) => {
   draft.change({ field: 'scheduled', value: scheduled });
   if (scheduled && notifyOnce) draft.change({ field: 'notifyOnce', value: true });
   const presentation = [];
-  const bridge = mountAlertSwitchSlot(container, {
-    draft,
-    clearError: () => {},
-    setPresentation: (opacity, inert) => { presentation.push([opacity, inert]); }
+  const controlsRef = { current: null };
+  const root = createRoot(container);
+  act(() => {
+    root.render(<AlertSwitch
+      draft={draft}
+      clearError={() => {}}
+      setPresentation={(opacity, inert) => { presentation.push([opacity, inert]); }}
+      controlsRef={controlsRef}
+    />);
   });
+  const bridge = {
+    syncMode: () => controlsRef.current?.syncMode(),
+    reveal: field => controlsRef.current?.reveal(field),
+    motion: () => controlsRef.current?.motion(),
+    dispose: () => act(() => root.unmount())
+  };
   page = {
     container,
     draft,
@@ -156,9 +168,15 @@ describe('Alert Switch 保存往返与打断', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const presentation = [];
-    let bridge;
+    const controlsRef = { current: null };
+    const root = createRoot(container);
     act(() => {
-      bridge = mountAlertSwitchSlot(container, { draft: restored, clearError: () => {}, setPresentation: (opacity, inert) => presentation.push([opacity, inert]) });
+      root.render(<AlertSwitch
+        draft={restored}
+        clearError={() => {}}
+        setPresentation={(opacity, inert) => presentation.push([opacity, inert])}
+        controlsRef={controlsRef}
+      />);
     });
     const calendar = container.querySelector('#scheduleCalendar');
     const bell = container.querySelector('#btnNotifyOnce');
@@ -171,7 +189,7 @@ describe('Alert Switch 保存往返与打断', () => {
     for (const field of ['type', 'scheduled', 'dueDate', 'dueTime', 'notifyOnce', 'reminderDate', 'reminderTime', 'scheduleKind']) {
       expect(reopened[field]).toBe(before[field]);
     }
-    bridge.dispose();
+    act(() => root.unmount());
     container.remove();
     page = null;
   });

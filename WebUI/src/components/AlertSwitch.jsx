@@ -1,6 +1,4 @@
 import { useLayoutEffect, useRef } from 'react';
-import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
 import { mountScheduleFields } from '../../modules/alert-switch.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from '../../modules/icons.js';
 import { engine } from '../../modules/motion.js';
@@ -105,38 +103,4 @@ function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
   );
 }
 
-// 迁移期挂载桥（#119 收口）：legacy 渲染点临时挂 React 根；flushSync 保证生产
-// mountScheduleFields 在桥返回前完成绑定。syncMode/reveal/motion 转发生产公开返回值。
-// 结构化替身宿主（直测）没有 React 渲染面：非真实元素返回无操作桥，与 Tag 槽位守卫同类。
-function mountAlertSwitchSlot(slot, initialProps = {}) {
-  if (!slot || slot.nodeType !== 1) {
-    return {
-      syncMode() {},
-      reveal() { return null; },
-      motion: () => ({ card: null, mode: null }),
-      dispose() {}
-    };
-  }
-  const root = createRoot(slot);
-  const controlsRef = { current: null };
-  const render = () => flushSync(() => {
-    root.render(<AlertSwitch draft={initialProps.draft} clearError={initialProps.clearError} setPresentation={initialProps.setPresentation} controlsRef={controlsRef} />);
-  });
-  render();
-  const controls = () => controlsRef.current ?? {
-    syncMode() {},
-    reveal() { return null; },
-    motion: () => ({ card: null, mode: null })
-  };
-  return {
-    syncMode() { controls().syncMode(); },
-    reveal(field) { return controls().reveal(field); },
-    motion: () => controls().motion(),
-    dispose() {
-      root.unmount();
-      slot.textContent = '';
-    }
-  };
-}
-
-export { AlertSwitch, mountAlertSwitchSlot };
+export { AlertSwitch };

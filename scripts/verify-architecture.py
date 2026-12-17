@@ -146,7 +146,7 @@ JS_LAYER_RANK = {
     'WebUI/src/components/Overview.jsx': 5,
     'WebUI/src/components/EventEditor.jsx': 5,
     'WebUI/src/components/DesktopBoard.jsx': 5,
-    'WebUI/src/components/viewSlot.js': 3,
+    'WebUI/src/App.jsx': 5,
     'WebUI/src/components/recordCard.jsx': 4,
     'WebUI/src/dev-preview/preview-switch.js': 5,
     'WebUI/src/dev-preview/hostScenes.js': 5,
@@ -209,11 +209,11 @@ EXPORT_FUNCTION = re.compile(r'\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w
 EXPORT_CONST = re.compile(r'\bexport\s+const\s+([A-Za-z_$][\w$]*)')
 
 ASSEMBLY_ROOT = 'WebUI/modules/app.js'
-# mountPerspectiveDock 自 #116 起由 PerspectiveDock 切片（仅组合根经 mountPerspectiveDockSlot
-# 挂载）调用，降为可复用组件级挂载；根专属装配入口相应换成挂载桥与 Overdue Trigger 连接器。
+# 根专属装配入口只允许在 app.js 调用；组件公开挂载函数（如 mountButton、
+# mountPerspectiveDock）可在组件内部复用。
 ASSEMBLY_CALL = re.compile(
-    r'\b(mountPerspectiveDockSlot|mountFocusCard|mountInitialViewLayer|connectOverview|connectEventEditor|'
-    r'connectAppSettings|connectNativeState|connectInspector|connectOverdueTrigger)\s*\(')
+    r'\b(mountFocusCard|mountInitialViewLayer|connectOverview|connectEventEditor|'
+    r'connectAppSettings|connectNativeState|connectInspector|connectViewHost)\s*\(')
 
 DEV_DIRS = ('WebUI/src/dev-preview/', 'WebUI/dev/')
 COMPONENTS_DIR = 'WebUI/src/components/'

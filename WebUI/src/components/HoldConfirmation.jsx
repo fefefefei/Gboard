@@ -1,6 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
 import { ICONS } from '../../modules/icons.js';
 import { mountHoldConfirm } from '../../modules/hold-confirm.js';
 import styles from './HoldConfirmation.module.css';
@@ -82,37 +80,4 @@ function HoldConfirmation({
   );
 }
 
-// 迁移期挂载桥（#119 收口）：legacy 渲染点临时挂 React 根；flushSync 保证宿主绑定前按钮已就位。
-// 结构化替身宿主（直测）没有 React 渲染面：非真实元素返回无操作桥，与 ResizeObserver 能力守卫同类。
-function mountHoldConfirmSlot(slot, initialProps = {}) {
-  if (!slot || slot.nodeType !== 1) return { button: null, dispose() {} };
-  const root = createRoot(slot);
-  const props = { ...initialProps };
-  const render = () => flushSync(() => {
-    root.render(<HoldConfirmation {...props} />);
-  });
-  render();
-  return {
-    button: slot.querySelector('button'),
-    dispose() {
-      root.unmount();
-      slot.textContent = '';
-    }
-  };
-}
-
-// 迁移期挂载目标解析：直连按钮（直测替身与未迁宿主）直接绑定；空槽位按槽位 data 属性
-// 渲染按钮 DOM（#119 随视角收口移除直连分支）。
-function mountHoldConfirmTarget(el, overrides = {}) {
-  if (!el) return null;
-  if (el.tagName === 'BUTTON') return { el, dispose: null };
-  const bridge = mountHoldConfirmSlot(el, {
-    variant: el.dataset.holdVariant ?? 'complete',
-    size: el.dataset.holdSize ?? 'lg',
-    label: el.dataset.holdLabel ?? '',
-    ...overrides
-  });
-  return { el: bridge.button, dispose: bridge.dispose };
-}
-
-export { HoldConfirmation, mountHoldConfirmSlot, mountHoldConfirmTarget };
+export { HoldConfirmation };
