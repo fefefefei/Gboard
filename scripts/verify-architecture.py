@@ -144,6 +144,7 @@ JS_LAYER_RANK = {
     'WebUI/src/components/Plans.jsx': 5,
     'WebUI/src/components/OverdueBoard.jsx': 5,
     'WebUI/src/components/Overview.jsx': 5,
+    'WebUI/src/components/EventEditor.jsx': 5,
     'WebUI/src/components/viewSlot.js': 3,
     'WebUI/src/components/recordCard.jsx': 4,
     'WebUI/src/dev-preview/preview-switch.js': 5,

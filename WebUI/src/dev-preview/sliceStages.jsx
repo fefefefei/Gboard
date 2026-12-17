@@ -14,6 +14,7 @@ import { AppSettings } from '../components/AppSettings.jsx';
 import { ArchiveBox } from '../components/ArchiveBox.jsx';
 import { BaseButton } from '../components/BaseButton.jsx';
 import { BaseSelection } from '../components/BaseSelection.jsx';
+import { EventEditor } from '../components/EventEditor.jsx';
 import { FocusCard } from '../components/FocusCard.jsx';
 import { HoldConfirmation } from '../components/HoldConfirmation.jsx';
 import { MagicalReveal } from '../components/MagicalReveal.jsx';
@@ -2676,6 +2677,164 @@ function OverdueBoardStage({ onResults, ref }) {
   );
 }
 
+function EventEditorStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const [draft, setDraft] = useState(() => makeEditorDraft());
+  const draftRef = useRef(draft);
+  const submissionRef = useRef(null);
+  const harness = useStageHarness({ schema: 'gboard-workbench-event-editor/1', component: 'Event Editor', onResults });
+
+  const get = selector => rootRef.current?.querySelector(selector) ?? null;
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const setInput = (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const submit = () => get('#eventForm')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const reset = async () => {
+    draftRef.current = makeEditorDraft();
+    submissionRef.current = null;
+    flushSync(() => {
+      setDraft(draftRef.current);
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runSkeleton = async () => {
+    pauseClock();
+    await reset();
+    const metrics = {
+      typeSwitch: get('.editor-type-slot [role="switch"]')?.getAttribute('aria-label'),
+      save: get('#btnEditorSave')?.getAttribute('aria-label'),
+      tagPicker: Boolean(get('[data-module="tag-picker"]')),
+      alertSwitch: Boolean(get('[data-module="alert-switch"]'))
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCompose = async () => {
+    pauseClock();
+    await reset();
+    fireClick(get('[data-module="tag-picker"] [data-tag-id="health"]'));
+    const note = get('#edNote');
+    setInput(note, '**重点**');
+    note.focus();
+    note.blur();
+    const preview = get('#edNotePreview');
+    const shown = { hidden: preview.hidden, text: preview.textContent };
+    fireClick(preview);
+    const metrics = {
+      tagId: draftRef.current.snapshot().tagId,
+      note: draftRef.current.snapshot().note,
+      preview: shown,
+      editingRestored: !note.hidden && document.activeElement === note
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runSaveValidation = async () => {
+    pauseClock();
+    await reset();
+    submit();
+    const invalid = {
+      message: get('#editorError')?.textContent,
+      hidden: get('#editorError')?.hidden,
+      titleInvalid: get('#edTitle')?.getAttribute('aria-invalid')
+    };
+    setInput(get('#edTitle'), '工作台保存');
+    submit();
+    const submitted = submissionRef.current?.prepared;
+    const busy = {
+      disabled: get('#btnEditorSave')?.disabled,
+      ariaBusy: get('#btnEditorSave')?.getAttribute('aria-busy'),
+      error: get('#editorError')?.textContent,
+      titleRetained: get('#edTitle')?.value
+    };
+    const metrics = {
+      invalid,
+      command: submitted?.command,
+      title: submitted?.payload?.event?.title,
+      busy
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    fireClick(get('.editor-type-slot [role="switch"]'));
+    fireClick(get('#scheduleCalendar'));
+    const metrics = {
+      type: draftRef.current.snapshot().type,
+      scheduled: draftRef.current.snapshot().scheduled,
+      calendarPressed: get('#scheduleCalendar')?.getAttribute('aria-pressed')
+    };
+    engine.setReduceMotion(false);
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick(get('[data-schedule-card="due"]'));
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.3);
+    const after = engineCounts(engine);
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return { before, after, released: released(before, after) };
+  };
+
+  const runCases = async () => ({
+    'skeleton-composition': await runSkeleton(),
+    'tag-and-markdown': await runCompose(),
+    'validation-and-save-state': await runSaveValidation(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="event-editor" ref={rootRef}>
+      <div className="wb-demo wb-demo-event-editor">
+        {mounted ? (
+          <Profiler id="event-editor" onRender={harness.onRender}>
+            <EventEditor
+              key={remountKey}
+              draft={draft}
+              onSave={(prepared, controls) => {
+                submissionRef.current = { prepared, controls };
+                controls.setBusy(true);
+                controls.showError('保存失败');
+              }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">Tag {draft.snapshot().tagId} · 类型 {draft.snapshot().type}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2696,7 +2855,8 @@ const REACT_STAGES = {
   'app-settings': AppSettingsStage,
   'archive-box': ArchiveBoxStage,
   plans: PlansStage,
-  'overdue-board': OverdueBoardStage
+  'overdue-board': OverdueBoardStage,
+  'event-editor': EventEditorStage
 };
 
 export {
@@ -2706,6 +2866,7 @@ export {
   ArchiveBoxStage,
   BaseButtonStage,
   BaseSelectionStage,
+  EventEditorStage,
   FocusCardStage,
   HoldConfirmationStage,
   HoldToArchiveStage,

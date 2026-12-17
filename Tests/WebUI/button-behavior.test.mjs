@@ -361,13 +361,16 @@ test('默认按钮标记：普通类型、无 form、保留可访问名称', () 
 test('顶栏与编辑器按钮经由公共入口挂载，生产文件无残余自建按压实现', async () => {
   const appSrc = await readFile(new URL('../../WebUI/modules/app.js', import.meta.url), 'utf8');
   const editorSrc = await readFile(new URL('../../WebUI/modules/event-editor.js', import.meta.url), 'utf8');
+  const editorSliceSrc = await readFile(new URL('../../WebUI/src/components/EventEditor.jsx', import.meta.url), 'utf8');
   assert.match(appSrc, /mountButton\(toolNew\)/, '顶栏新建按钮走公共挂载');
   assert.match(appSrc, /mountButton\(toolSet\)/, '顶栏设置按钮走公共挂载');
-  assert.match(editorSrc, /mountBaseButtonSlot\(/, '保存按钮走 React 基础按钮挂载桥（复用公共 mountButton 状态机）');
+  assert.match(editorSrc, /mountViewSlot\(/, 'Event Editor 由 React 身份承载并复用公共挂载桥');
+  assert.match(editorSliceSrc, /<BaseButton/, '保存按钮复用 React Base Button（共用 mountButton 状态机）');
   assert.doesNotMatch(editorSrc, /buttonHtml\(/, '保存按钮不再由模板字符串生成');
   assert.doesNotMatch(editorSrc, /mountButton\(/, '编辑器不再直挂按钮适配器');
   assert.doesNotMatch(appSrc, /--button-scale/, '按压缩放变量只允许公共按钮组件写入');
   assert.doesNotMatch(editorSrc, /--button-scale/, '按压缩放变量只允许公共按钮组件写入');
+  assert.doesNotMatch(editorSliceSrc, /--button-scale/, '视角切片不自建按钮缩放变量');
   assert.doesNotMatch(editorSrc, /pointerdown/, '编辑器内不得自建指针按压反馈');
 });
 
