@@ -1,4 +1,4 @@
-import { renderOverview } from './overview.js';
+import { connectOverview, renderOverview } from './overview.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { mountPerspectiveDockSlot } from '../src/components/PerspectiveDock.jsx';
 import { mountOverdueTriggerSlot } from '../src/components/OverdueTrigger.jsx';
@@ -20,6 +20,7 @@ import { simNow } from './environment.js';
 
 connectInspector({ dockTelemetry: () => perspectiveDock.telemetry() });
 connectEventEditor({ switchWindowView });
+connectOverview({ renderCurrentView, openUnifiedEditor });
 connectAppSettings({ resetBoardFrame, exitPreview: () => {
   boardWindow.hidden = true;
   document.getElementById('btnResumePreview')?.setAttribute('hidden', '');

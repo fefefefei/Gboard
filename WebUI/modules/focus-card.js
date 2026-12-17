@@ -27,6 +27,13 @@ const listItems = (el, rowsByCard) => [...el.children].flatMap(child =>
 const liveRows = container => container.items.flatMap(item => item.row && !item.row.exiting ? [item.row] : []);
 
 let focusDeck;
+// 迁移期桥（#119 收口）：Overview 视角退场与换栏改由 React 切片编排后，未决退场经外部
+// 提供者并入公共闸门（视角切换延迟、状态同步延迟与 pagehide 强制收口共用同一判据），
+// 换栏编排经注册委托接管（railPress 冲量、聚焦收起等全局副作用仍留在 setActiveCol）。
+let externalExits = { count: () => 0, flush() {} };
+let externalColumnSwitch = null;
+const registerExternalExits = provider => { externalExits = provider; };
+const registerColumnSwitch = handler => { externalColumnSwitch = handler; };
 function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor, renderOverview, execute = nativeCommand, schedule } = {}) {
   const recordCommits = createRecordCommits({ execute, schedule });
   let rows = [];
@@ -36,7 +43,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
   // 视觉身份映射：容器键 → { railKey, cw, rows: 卡 id → 各句柄运动快照 }，跨重渲染迁移运动与交互状态
   let identity = null;
   const pendingExits = new Set();
-  const hasPendingExits = () => pendingExits.size > 0;
+  const hasPendingExits = () => pendingExits.size > 0 || externalExits.count() > 0;
   let departures = [];
   const detailFades = new Map();
   const detailScroll = new WeakMap();
@@ -688,6 +695,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     const entries = [...pendingExits];
     pendingExits.clear();
     entries.forEach(entry => entry.commit?.());
+    externalExits.flush();
   }
 
   // 只读运动观察：返回卡片各运动句柄（x/v/t/active 只读），供测试与展示环境查看当前值、速度与目标
@@ -696,7 +704,7 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
     return row ? { a: row.a, o: row.o, s: row.s, x: row.x, y: row.y, bh: row.bh, drop: row.drop } : null;
   };
 
-  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCards, switchColumns, hasPendingExits, flushPendingCommits, inspect };
+  focusDeck = { reset, registerContainer, remeasureTargets, setFocused, frameRender, exitCards, switchColumns, hasPendingExits, flushPendingCommits, inspect, registerExternalExits, registerColumnSwitch };
 
 }
 
@@ -705,7 +713,8 @@ function setActiveCol(col, keepFocus) {
   if (ui.activeCol === col) return;
   if (ui.focusedId) focusDeck.setFocused(null);
   railPress.retarget(1, { velocity: railPress.v - 0.7 });
-  focusDeck.switchColumns(col);
+  if (externalColumnSwitch) externalColumnSwitch(col);
+  else focusDeck.switchColumns(col);
   if (keepFocus) viewState.activePane?.querySelector('.compressed')?.focus({ preventScroll: true });
   engine.setActiveToken('column-fall(260,24)');
   ui.lastAction = `focus-col:${col}`;
