@@ -1,0 +1,2 @@
+/* App Settings 的视觉收口在消费方上下文 CSS（styles/app-settings.css 的 settings-stack、
+   setting-kv 与变体规则）；迁移期组件复用全局类保证零视觉变化，#119 完成后吸收进本文件。 */

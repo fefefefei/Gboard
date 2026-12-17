@@ -65,6 +65,21 @@ describe('Base Selection 组选择', () => {
     expect(pills.map(pill => pill.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
   });
 
+  test('数字与布尔键回显：dataset 字符串投影与键值对账后选中类立即跟随', () => {
+    const seen = [];
+    const TYPED_OPTIONS = [
+      { key: 0, label: '手动' },
+      { key: 14, label: '14 天' },
+      { key: true, label: '开' }
+    ];
+    mount({ kind: 'group', label: '清理周期', options: TYPED_OPTIONS, value: 30, onSelect: key => seen.push(key) });
+    expect(onPill(), '30 不在选项表中：无选中项').toBeUndefined();
+    click(pillsOf()[2]);
+    expect(seen).toEqual([true]);
+    expect(onPill().textContent).toBe('开');
+    expect(pillsOf().map(pill => pill.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  });
+
   test('重复点击已选中项幂等：不重复回调、投影不变', () => {
     const seen = [];
     mount({ kind: 'group', label: '外观', options: GROUP_OPTIONS, value: 'dark', onSelect: key => seen.push(key) });

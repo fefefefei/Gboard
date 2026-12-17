@@ -139,6 +139,7 @@ JS_LAYER_RANK = {
     'WebUI/src/components/AnalogClock.jsx': 4,
     'WebUI/src/components/AlertSwitch.jsx': 4,
     'WebUI/src/components/TagPicker.jsx': 4,
+    'WebUI/src/components/AppSettings.jsx': 5,
     'WebUI/src/dev-preview/preview-switch.js': 5,
     'WebUI/src/dev-preview/hostScenes.js': 5,
     'WebUI/src/dev-preview/sliceStages.jsx': 5,

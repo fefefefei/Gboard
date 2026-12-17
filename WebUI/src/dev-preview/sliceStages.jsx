@@ -10,6 +10,7 @@ import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { AlertSwitch } from '../components/AlertSwitch.jsx';
 import { AnalogClock } from '../components/AnalogClock.jsx';
+import { AppSettings } from '../components/AppSettings.jsx';
 import { BaseButton } from '../components/BaseButton.jsx';
 import { BaseSelection } from '../components/BaseSelection.jsx';
 import { FocusCard } from '../components/FocusCard.jsx';
@@ -2176,6 +2177,170 @@ function TagPickerStage({ onResults, ref }) {
   );
 }
 
+function AppSettingsStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-app-settings/1', component: 'App Settings', onResults });
+  const prefsRef = useRef({ displayAnchor: '常驻显示器', theme: 'dark', archivePurgeDays: 30, launchAtLogin: false });
+  const [prefs, setPrefs] = useState(prefsRef.current);
+  const changes = useRef([]);
+
+  const recorder = () => rootRef.current?.querySelector('#recordHotkey') ?? null;
+  const group = label => rootRef.current?.querySelector(`[data-exp-selection=""][aria-label="${label}"]`) ?? null;
+  const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const reset = async () => {
+    changes.current = [];
+    flushSync(() => {
+      prefsRef.current = { displayAnchor: '常驻显示器', theme: 'dark', archivePurgeDays: 30, launchAtLogin: false };
+      setPrefs(prefsRef.current);
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+
+  const runPrefSelect = async () => {
+    pauseClock();
+    await reset();
+    const theme = group('外观');
+    const before = [...theme.querySelectorAll('.seg-pill')].map(pill => pill.getAttribute('aria-pressed'));
+    fireClick([...theme.querySelectorAll('.seg-pill')][2]);
+    const afterSelect = {
+      changed: changes.current,
+      pressed: [...theme.querySelectorAll('.seg-pill')].map(pill => pill.getAttribute('aria-pressed')),
+      value: prefsRef.current.theme
+    };
+    const samePill = [...theme.querySelectorAll('.seg-pill')][2];
+    fireClick(samePill);
+    fireClick(samePill);
+    const metrics = {
+      before,
+      ...afterSelect,
+      pressedAfterRepeat: [...theme.querySelectorAll('.seg-pill')].map(pill => pill.getAttribute('aria-pressed')),
+      callbacksAfterRepeat: changes.current.length
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runHotkeyRecord = async () => {
+    pauseClock();
+    await reset();
+    const el = recorder();
+    fireClick(el);
+    const recording = { pressed: el.getAttribute('aria-pressed'), text: el.textContent, cls: el.classList.contains('key-recording') };
+    el.dispatchEvent(new FocusEvent('blur'));
+    const metrics = {
+      recording,
+      stopped: { pressed: el.getAttribute('aria-pressed'), text: el.textContent, cls: el.classList.contains('key-recording') }
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runPreviewCapture = async () => {
+    pauseClock();
+    await reset();
+    const el = recorder();
+    fireClick(el);
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true }));
+    await nextTick();
+    await nextTick();
+    const metrics = {
+      stoppedAfterCapture: el.getAttribute('aria-pressed') === 'false' && !el.classList.contains('key-recording')
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runReduced = async () => {
+    pauseClock();
+    await reset();
+    engine.setReduceMotion(true);
+    fireClick([...group('开机自启').querySelectorAll('.seg-pill')][1]);
+    const metrics = {
+      value: prefsRef.current.launchAtLogin,
+      pressed: [...group('开机自启').querySelectorAll('.seg-pill')].map(pill => pill.getAttribute('aria-pressed'))
+    };
+    engine.setReduceMotion(false);
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    fireClick([...group('开机自启').querySelectorAll('.seg-pill')][1]);
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    const afterUnmount = engineCounts(engine);
+    engine.advance(0.2);
+    const metrics = { before, afterUnmount, afterTimers: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'pref-select-idempotent': await runPrefSelect(),
+    'hotkey-record': await runHotkeyRecord(),
+    'preview-capture': await runPreviewCapture(),
+    'reduced-motion': await runReduced(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="app-settings" ref={rootRef}>
+      <div className="wb-demo wb-demo-settings">
+        {mounted ? (
+          <Profiler id="app-settings" onRender={harness.onRender}>
+            <AppSettings
+              key={remountKey}
+              hotkey="⌃⌥Space"
+              permissionLabel="已授权"
+              dataDirectory="~/Library/Application Support/Gboard"
+              prefs={prefs}
+              displayGroups={[
+                { key: 'displayAnchor', label: '显示位置', options: [{ key: '常驻显示器', label: '常驻显示器' }, { key: '当前光标屏', label: '当前光标屏' }] },
+                { key: 'theme', label: '外观', options: [{ key: 'system', label: '跟随系统' }, { key: 'dark', label: '深色' }, { key: 'light', label: '浅色' }] }
+              ]}
+              systemGroups={[
+                { key: 'archivePurgeDays', label: '归档自动清理', options: [{ key: 0, label: '手动' }, { key: 14, label: '14 天' }, { key: 30, label: '30 天' }] },
+                { key: 'launchAtLogin', label: '开机自启', options: [{ key: false, label: '关' }, { key: true, label: '开' }] }
+              ]}
+              onPrefChange={(key, value) => {
+                changes.current.push({ key, value });
+                prefsRef.current = { ...prefsRef.current, [key]: value };
+                setPrefs(prefsRef.current);
+              }}
+              onResetFrame={() => { changes.current.push({ key: 'resetFrame' }); }}
+              onExitPreview={() => { changes.current.push({ key: 'exitPreview' }); }}
+              stopRecording={() => {
+                const el = recorder();
+                el?.classList.remove('key-recording');
+                el?.setAttribute('aria-pressed', 'false');
+                if (el) el.textContent = prefsRef.current.hotkey;
+              }}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      <div className="wb-row">
+        <span className="wb-tag">外观 {prefs.theme} · 自启 {String(prefs.launchAtLogin)}</span>
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2192,12 +2357,14 @@ const REACT_STAGES = {
   'overdue-trigger': OverdueTriggerStage,
   'analog-clock': AnalogClockStage,
   'alert-switch': AlertSwitchStage,
-  'tag-picker': TagPickerStage
+  'tag-picker': TagPickerStage,
+  'app-settings': AppSettingsStage
 };
 
 export {
   AlertSwitchStage,
   AnalogClockStage,
+  AppSettingsStage,
   BaseButtonStage,
   BaseSelectionStage,
   FocusCardStage,

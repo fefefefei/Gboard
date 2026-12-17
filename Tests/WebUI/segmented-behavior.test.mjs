@@ -421,13 +421,16 @@ test('dispose 后点击不再切换，运动状态释放；autoDispose 控制托
 test('设置分段与编辑器类型开关经由 React 基础选择控件，业务面无残余自建实现', async () => {
   const { readFile } = await import('node:fs/promises');
   const settingsSrc = await readFile(new URL('../../WebUI/modules/app-settings.js', import.meta.url), 'utf8');
+  const settingsSliceSrc = await readFile(new URL('../../WebUI/src/components/AppSettings.jsx', import.meta.url), 'utf8');
   const editorSrc = await readFile(new URL('../../WebUI/modules/event-editor.js', import.meta.url), 'utf8');
   const controlSrc = await readFile(new URL('../../WebUI/modules/segmented-control.js', import.meta.url), 'utf8');
-  assert.match(settingsSrc, /mountBaseSelectionSlot\(/, 'App Settings 分段走 React 基础选择控件挂载桥');
+  assert.match(settingsSrc, /mountAppSettingsViewSlot\(/, 'App Settings 视角走 React 身份挂载桥');
+  assert.match(settingsSliceSrc, /<BaseSelection/, 'App Settings 分段复用 React 基础选择控件');
   assert.match(editorSrc, /mountBaseSelectionSlot\(/, '编辑器类型开关走 React 基础选择控件挂载桥');
   assert.doesNotMatch(settingsSrc, /mountSegmented\(/, 'App Settings 不再直挂组适配器');
   assert.doesNotMatch(editorSrc, /mountToggleSwitch\(/, '编辑器不再直挂开关适配器');
-  assert.doesNotMatch(settingsSrc, /mountElasticSegmented/, '业务面不得直挂弹性指示器机制');
+  assert.doesNotMatch(settingsSliceSrc, /mountSegmented\(/, '设置切片不直挂组适配器');
+  assert.doesNotMatch(settingsSliceSrc, /mountElasticSegmented/, '业务面不得直挂弹性指示器机制');
   assert.doesNotMatch(editorSrc, /mountElasticSegmented/, '业务面不得直挂弹性指示器机制');
   assert.doesNotMatch(settingsSrc, /engine\.reduceMotion\s*=/, '减弱动态效果直写收口于公共设置接口');
   assert.match(settingsSrc, /engine\.setReduceMotion\(/, '减弱动态效果经公共设置接口');
