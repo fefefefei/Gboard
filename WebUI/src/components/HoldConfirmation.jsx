@@ -54,6 +54,8 @@ function HoldConfirmation({
       className={`hold-done-btn${size === 'sm' ? ' sm' : ''}${variantClass(variant)}`}
       data-module="hold-confirm"
       data-hold-usage={variant}
+      data-hold-size={size === 'sm' ? 'sm' : 'lg'}
+      data-hold-state="idle"
       data-exp-hold=""
       aria-label={label}
     >

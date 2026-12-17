@@ -118,7 +118,7 @@ function EventEditor({ draft, onSave }) {
             />
           </span>
         ) : (
-          <span className="subview-title">{d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
+          <span className="subview-title" data-view-title="">{d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
         )}
         <span className="editor-save-slot">
           <SaveControl form="eventForm" ref={saveControlRef} />

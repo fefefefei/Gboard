@@ -47,7 +47,7 @@ const mount = ({ hotkey = '⌃⌥Space', prefs, onPrefChange, stopRecording } = 
 };
 
 const groupOf = (container, label) => container.querySelector(`[data-exp-selection=""][aria-label="${label}"]`);
-const pillsOf = (container, label) => [...groupOf(container, label).querySelectorAll('.seg-pill')];
+const pillsOf = (container, label) => [...groupOf(container, label).querySelectorAll('button')];
 const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 const pressedOf = pills => pills.map(pill => pill.getAttribute('aria-pressed'));
 
@@ -98,19 +98,16 @@ describe('App Settings 切片', () => {
       stopRecording: () => {
         stopped += 1;
         const el = page.container.querySelector('#recordHotkey');
-        el.classList.remove('key-recording');
         el.setAttribute('aria-pressed', 'false');
         el.textContent = '⌃⌥Space';
       }
     });
     const el = page.container.querySelector('#recordHotkey');
     fireClick(el);
-    expect(el.classList.contains('key-recording')).toBe(true);
     expect(el.getAttribute('aria-pressed')).toBe('true');
     expect(el.textContent).toBe('录制中…');
     el.dispatchEvent(new FocusEvent('blur'));
     expect(stopped).toBe(1);
-    expect(el.classList.contains('key-recording')).toBe(false);
     expect(el.getAttribute('aria-pressed')).toBe('false');
     expect(el.textContent).toBe('⌃⌥Space');
   });

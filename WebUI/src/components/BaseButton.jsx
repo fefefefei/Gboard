@@ -16,6 +16,7 @@ function BaseButton({
   id,
   disabled = false,
   busy = false,
+  pressed,
   icon = <CheckIcon />,
   className = '',
   buttonRef,
@@ -53,6 +54,7 @@ function BaseButton({
       id={id}
       className={`${styles.button}${variantName}${sizeName}${extraName}`}
       aria-label={label}
+      aria-pressed={pressed}
       aria-busy={busy || undefined}
       disabled={disabled}
       data-exp-button=""

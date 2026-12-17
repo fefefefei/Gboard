@@ -67,7 +67,7 @@ describe('Desktop Board React 外壳', () => {
     expect(container.querySelector('#btnToolNew')?.getAttribute('aria-label')).toBe('新建事件');
     expect(container.querySelector('#btnToolSettings')?.getAttribute('aria-label')).toBe('设置');
     expect(container.querySelector('#windowViewport')).toBeTruthy();
-    expect(container.querySelectorAll('.window-resize')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-x], [data-y]')).toHaveLength(8);
   });
 
   test('逾期状态经 props 投影到生产 Overdue Trigger', () => {
@@ -75,10 +75,10 @@ describe('Desktop Board React 外壳', () => {
     const button = container.querySelector('#btnOverdueToggle');
     const wrap = container.querySelector('#overdueTriggerWrap');
     render({ overdue: { count: 2, active: true, visible: true } });
-    expect(wrap.classList.contains('hidden')).toBe(false);
+    expect(wrap.getAttribute('data-visible')).toBe('true');
     expect(button.disabled).toBe(false);
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.querySelector('.overdue-badge-num')?.textContent).toBe('2');
+    expect(button.querySelector('[data-overdue-count]')?.textContent).toBe('2');
   });
 
   test('顶栏按钮经原生 click 激活并通过 props 投影当前视角', () => {
@@ -91,8 +91,8 @@ describe('Desktop Board React 外壳', () => {
     act(() => { container.querySelector('#btnToolSettings').click(); });
     expect(calls).toEqual(['new', 'settings']);
     render({ overdue: { count: 0, active: false, visible: false }, activeView: 'editor' });
-    expect(container.querySelector('#btnToolNew')?.classList.contains('active-tool')).toBe(true);
-    expect(container.querySelector('#btnToolSettings')?.classList.contains('active-tool')).toBe(false);
+    expect(container.querySelector('#btnToolNew')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('#btnToolSettings')?.getAttribute('aria-pressed')).toBe('false');
   });
 
   test('卸载释放：视角坞与顶栏按钮句柄回到基线', () => {
@@ -158,10 +158,10 @@ describe('Desktop Board 视角层过渡与组合根', () => {
         act(() => { renderCurrentView(); mountInitialViewLayer(); });
       }
       function panes() {
-        return [...viewport.querySelectorAll('.view-pane')];
+        return [...viewport.children];
       }
 
-      let initialPane = viewport.querySelector('.view-pane');
+      let initialPane = viewport.firstElementChild;
       expect(initialPane?.querySelector('[data-module="overview"]')).toBeTruthy();
 
       const frame = boardWindow;

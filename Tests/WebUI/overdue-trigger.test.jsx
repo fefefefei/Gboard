@@ -24,7 +24,7 @@ const mountTrigger = async (props = {}) => {
     toggles,
     wrap: () => container.querySelector('#overdueTriggerWrap'),
     button: () => container.querySelector('#btnOverdueToggle'),
-    badge: () => container.querySelector('.overdue-badge-num')?.textContent,
+    badge: () => container.querySelector('[data-overdue-count]')?.textContent,
     unmount: () => {
       act(() => { root.unmount(); });
       container.remove();
@@ -45,25 +45,24 @@ afterEach(() => {
 describe('Overdue Trigger 切片', () => {
   test('可见态：角标数字等宽投影，aria-pressed 反映当前视角，按钮可点击', async () => {
     await mountTrigger({ count: 5, active: true, visible: true });
-    expect(page.wrap().className).toBe('overdue-trigger-wrap');
+    expect(page.wrap().getAttribute('data-visible')).toBe('true');
     expect(page.badge()).toBe('5');
     expect(page.button().getAttribute('aria-pressed')).toBe('true');
-    expect(page.button().className).toContain('active');
     expect(page.button().disabled).toBe(false);
 
     page.button().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(page.toggles).toEqual(['toggle']);
   });
 
-  test('不可见态：wrap 加 hidden、按钮禁用；存在逾期即恢复可见', async () => {
+  test('不可见态：wrap 标记不可见、按钮禁用；存在逾期即恢复可见', async () => {
     await mountTrigger({ count: 0, active: false, visible: false });
-    expect(page.wrap().className).toBe('overdue-trigger-wrap hidden');
+    expect(page.wrap().getAttribute('data-visible')).toBe('false');
     expect(page.button().disabled).toBe(true);
     expect(page.button().getAttribute('aria-pressed')).toBe('false');
     page.unmount();
 
     await mountTrigger({ count: 2, active: false, visible: true });
-    expect(page.wrap().className).toBe('overdue-trigger-wrap');
+    expect(page.wrap().getAttribute('data-visible')).toBe('true');
     expect(page.button().disabled).toBe(false);
   });
 

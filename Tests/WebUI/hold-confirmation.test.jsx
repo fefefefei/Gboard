@@ -4,12 +4,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { HoldConfirmation } from '../../WebUI/src/components/HoldConfirmation.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
-import { dispatchKey, dispatchPointer } from '../../WebUI/src/dev-preview/sliceStages.jsx';
+import { dispatchKey, dispatchPointer } from './helpers/dom-events.js';
 
-// Seam 是按钮节点的环形进度（stroke-dashoffset）、holding/burst 类与 onConfirm/onFeedbackEnd 计数。
-// 阈值判据来自生产 HOLD_SECONDS=0.8；确认时机（达到阈值立即提交一次）与卸载不撤销由这里守护。
+// Seam 是公开 DOM 状态标记（data-hold-state/data-hold-usage/data-hold-size/aria-label）与 onConfirm/onFeedbackEnd 回调；
+// 阈值判据来自生产 HOLD_SECONDS=0.8。
 
-const FULL_OFFSET = (2 * Math.PI * 16.5).toFixed(2);
 const advance = seconds => act(() => { engine.advance(seconds); });
 
 let page = null;
@@ -34,7 +33,7 @@ const mountHold = async (props = {}) => {
     container,
     counters,
     el: () => container.querySelector('[data-exp-hold]'),
-    offset: () => Number.parseFloat(page.el()?.querySelector('.hold-ring-prog')?.style.strokeDashoffset),
+    state: () => page.el()?.dataset.holdState,
     unmount: () => {
       act(() => { root.unmount(); });
       container.remove();
@@ -53,43 +52,40 @@ afterEach(() => {
 });
 
 describe('Hold Confirmation 切片', () => {
-  test('阈值前松手取消：无确认、进度回空、可再次长按', async () => {
+  test('阈值前松手取消：无确认、回到待机态、可再次长按', async () => {
     await mountHold();
     const el = page.el();
-    expect(page.offset()).toBe(Number(FULL_OFFSET));
+    expect(page.state()).toBe('idle');
 
     dispatchPointer(el, 'pointerdown');
     advance(0.3);
-    const mid = page.offset();
-    expect(mid).toBeGreaterThan(0);
-    expect(mid).toBeLessThan(Number(FULL_OFFSET));
+    expect(page.state()).toBe('holding');
+    expect(page.counters.confirms).toBe(0);
 
     dispatchPointer(el, 'pointerup');
     advance(1);
     expect(page.counters.confirms).toBe(0);
-    expect(page.offset()).toBe(Number(FULL_OFFSET));
-    expect(el.classList.contains('holding')).toBe(false);
+    expect(page.state()).toBe('idle');
 
     dispatchPointer(el, 'pointerdown');
     advance(0.9);
     expect(page.counters.confirms).toBe(1);
-    expect(page.offset()).toBe(0);
+    expect(page.state()).toBe('burst');
   });
 
-  test('达到阈值立即提交恰一次：阈值前一瞬不提交，反馈结束后计数不追加', async () => {
+  test('达到阈值立即提交恰一次：阈值前一瞬不提交，反馈结束后回到待机态且计数不追加', async () => {
     await mountHold();
-    const el = page.el();
-    dispatchPointer(el, 'pointerdown');
+    dispatchPointer(page.el(), 'pointerdown');
     advance(0.79);
     expect(page.counters.confirms, '阈值前一瞬不得确认').toBe(0);
+    expect(page.state()).toBe('holding');
     advance(0.02);
     expect(page.counters.confirms, '达到阈值立即确认').toBe(1);
-    expect(page.offset()).toBe(0);
-    expect(el.classList.contains('burst')).toBe(true);
+    expect(page.state()).toBe('burst');
     advance(3);
     expect(page.counters.confirms).toBe(1);
     expect(page.counters.feedbackEnds).toBe(1);
-    expect(el.classList.contains('holding')).toBe(false);
+    expect(page.state()).toBe('idle');
   });
 
   test('键盘长按：Space 按住推进、达到阈值确认，Enter 同规则', async () => {
@@ -129,16 +125,18 @@ describe('Hold Confirmation 切片', () => {
     expect(page).toBeNull();
   });
 
-  test('变体 DOM：归档/危险变体复用同一长按结构并携带 usage 标记', async () => {
+  test('变体 DOM：归档/危险变体复用同一长按结构并携带 usage 与 size 标记', async () => {
     await mountHold({ variant: 'archive', label: '归档至 Archive Box' });
     const el = page.el();
-    expect(el.className).toBe('hold-done-btn archive');
     expect(el.getAttribute('data-hold-usage')).toBe('archive');
+    expect(el.getAttribute('data-hold-size')).toBe('lg');
     expect(el.getAttribute('aria-label')).toBe('归档至 Archive Box');
     page.unmount();
 
     await mountHold({ variant: 'danger', size: 'sm', label: '长按彻底删除' });
-    expect(page.el().className).toBe('hold-done-btn sm danger');
+    expect(page.el().getAttribute('data-hold-usage')).toBe('danger');
+    expect(page.el().getAttribute('data-hold-size')).toBe('sm');
+    expect(page.el().getAttribute('aria-label')).toBe('长按彻底删除');
   });
 
   test('指针移出与系统取消视为取消：反复抬手句柄不累积，可再次长按', async () => {
@@ -149,11 +147,11 @@ describe('Hold Confirmation 切片', () => {
     for (const type of ['pointerleave', 'pointercancel']) {
       dispatchPointer(el, 'pointerdown');
       advance(0.3);
+      expect(page.state()).toBe('holding');
       el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
       advance(1);
       expect(page.counters.confirms, `${type} 不触发确认`).toBe(0);
-      expect(el.classList.contains('holding')).toBe(false);
-      expect(page.offset()).toBe(Number(FULL_OFFSET));
+      expect(page.state()).toBe('idle');
     }
     expect(engineCounts(engine)).toEqual(baseline);
 
@@ -175,7 +173,7 @@ describe('Hold Confirmation 切片', () => {
     el.dispatchEvent(new FocusEvent('blur'));
     advance(1);
     expect(page.counters.confirms, '失焦取消长按').toBe(0);
-    expect(el.classList.contains('holding')).toBe(false);
+    expect(page.state()).toBe('idle');
 
     el.focus();
     dispatchKey(el, 'keydown', 'Enter');
@@ -183,9 +181,10 @@ describe('Hold Confirmation 切片', () => {
     expect(page.counters.confirms, 'repeat 未重启阈值：按住 0.6s 后再按满 0.9s 即确认').toBe(1);
   });
 
-  test('礼花变体：飞行持有公共帧订阅，结束后退订并移除礼花点', async () => {
+  test('礼花变体：飞行持有公共帧订阅，结束后退订并清空礼花节点', async () => {
     await mountHold({ withConfetti: true, confettiColor: '#34C759' });
     const el = page.el();
+    const beforeChildren = document.body.children.length;
     dispatchPointer(el, 'pointerdown');
     advance(0.9);
     expect(page.counters.confirms).toBe(1);
@@ -194,7 +193,7 @@ describe('Hold Confirmation 切片', () => {
 
     advance(0.7);
     expect(engineCounts(engine).frameHooks).toBe(0);
-    expect(document.querySelectorAll('.confetti-dot').length).toBe(0);
+    expect(document.body.children.length).toBe(beforeChildren);
   });
 
   test('慢放语义：阈值按公共机制时钟推移，确认反馈收尾随慢放延后', async () => {

@@ -12,7 +12,7 @@ function Plans({ sections, exitingIds, onExitSettled, onAction, onFocusChange, o
   useEffect(() => () => teardownRef.current?.(), []);
   return (
     <div className={`${styles.view} subview-card`} data-module="plans">
-      <div className="subview-head"><span className="subview-title">计划</span></div>
+      <div className="subview-head"><span className="subview-title" data-view-title="">计划</span></div>
       <div className="ex-list-scroll record-sections" data-scroll="plans" ref={scrollerRef}>
         <RecordSections
           sections={sections}

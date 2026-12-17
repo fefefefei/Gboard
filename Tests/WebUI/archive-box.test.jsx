@@ -66,7 +66,7 @@ const freshArchive = ({ execute, inactiveId = 'dropped', historyId = 'done', emp
   page = {
     container,
     purge,
-    cardIds: () => [...container.querySelectorAll('.ex-card')].map(card => card.dataset.cardId),
+    cardIds: () => [...container.querySelectorAll('[data-exp-card]')].map(card => card.dataset.cardId),
     rerender: () => act(renderNow),
     unmount: () => {
       viewState.activePane = document.createElement('div');
@@ -105,7 +105,7 @@ describe('Archive Box 整箱清理', () => {
     tick(0.5);
     expect(commands).toEqual([{ command: 'purgeArchive', payload: {} }], '达到阈值立即提交');
     tick(0.15);
-    expect(fresh.container.querySelectorAll('.ex-card[data-exp-exiting="true"]').length, '反馈窗口后整箱进入退场').toBeGreaterThan(0);
+    expect(fresh.container.querySelectorAll('[data-exp-card][data-exp-exiting="true"]').length, '反馈窗口后整箱进入退场').toBeGreaterThan(0);
     expect(hasPendingExits(), '退场在途纳入公共闸门').toBe(true);
 
     boardState.store = {
@@ -137,7 +137,7 @@ describe('Archive Box 整箱清理', () => {
     expect(commands).toEqual(['purgeArchive']);
     tick(0.25);
     expect(hasPendingExits(), '警示反馈窗口走完已开始退场').toBe(true);
-    expect(fresh.container.querySelectorAll('.ex-card[data-exp-exiting="true"]').length).toBeGreaterThan(0);
+    expect(fresh.container.querySelectorAll('[data-exp-card][data-exp-exiting="true"]').length).toBeGreaterThan(0);
 
     await act(async () => { rejectPurge(new Error('late purge boom')); });
     await act(async () => {});
@@ -153,7 +153,7 @@ describe('Archive Box 整箱清理', () => {
     tick(0.9);
     await act(async () => {});
     await act(async () => {});
-    expect(fresh.container.querySelectorAll('.ex-card[data-exp-exiting="true"]').length, '失败的清理不退场').toBe(0);
+    expect(fresh.container.querySelectorAll('[data-exp-card][data-exp-exiting="true"]').length, '失败的清理不退场').toBe(0);
     tick(2);
     expect(hasPendingExits(), '反馈窗口走完也不退场').toBe(false);
     expect(fresh.cardIds().length).toBe(2);
@@ -230,11 +230,11 @@ describe('Archive Box 整箱清理', () => {
 
   test('分区浏览：两区标题与数据列表对应渲染，恢复入口在卡片动作区', () => {
     const fresh = freshArchive({ inactiveId: 'keep-a', historyId: 'keep-b' });
-    const sections = [...fresh.container.querySelectorAll('.record-section h3')].map(node => node.textContent);
+    const sections = [...fresh.container.querySelectorAll('section h3')].map(node => node.textContent);
     expect(sections).toEqual(['已停用 / 已归档', '历史已完成']);
-    const lists = [...fresh.container.querySelectorAll('.ex-list')].map(list => list.dataset.list);
+    const lists = [...fresh.container.querySelectorAll('[data-list]')].map(list => list.dataset.list);
     expect(lists).toEqual(['inactive', 'history']);
-    expect(fresh.container.querySelectorAll('[data-list="inactive"] .ex-card').length).toBe(1);
+    expect(fresh.container.querySelectorAll('[data-list="inactive"] [data-exp-card]').length).toBe(1);
     expect(fresh.container.querySelector('[data-list="history"] [data-card-id="keep-b"]')).toBeTruthy();
     expect(fresh.container.querySelector('[data-list="inactive"] [data-restore-record]')).toBeTruthy();
   });

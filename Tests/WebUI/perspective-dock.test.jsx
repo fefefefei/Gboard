@@ -6,7 +6,7 @@ import { perspectiveDock } from '../../WebUI/modules/perspective-dock.js';
 import { ui } from '../../WebUI/modules/state.js';
 import { PerspectiveDock } from '../../WebUI/src/components/PerspectiveDock.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
-import { dispatchPointer } from '../../WebUI/src/dev-preview/sliceStages.jsx';
+import { dispatchPointer } from './helpers/dom-events.js';
 
 // Seam 是 dock 公开接口（isExpanded/selectedKey/inspect）与页签节点的 aria/宽度投影。
 // 几何常量沿用生产定义：TAB=40、GAP=4、N=3，--perspective-size=48 时展开宽 136、收起宽 48。
@@ -29,7 +29,7 @@ const mountDock = async () => {
     container,
     switched,
     el: () => container.querySelector('#viewDock'),
-    width: () => Number.parseFloat(page.el().style.width),
+    width: () => perspectiveDock.telemetry().w,
     // 生产帧泵每帧驱动 frameRender；测试用可控时钟推进后手动驱动一次
     settle: seconds => act(() => {
       engine.advance(seconds);

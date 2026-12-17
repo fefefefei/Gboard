@@ -197,7 +197,7 @@ describe('Event Editor 切片', () => {
     renderDraft();
     const editTitle = container.querySelector('#edTitle');
     expect(editTitle.value).toBe('新建往返');
-    expect(container.querySelector('.subview-title')?.textContent).toBe('编辑事件');
+    expect(container.querySelector('[data-view-title]')?.textContent).toBe('编辑事件');
     editTitle.value = '编辑往返';
     editTitle.dispatchEvent(new Event('input', { bubbles: true }));
     await persist();

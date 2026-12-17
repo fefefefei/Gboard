@@ -21,16 +21,18 @@ function DesktopBoard({ switchWindowView, activeView, overdue, onOverdue, onNew,
         <div className="window-grip" id="windowGrip" />
         <div className="topbar-right">
           <BaseButton
-              className={`sym-btn${activeView === 'editor' ? ' active-tool' : ''}`}
+            className={`sym-btn${activeView === 'editor' ? ' active-tool' : ''}`}
             id="btnToolNew"
             label="新建事件"
+            pressed={activeView === 'editor'}
             icon={iconHtml(ICONS.plus)}
             onActivate={onNew}
           />
           <BaseButton
-              className={`sym-btn${activeView === 'settings' ? ' active-tool' : ''}`}
+            className={`sym-btn${activeView === 'settings' ? ' active-tool' : ''}`}
             id="btnToolSettings"
             label="设置"
+            pressed={activeView === 'settings'}
             icon={iconHtml(ICONS.settings)}
             onActivate={onSettings}
           />

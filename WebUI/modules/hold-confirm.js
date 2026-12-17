@@ -99,18 +99,23 @@ function spawnConfetti(btnEl, tagColor, motion = engine) {
 
 // DOM 适配器：指针与键盘输入映射到同一 core，环形进度按帧写入；确认礼花立即发起业务提交。
 function mountHoldConfirm(btnEl, { engine: motion = engine, onConfirm = null, onFeedbackEnd = null, confettiColor = null, withConfetti = true } = {}) {
+  btnEl.dataset.holdState = 'idle';
   const core = createHoldConfirmCore({
     engine: motion,
     feedbackSeconds: withConfetti ? CONFETTI_FEEDBACK_SECONDS : PLAIN_FEEDBACK_SECONDS,
     onConfirm: () => {
       btnEl.classList.remove('holding');
       btnEl.classList.add('burst');
+      btnEl.dataset.holdState = 'burst';
       lastOffset = '0.00';
       progCircle.style.strokeDashoffset = lastOffset;
       if (withConfetti) spawnConfetti(btnEl, confettiColor, motion);
       onConfirm?.();
     },
-    onFeedbackEnd
+    onFeedbackEnd: () => {
+      if (btnEl.dataset.holdState === 'burst') btnEl.dataset.holdState = 'idle';
+      onFeedbackEnd?.();
+    }
   });
   const progCircle = btnEl.querySelector('.hold-ring-prog');
   const r = parseFloat(progCircle.getAttribute('r')) || 16.5;
@@ -135,6 +140,7 @@ function mountHoldConfirm(btnEl, { engine: motion = engine, onConfirm = null, on
   const begin = () => {
     if (!core.press()) return;
     btnEl.classList.add('holding');
+    btnEl.dataset.holdState = 'holding';
     startFrame();
   };
   const onPointerDown = e => { e.stopPropagation(); if (e.button === 0) begin(); };
@@ -150,6 +156,7 @@ function mountHoldConfirm(btnEl, { engine: motion = engine, onConfirm = null, on
   const lift = () => {
     core.lift();
     btnEl.classList.remove('holding');
+    if (!core.confirmed) btnEl.dataset.holdState = 'idle';
     stopFrame();
     if (!core.holding && !core.confirmed) progCircle.style.strokeDashoffset = `${circ.toFixed(2)}`;
   };
@@ -168,6 +175,7 @@ function mountHoldConfirm(btnEl, { engine: motion = engine, onConfirm = null, on
       stopFrame();
       core.destroy();
       btnEl.classList.remove('holding');
+      btnEl.dataset.holdState = 'idle';
       btnEl.removeEventListener('pointerdown', onPointerDown);
       btnEl.removeEventListener('pointerup', onPointerUp);
       btnEl.removeEventListener('pointerleave', lift);

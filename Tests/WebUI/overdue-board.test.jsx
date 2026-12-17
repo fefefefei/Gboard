@@ -96,10 +96,10 @@ describe('Overdue Board 视角', () => {
       ]
     });
     expect(page.container.querySelector('[data-module="overdue-board"]')).toBeTruthy();
-    expect(page.container.querySelector('.subview-title.overdue-title').textContent).toBe('逾期事件');
-    const cards = [...page.container.querySelectorAll('[data-list="overdue"] .ex-card')];
+    expect(page.container.querySelector('[data-view-title]').textContent).toBe('逾期事件');
+    const cards = [...page.container.querySelectorAll('[data-list="overdue"] [data-exp-card]')];
     expect(cards.map(card => card.dataset.cardId)).toEqual(['o1', 'o2']);
-    expect(cards.every(card => card.classList.contains('overdue'))).toBe(true);
+    expect(cards.every(card => card.dataset.cardOverdue === 'true')).toBe(true);
     for (const card of cards) {
       expect(card.querySelector('[data-hold-complete] button')?.getAttribute('aria-label')).toBe('完成打卡');
     }

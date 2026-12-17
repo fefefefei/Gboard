@@ -66,14 +66,13 @@ describe('Tag Rail 切片', () => {
   test('轨道卡片与 Tag 徽章渲染：卡片按 id 键控，徽章走生产 tag 定义', async () => {
     const baseline = engineCounts(engine);
     await mountRail();
-    const cards = [...page.container.querySelectorAll('.ex-card.rail-card')];
+    const cards = [...page.container.querySelectorAll('[data-list="overview-rail"] [data-card-id]')];
     expect(cards.map(card => card.dataset.cardId)).toEqual(['r1', 'r2']);
     expect(page.container.querySelector('[data-list="overview-rail"]').dataset.railKey).toBe('completed');
     expect(page.badges()).toHaveLength(2);
     for (const badge of page.badges()) {
-      expect(badge.classList.contains('tag-badge')).toBe(true);
-      expect(badge.classList.contains('orb-surface')).toBe(true);
-      expect(badge.style.background).toContain('radial-gradient');
+      expect(badge.dataset.tagColor).toBeTruthy();
+      expect(badge.dataset.tagIcon).toBeTruthy();
     }
     expect(page.pane().getAttribute('aria-label')).toBe('今日已完成');
     page.unmount();

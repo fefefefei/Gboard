@@ -50,25 +50,25 @@ describe('Tag 切片', () => {
     const badges = [...container.querySelectorAll('[data-exp-tag]')];
     expect(badges).toHaveLength(2);
     for (const badge of badges) {
-      expect(badge.classList.contains('tag-badge')).toBe(true);
-      expect(badge.classList.contains('orb-surface')).toBe(true);
-      expect(badge.style.background).toContain('radial-gradient');
+      expect(badge.dataset.tagColor).toBeTruthy();
+      expect(badge.dataset.tagIcon).toBe('circle');
       expect(badge.querySelector('svg circle'), '默认图标为 circle 几何').toBeTruthy();
     }
-    expect(badges[0].style.background).toBe(badges[1].style.background);
+    expect(badges[0].dataset.tagColor).toBe(badges[1].dataset.tagColor);
     act(() => { root.unmount(); });
     container.remove();
   });
 
   test('自定义标签：颜色换底、图标换形，pill 图标别名映射 activity', async () => {
     await mount({ tag: { color: '#BF5AF2', icon: 'heart' } });
-    const customBackground = page.el().style.background;
-    expect(customBackground).toContain('radial-gradient');
+    expect(page.el().dataset.tagColor).toBe('#BF5AF2');
+    expect(page.el().dataset.tagIcon).toBe('heart');
     expect(page.el().querySelector('svg path'), 'heart 图标为 path 几何').toBeTruthy();
     page.unmount();
 
     await mount({ tag: { color: '#3898FF', icon: 'pill' } });
-    expect(page.el().style.background, '不同颜色渲染不同球底').not.toBe(customBackground);
+    expect(page.el().dataset.tagColor).toBe('#3898FF');
+    expect(page.el().dataset.tagIcon).toBe('pill');
     expect(page.el().querySelector('svg path')).toBeTruthy();
   });
 

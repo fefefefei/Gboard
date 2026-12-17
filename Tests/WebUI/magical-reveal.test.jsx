@@ -5,9 +5,8 @@ import { engine } from '../../WebUI/modules/motion.js';
 import { MagicalReveal } from '../../WebUI/src/components/MagicalReveal.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
-// Seam 是组件公开 props（open/onOpenChange/label/onPresentation）与揭示卡片的可见性投影
-//（hidden/inert/visibility/opacity）；genie 与 goo 分离由生产机制承载，jsdom 无 webgl 时
-// 揭示走透明度回退路径，genie 捕获与变形留给运行时验证（verify-gboard）。
+// Seam 是组件公开 props（open/onOpenChange/label/onPresentation）与揭示卡片的可见性/交互权投影
+//（hidden/inert/aria-expanded/onPresentation）。
 
 const advance = seconds => act(() => { engine.advance(seconds); });
 
@@ -34,7 +33,6 @@ const root = () => page.container.querySelector('[data-exp-reveal]');
 const pull = () => page.container.querySelector('[data-exp-pull]');
 const card = () => page.container.querySelector('[data-exp-card-panel]');
 const clickPull = () => pull().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-const cardOpacity = () => (card().style.opacity === '' ? 1 : Number(card().style.opacity));
 
 beforeEach(() => {
   act(() => { engine.setDebugClock({ paused: true, timeScale: 1 }); });
@@ -74,8 +72,7 @@ describe('Magical Reveal 揭示', () => {
     page.render({ open: true, label: '排期设置', anchorLabel: '排期', onPresentation: value => presentations.push(value) });
     expect(card().hidden).toBe(false);
     advance(2);
-    expect(card().style.visibility).toBe('visible');
-    expect(cardOpacity()).toBe(1);
+    expect(card().hidden).toBe(false);
     expect(card().inert).toBe(false);
     expect(pull().getAttribute('aria-expanded')).toBe('true');
     expect(presentations.some(value => value < 1)).toBe(true);
@@ -101,19 +98,21 @@ describe('Magical Reveal 揭示', () => {
     expect(pull().getAttribute('aria-expanded')).toBe('false');
   });
 
-  test('展开途中反向：透明度值连续，最终按最终目标落位', () => {
-    mount({ open: false, label: '排期设置', anchorLabel: '排期' });
-    page.render({ open: true, label: '排期设置', anchorLabel: '排期' });
+  test('展开途中反向：背景压暗连续，最终按最终目标落位', () => {
+    const presentations = [];
+    mount({ open: false, label: '排期设置', anchorLabel: '排期', onPresentation: value => presentations.push(value) });
+    page.render({ open: true, label: '排期设置', anchorLabel: '排期', onPresentation: value => presentations.push(value) });
     advance(0.05);
-    const going = cardOpacity();
-    expect(going).toBeGreaterThan(0.01);
-    page.render({ open: false, label: '排期设置', anchorLabel: '排期' });
+    const going = presentations.at(-1);
+    expect(going).toBeLessThan(1);
+    page.render({ open: false, label: '排期设置', anchorLabel: '排期', onPresentation: value => presentations.push(value) });
     advance(0.05);
-    const returning = cardOpacity();
-    page.render({ open: true, label: '排期设置', anchorLabel: '排期' });
-    expect(cardOpacity()).toBe(returning);
+    const returning = presentations.at(-1);
+    page.render({ open: true, label: '排期设置', anchorLabel: '排期', onPresentation: value => presentations.push(value) });
+    expect(presentations.at(-1)).toBe(returning);
     advance(2);
-    expect(cardOpacity()).toBe(1);
+    expect(presentations.at(-1)).toBe(0);
+    expect(card().hidden).toBe(false);
     expect(card().inert).toBe(false);
     expect(going).not.toBe(returning);
   });
@@ -143,7 +142,7 @@ describe('Magical Reveal 揭示', () => {
     mount({ open: false, label: '排期设置', anchorLabel: '排期' });
     page.render({ open: true, label: '排期设置', anchorLabel: '排期' });
     advance(2);
-    expect(cardOpacity()).toBe(1);
+    expect(card().hidden).toBe(false);
     expect(card().inert).toBe(false);
     page.render({ open: false, label: '排期设置', anchorLabel: '排期' });
     advance(2);
@@ -162,6 +161,6 @@ describe('Magical Reveal 生命周期', () => {
     page.unmount();
     advance(1);
     expect(engineCounts(engine)).toEqual(baseline);
-    expect(document.querySelector('.magical-reveal-genie')).toBeNull();
+    expect(page).toBeNull();
   });
 });

@@ -37,9 +37,10 @@ const mount = initialProps => {
   return page;
 };
 
-const pillsOf = () => [...page.container.querySelectorAll('.seg-pill')];
-const onPill = () => pillsOf().find(pill => pill.classList.contains('on'));
-const onSwitchOpt = () => onPill()?.dataset.switchOpt ?? null;
+const pillsOf = () => [...page.container.querySelectorAll('[role="group"] button')];
+const onPill = () => pillsOf().find(pill => pill.getAttribute('aria-pressed') === 'true');
+const switchEl = () => page.container.querySelector('[role="switch"]');
+const onSwitchOpt = () => switchEl()?.dataset.switchValue ?? null;
 const click = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
 beforeEach(() => {
@@ -141,7 +142,9 @@ describe('Base Selection 二态开关', () => {
   test('开关选项是装饰性 span，交互权在单个 switch 按钮上', () => {
     mount({ kind: 'switch', label: '循环计划', options: SWITCH_OPTIONS, value: 'rule' });
     const el = page.container.querySelector('[role="switch"]');
-    for (const pill of pillsOf()) {
+    const decorative = [...el.querySelectorAll('[data-switch-opt]')];
+    expect(decorative.length).toBe(2);
+    for (const pill of decorative) {
       expect(pill.tagName).toBe('SPAN');
       expect(pill.getAttribute('aria-hidden')).toBe('true');
     }

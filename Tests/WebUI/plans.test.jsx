@@ -82,7 +82,7 @@ const freshPlans = ({ rules = [], future = [] } = {}) => {
 
 const cardOf = (container, cardId) => container.querySelector(`[data-card-id="${cardId}"]`);
 const clickHead = (container, cardId) => act(() => {
-  cardOf(container, cardId).querySelector('.ex-head')
+  cardOf(container, cardId).querySelector('[data-card-head]')
     .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 });
 
@@ -101,7 +101,7 @@ describe('Plans 视角', () => {
       future: [{ id: 'f1', title: '预约牙科复查', scheduledAt: '2026-12-25T10:00:00', status: 'open', tagId: 'default' }]
     });
     expect(page.container.querySelector('[data-module="plans"]')).toBeTruthy();
-    const sections = [...page.container.querySelectorAll('.record-section h3')].map(node => node.textContent);
+    const sections = [...page.container.querySelectorAll('section h3')].map(node => node.textContent);
     expect(sections).toEqual(['循环计划', '未来事项']);
     expect(page.container.querySelector('[data-list="rules"] [data-card-id="rule:r1"]')).toBeTruthy();
     expect(page.container.querySelector('[data-list="future"] [data-card-id="f1"]')).toBeTruthy();
@@ -114,7 +114,7 @@ describe('Plans 视角', () => {
     freshPlans({
       rules: [{ id: 'r1', title: '每日拉伸', schedule: { kind: 'daily', time: '07:30' }, status: 'active', tagId: 'default' }]
     });
-    expect([...page.container.querySelectorAll('.record-section h3')].map(node => node.textContent)).toEqual(['循环计划']);
+    expect([...page.container.querySelectorAll('section h3')].map(node => node.textContent)).toEqual(['循环计划']);
     expect(page.container.querySelector('[data-list="future"]')).toBe(null);
   });
 

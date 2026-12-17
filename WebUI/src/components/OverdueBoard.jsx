@@ -16,7 +16,7 @@ function OverdueBoard({ records, exitingIds = EMPTY, onExitSettled, onAction, on
   const cards = records.map(record => ({ id: recordCardId(record), record, context: 'overdue' }));
   return (
     <div className={`${styles.view} subview-card`} data-module="overdue-board">
-      <div className="subview-head"><span className="subview-title overdue-title">逾期事件</span></div>
+      <div className="subview-head"><span className="subview-title overdue-title" data-view-title="">逾期事件</span></div>
       <div className="ex-list-scroll" data-scroll="overdue" ref={scrollerRef}>
         <FocusCard
           listKey="overdue"

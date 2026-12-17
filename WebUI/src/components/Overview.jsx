@@ -97,6 +97,7 @@ function Overview({
     const frame = pane.getBoundingClientRect();
     const layer = document.createElement('div');
     layer.className = 'column-fall-layer';
+    layer.setAttribute('data-fall-layer', 'detail');
     layer.setAttribute('aria-hidden', 'true');
     layer.inert = true;
     detailScrollRef.current.set(layer, children.map(child => child.scrollTop));
@@ -164,6 +165,7 @@ function Overview({
     railFalls.forEach(spec => {
       const layer = document.createElement('div');
       layer.className = 'column-fall-layer';
+      layer.setAttribute('data-fall-layer', 'rail');
       layer.setAttribute('aria-hidden', 'true');
       layer.inert = true;
       Object.assign(layer.style, {
@@ -246,7 +248,7 @@ function Overview({
         onExitSettled={onRailExitSettled}
       />
       <div className="subview-card overview-detail" ref={detailRef}>
-        <div className="subview-head"><span className="subview-title">{activeCol === 'pending' ? '今日待办' : '今日已完成'}</span></div>
+        <div className="subview-head"><span className="subview-title" data-view-title="">{activeCol === 'pending' ? '今日待办' : '今日已完成'}</span></div>
         <div className="ex-list-scroll record-sections" data-scroll="overview-detail">
           <FocusCard
             ref={deckRef}

@@ -32,7 +32,7 @@ function ArchiveBox({
   return (
     <div className="subview-card" data-module="archive-box">
       <div className="subview-head">
-        <span className="subview-title">归档</span>
+        <span className="subview-title" data-view-title="">归档</span>
         {hasRecords ? (
           <div className="subview-actions">
             <span className={styles.purgeSlot} data-purge-archive="">

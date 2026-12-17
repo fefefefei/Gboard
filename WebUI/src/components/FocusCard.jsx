@@ -368,6 +368,7 @@ function FocusCard({
             className={`ex-card${statusClass}${focused ? ' expanded' : ''}${recessed ? ' recessed' : ''}`}
             data-exp-card=""
             data-card-id={card.id}
+            data-card-overdue={(!isRule && isOverdue(record)) ? 'true' : undefined}
             data-module="focus-card"
             data-exp-expanded={focused ? 'true' : 'false'}
             data-exp-recessed={recessed ? 'true' : 'false'}

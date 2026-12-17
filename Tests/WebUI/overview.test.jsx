@@ -79,7 +79,7 @@ const freshOverview = async ({ activeCol = 'pending' } = {}) => {
 const cardOf = (container, id) => container.querySelector(`[data-exp-card][data-card-id="${id}"]`);
 const focusedOf = container => container.querySelector('[data-focus-deck]')?.dataset.focusedId;
 const detailIds = container => [...container.querySelectorAll('[data-list="overview-detail"] [data-exp-card]')]
-  .filter(el => !el.closest('.column-fall-layer'))
+  .filter(el => !el.closest('[data-fall-layer]'))
   .map(card => card.dataset.cardId);
 
 beforeEach(() => {
@@ -96,12 +96,12 @@ describe('Overview 视角', () => {
     expect(page.container.querySelector('[data-module="overview"]')).toBeTruthy();
     const rail = page.container.querySelector('[data-list="overview-rail"]');
     expect(rail.dataset.railKey).toBe('completed');
-    expect([...rail.querySelectorAll('.rail-card')].map(card => card.dataset.cardId)).toEqual(['e8', 'e0', 'e9']);
+    expect([...rail.querySelectorAll('[data-card-id]')].map(card => card.dataset.cardId)).toEqual(['e8', 'e0', 'e9']);
     expect(page.container.querySelector('[data-module="tag-rail"]')?.getAttribute('aria-label')).toBe('今日已完成');
     expect(detailIds(page.container)).toEqual(['e1', 'e3', 'e4', 'e7b', 'e7', 'e6b', 'e6', 'event-r4:2026-12-04']);
     expect(page.container.querySelectorAll('[data-card-divider]').length).toBe(2, '今日/随时 与 未来 层间各一条分隔线');
-    expect(page.container.querySelector('[data-list="overview-detail"] [data-card-id="e1"] .card-title')?.textContent).toBe('早间服药');
-    expect(page.container.querySelector('.subview-title')?.textContent).toBe('今日待办');
+    expect(page.container.querySelector('[data-list="overview-detail"] [data-card-id="e1"] [data-card-head]')?.textContent).toContain('早间服药');
+    expect(page.container.querySelector('[data-view-title]')?.textContent).toBe('今日待办');
     expect(page.container.querySelector('[data-card-id="e1"] [data-hold-complete] button')?.getAttribute('aria-label')).toBe('完成打卡');
     expect(page.container.querySelector('[data-card-id="e1"] [data-hold-archive] button')?.getAttribute('aria-label')).toBe('跳过这一次');
   });
@@ -110,13 +110,13 @@ describe('Overview 视角', () => {
     await freshOverview();
     const cardOne = cardOf(page.container, 'e1');
     const cardFour = cardOf(page.container, 'e4');
-    click(cardOne.querySelector('.ex-head'));
+    click(cardOne.querySelector('[data-card-head]'));
     expect(focusedOf(page.container)).toBe('e1');
     advance(FRAME * 4);
     expect(cardOne.dataset.expExpanded).toBe('true');
     expect(cardFour.dataset.expRecessed).toBe('true');
 
-    click(cardFour.querySelector('.ex-head'));
+    click(cardFour.querySelector('[data-card-head]'));
     expect(focusedOf(page.container)).toBe('e4');
     expect(cardOf(page.container, 'e4')).toBe(cardFour);
     expect(cardOf(page.container, 'e1')).toBe(cardOne);
@@ -129,7 +129,7 @@ describe('Overview 视角', () => {
   test('点击空白收起聚焦：聚焦标记与卡面同步收起', async () => {
     await freshOverview();
     const cardOne = cardOf(page.container, 'e1');
-    click(cardOne.querySelector('.ex-head'));
+    click(cardOne.querySelector('[data-card-head]'));
     advance(0.4);
     expect(cardOne.dataset.expExpanded).toBe('true');
     act(() => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
@@ -179,7 +179,7 @@ describe('Overview 视角', () => {
   test('刷新身份连续：同面板重渲染保留聚焦与卡片节点；经写入契约新增的事件入列', async () => {
     await freshOverview();
     const cardOne = cardOf(page.container, 'e1');
-    click(cardOne.querySelector('.ex-head'));
+    click(cardOne.querySelector('[data-card-head]'));
     advance(1);
     expect(focusedOf(page.container)).toBe('e1');
     await act(async () => {
@@ -197,16 +197,16 @@ describe('Overview 视角', () => {
     await freshOverview();
     const pane = page.container.querySelector('[data-module="tag-rail"]');
     click(pane);
-    expect(page.container.querySelector('.subview-title')?.textContent).toBe('今日已完成');
+    expect(page.container.querySelector('[data-view-title]')?.textContent).toBe('今日已完成');
     expect(detailIds(page.container)).toEqual(['e8', 'e0', 'e9']);
-    expect(page.container.querySelectorAll('.column-fall-layer').length).toBe(4, '详情出向层 + 三枚徽章下落层');
+    expect(page.container.querySelectorAll('[data-fall-layer]').length).toBe(4, '详情出向层 + 三枚徽章下落层');
     advance(0.12);
-    expect(page.container.querySelectorAll('.overview-detail .column-fall-layer').length).toBe(1, '徽章下落层先于淡变稳定移除，详情出向层在途');
+    expect(page.container.querySelectorAll('[data-fall-layer="detail"]').length).toBe(1, '徽章下落层先于淡变稳定移除，详情出向层在途');
     advance(1);
-    expect(page.container.querySelectorAll('.overview-detail .column-fall-layer').length).toBe(0, '出向捕获层稳定后移除');
+    expect(page.container.querySelectorAll('[data-fall-layer="detail"]').length).toBe(0, '出向捕获层稳定后移除');
     click(pane);
     advance(2);
-    expect(page.container.querySelectorAll('.column-fall-layer').length).toBe(0, '全部捕获层稳定后移除');
+    expect(page.container.querySelectorAll('[data-fall-layer]').length).toBe(0, '全部捕获层稳定后移除');
     expect(detailIds(page.container)).toEqual(['e1', 'e3', 'e4', 'e7b', 'e7', 'e6b', 'e6', 'event-r4:2026-12-04']);
   });
 
@@ -253,7 +253,7 @@ describe('Overview 视角', () => {
     const baseline = engineCounts(engine);
     await freshOverview();
     const cardOne = cardOf(page.container, 'e1');
-    click(cardOne.querySelector('.ex-head'));
+    click(cardOne.querySelector('[data-card-head]'));
     advance(0.2);
     click(page.container.querySelector('[data-module="tag-rail"]'));
     advance(0.3);

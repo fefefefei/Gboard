@@ -14,7 +14,6 @@ const mount = () => {
   const ref = createRef();
   const switched = [];
   const pane = document.createElement('div');
-  pane.className = 'view-pane';
   document.body.appendChild(pane);
   act(() => {
     root.render(<App
@@ -125,6 +124,6 @@ describe('App 组合根', () => {
     const button = document.querySelector('#btnOverdueToggle');
     expect(button.disabled).toBe(false);
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.querySelector('.overdue-badge-num')?.textContent).toBe('3');
+    expect(button.querySelector('[data-overdue-count]')?.textContent).toBe('3');
   });
 });
