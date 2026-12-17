@@ -140,8 +140,6 @@ describe('Perspective Dock 切片', () => {
   });
 });
 
-// —— 迁移自 stub-dom 套件 perspective-dock.test.mjs 的公开交互覆盖 ——
-
 describe('Perspective Dock 打断与幂等', () => {
   test('展开途中收起、收起途中重新呼出：同一句柄从当前状态反向，值与速度连续', async () => {
     await mountDock();

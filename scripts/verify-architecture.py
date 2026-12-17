@@ -212,11 +212,24 @@ EXPORT_FUNCTION = re.compile(r'\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w
 EXPORT_CONST = re.compile(r'\bexport\s+const\s+([A-Za-z_$][\w$]*)')
 
 ASSEMBLY_ROOT = 'WebUI/modules/app.js'
-# 根专属装配入口只允许在 app.js 调用；组件公开挂载函数（如 mountButton、
-# mountPerspectiveDock）可在组件内部复用。
+# 根专属装配入口只允许在 app.js 调用；组件级挂载只允许在其所属 React 组件与声明模块中调用。
 ASSEMBLY_CALL = re.compile(
-    r'\b(mountFocusCard|mountInitialViewLayer|connectOverview|connectEventEditor|'
+    r'\b(mountFocusCard|mountInitialViewLayer|connectDesktopBoardShell|connectOverview|connectEventEditor|'
     r'connectAppSettings|connectNativeState|connectInspector|connectViewHost)\s*\(')
+COMPONENT_MOUNT_OWNERS = {
+    'mountPerspectiveDock': {'WebUI/modules/perspective-dock.js', 'WebUI/src/components/PerspectiveDock.jsx'},
+    'mountTagPickerSection': {'WebUI/modules/tag-picker.js', 'WebUI/src/components/TagPicker.jsx'},
+    'mountScheduleFields': {'WebUI/modules/alert-switch.js', 'WebUI/src/components/AlertSwitch.jsx'},
+    'mountAnalogClock': {'WebUI/modules/analog-clock.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/AnalogClock.jsx'},
+    'mountButton': {'WebUI/modules/button.js', 'WebUI/src/components/BaseButton.jsx'},
+    'mountHoldConfirm': {'WebUI/modules/hold-confirm.js', 'WebUI/src/components/HoldConfirmation.jsx'},
+    'mountElasticSegmented': {'WebUI/modules/view-effects.js', 'WebUI/modules/segmented-control.js', 'WebUI/src/components/BaseSelection.jsx'},
+    'createNumberDial': {'WebUI/modules/number-dial.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/AnalogClock.jsx', 'WebUI/src/components/NumberDial.jsx'},
+    'mountGenie': {'WebUI/modules/magical-reveal.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/MagicalReveal.jsx'},
+    'mountGooSplit': {'WebUI/modules/magical-reveal.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/MagicalReveal.jsx'},
+}
+COMPONENT_MOUNT_CALL = re.compile(
+    r'\b(' + '|'.join(sorted(COMPONENT_MOUNT_OWNERS)) + r')\s*\(')
 
 DEV_DIRS = ('WebUI/src/dev-preview/', 'WebUI/dev/')
 COMPONENTS_DIR = 'WebUI/src/components/'
@@ -733,7 +746,7 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
                 'motion/react-frame-state', rel, f'{fn(line)}:requestAnimationFrame', line,
                 f'在 {fn(line)} 直接使用 requestAnimationFrame；帧泵由公共动效机制独占，请经 engine.onFrame 订阅'))
 
-    # deps/assembly-outside-root：装配入口只属于组合根 app.js；声明（function xxx(）不算调用。
+    # deps/assembly-outside-root：装配入口只属于组合根 app.js；组件级挂载只允许在其所属组件与声明模块调用。
     if rel != ASSEMBLY_ROOT:
         for m in ASSEMBLY_CALL.finditer(stripped):
             if stripped[max(0, m.start() - 10):m.start()].rstrip().endswith('function'):
@@ -741,8 +754,17 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
             line = line_of(starts, m.start())
             violations.append(Violation(
                 'deps/assembly-outside-root', rel, f'{fn(line)}:{m.group(1)}', line,
-                f'在 {fn(line)} 调用组合根专属装配入口 {m.group(1)}；装配只属于 WebUI/modules/app.js，'
-                '可复用的组件级挂载（如 mountButton）不受此限制'))
+                f'在 {fn(line)} 调用组合根专属装配入口 {m.group(1)}；装配只属于 WebUI/modules/app.js'))
+    for m in COMPONENT_MOUNT_CALL.finditer(stripped):
+        name = m.group(1)
+        if stripped[max(0, m.start() - 10):m.start()].rstrip().endswith('function'):
+            continue
+        if rel in COMPONENT_MOUNT_OWNERS[name]:
+            continue
+        line = line_of(starts, m.start())
+        violations.append(Violation(
+            'deps/assembly-outside-root', rel, f'{fn(line)}:{name}', line,
+            f'在 {fn(line)} 调用组件级挂载 {name}；该挂载只允许在其所属组件与声明模块内使用'))
 
     for m in CLIENT_EXECUTE.finditer(stripped):
         line = line_of(starts, m.start())
@@ -1305,12 +1327,29 @@ def self_test() -> bool:
         'WebUI/modules/overview.js': "import { mountInitialViewLayer } from './desktop-board.js';\nmountInitialViewLayer();\n",
     }, None, ['new violation: [deps/assembly-outside-root] WebUI/modules/overview.js',
               'mountInitialViewLayer'], 'assembly invalid (initial view layer outside root)')
-    # 可复用的组件级挂载（如 mountButton，React 切片复用生产实现）不在装配管制内。
+    # 组件级挂载只允许在所属 React 组件与声明模块内使用，不得在视图模块、工作台或无关组件调用。
     expect({
         'WebUI/modules/motion.js': 'export const engine = {};\n',
         'WebUI/modules/button.js': 'export function mountButton(el) { return el; }\n',
         'WebUI/src/components/BaseButton.jsx': "import { mountButton } from '../../modules/button.js';\nmountButton(el);\n",
-    }, None, [], 'assembly valid (reusable component-level mount outside root)')
+    }, None, [], 'assembly valid (owning component calls mountButton)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/perspective-dock.js': 'export function mountPerspectiveDock(deps) { return deps; }\n',
+        'WebUI/src/components/PerspectiveDock.jsx': "import { mountPerspectiveDock } from '../../modules/perspective-dock.js';\nmountPerspectiveDock({});\n",
+    }, None, [], 'assembly valid (owning component calls mountPerspectiveDock)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/perspective-dock.js': 'export function mountPerspectiveDock(deps) { return deps; }\n',
+        'WebUI/src/dev-preview/sliceStages.jsx': "import { mountPerspectiveDock } from '../../modules/perspective-dock.js';\nmountPerspectiveDock({});\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/src/dev-preview/sliceStages.jsx',
+              'mountPerspectiveDock'], 'assembly invalid (workbench calls component mount)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/button.js': 'export function mountButton(el) { return el; }\n',
+        'WebUI/src/components/Overview.jsx': "import { mountButton } from '../../modules/button.js';\nmountButton(el);\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/src/components/Overview.jsx',
+              'mountButton'], 'assembly invalid (unrelated component calls mountButton)')
 
     # workbench/display-copy：词表组件在规范路径之外声明、开发目录手搭生产 DOM 骨架为违规；
     # 规范路径声明与选择器字符串引用合法。

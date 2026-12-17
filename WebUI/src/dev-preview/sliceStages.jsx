@@ -6,7 +6,7 @@ import { simNow } from '../../modules/environment.js';
 import { createEventDraft } from '../../modules/event-draft.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
 import { engine, TOKENS } from '../../modules/motion.js';
-import { mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
+import { perspectiveDock } from '../../modules/perspective-dock.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { AlertSwitch } from '../components/AlertSwitch.jsx';
@@ -24,7 +24,7 @@ import { NumberDial } from '../components/NumberDial.jsx';
 import { OverdueBoard } from '../components/OverdueBoard.jsx';
 import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
 import { Overview } from '../components/Overview.jsx';
-import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
+import { PerspectiveDock, bindPerspectiveDock } from '../components/PerspectiveDock.jsx';
 import { Plans } from '../components/Plans.jsx';
 import { Tag } from '../components/Tag.jsx';
 import { TagPicker } from '../components/TagPicker.jsx';
@@ -1412,22 +1412,7 @@ function PerspectiveDockStage({ onResults, ref }) {
   const restoreProductionDock = async () => {
     const production = await loadProduction();
     const dockEl = document.getElementById('viewDock');
-    const baseIcons = dockEl?.querySelector('#viewBaseIcons');
-    if (!dockEl || !baseIcons) return;
-    mountPerspectiveDock({
-      switchWindowView: production.switchWindowView,
-      dom: {
-        dock: dockEl,
-        bg: dockEl.querySelector('#viewDockBg'),
-        mask: dockEl.querySelector('#viewDockMask'),
-        track: dockEl.querySelector('#viewDockTrack'),
-        baseIcons,
-        topIcons: dockEl.querySelector('#viewTopIcons'),
-        ind: dockEl.querySelector('#viewInd'),
-        buttons: [...baseIcons.children],
-        tops: [...(dockEl.querySelector('#viewTopIcons')?.children ?? [])]
-      }
-    });
+    if (dockEl) bindPerspectiveDock(dockEl, production.switchWindowView);
     switches.current = [];
   };
 

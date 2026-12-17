@@ -2,8 +2,27 @@ import { useLayoutEffect, useRef } from 'react';
 import { PERSPECTIVE_VIEWS, mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
 import styles from './PerspectiveDock.module.css';
 
-// Perspective Dock 切片：展开/收起、指示器与空闲收起运动完全复用生产 mountPerspectiveDock；
-// React 接管 index.html 的静态骨架与页签 DOM，模块经 dom 注入继续独占交互状态与逐帧写入。
+function bindPerspectiveDock(dock, switchWindowView) {
+  const baseIcons = dock?.querySelector('#viewBaseIcons');
+  const topIcons = dock?.querySelector('#viewTopIcons');
+  if (!dock || !baseIcons || !topIcons) return null;
+  return mountPerspectiveDock({
+    switchWindowView,
+    dom: {
+      dock,
+      bg: dock.querySelector('#viewDockBg'),
+      mask: dock.querySelector('#viewDockMask'),
+      track: dock.querySelector('#viewDockTrack'),
+      baseIcons,
+      topIcons,
+      ind: dock.querySelector('#viewInd'),
+      buttons: [...baseIcons.children],
+      tops: [...topIcons.children]
+    }
+  });
+}
+
+// 宿主骨架与页签由 React 承载，模块经 dom 注入独占交互状态与逐帧写入。
 function PerspectiveDock({ switchWindowView }) {
   const rootRef = useRef(null);
   const buttonsRef = useRef([]);
@@ -70,4 +89,4 @@ function PerspectiveDock({ switchWindowView }) {
   );
 }
 
-export { PerspectiveDock };
+export { PerspectiveDock, bindPerspectiveDock };

@@ -189,8 +189,7 @@ describe('Alert Switch 保存往返与打断', () => {
     expect(bell.getAttribute('aria-pressed')).toBe('true');
     expect(container.querySelector('.schedule-frequency').getAttribute('aria-checked')).toBe('false');
     const reopened = restored.snapshot();
-    // notifyRecurring 不入列：编辑既有 adhoc 提醒事件时草稿模型按 reminderLevel 投影循环提醒，
-    // 与新建草稿的初值不同——这是旧编辑器同款映射，属 #118 Event Editor 视角范围。
+    // 编辑既有 adhoc 提醒事件时，草稿模型按 reminderLevel 投影循环提醒，与新建草稿初值不同。
     for (const field of ['type', 'scheduled', 'dueDate', 'dueTime', 'notifyOnce', 'reminderDate', 'reminderTime', 'scheduleKind']) {
       expect(reopened[field]).toBe(before[field]);
     }
@@ -238,8 +237,6 @@ describe('Alert Switch 卸载释放', () => {
     expect(page).toBeNull();
   });
 });
-
-// —— 迁移自 stub-dom 套件 alert-switch-behavior.test.mjs 的公开交互覆盖 ——
 
 describe('Alert Switch 卡片往返与打断', () => {
   test('再次点击正在展开的卡片即收起：卡片隐藏、交互权关闭、展示层恢复', () => {
