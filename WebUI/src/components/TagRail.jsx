@@ -226,6 +226,7 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
   };
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: wraps scrollable rail viewport
     <div
       ref={paneRef}
       className={`${styles.pane} col-pane compressed`}

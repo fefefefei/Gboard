@@ -90,6 +90,36 @@ describe('Focus Card 聚焦契约', () => {
     expect(cardA.dataset.expRecessed).toBe('true');
   });
 
+  test('键盘 Enter 与 Space 切换卡片聚焦，退场卡片不可键盘激活', () => {
+    const focusEvents = [];
+    mountDeck({ onFocusChange: next => focusEvents.push(next) });
+    const headA = page.card('a').querySelector('[data-card-head]');
+    expect(headA.getAttribute('role')).toBe('button');
+    expect(headA.tabIndex).toBe(0);
+    expect(headA.getAttribute('aria-expanded')).toBe('false');
+
+    act(() => {
+      headA.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(focusEvents).toEqual(['a']);
+    expect(headA.getAttribute('aria-expanded')).toBe('true');
+
+    act(() => {
+      headA.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    });
+    expect(focusEvents).toEqual(['a', null]);
+    expect(headA.getAttribute('aria-expanded')).toBe('false');
+
+    page.render({ cards: BASE_CARDS, exitingIds: ['b'], onFocusChange: next => focusEvents.push(next) });
+    const headB = page.card('b').querySelector('[data-card-head]');
+    expect(headB.tabIndex).toBe(-1);
+    expect(headB.getAttribute('aria-disabled')).toBe('true');
+    act(() => {
+      headB.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(focusEvents).toEqual(['a', null]);
+  });
+
   test('重复点击当前卡片直接收起，收起途中重开保持卡片节点并最终展开', () => {
     mountDeck();
     const cardA = page.card('a');

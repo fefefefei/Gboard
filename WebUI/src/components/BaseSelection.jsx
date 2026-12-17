@@ -108,6 +108,7 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
   }
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: inline pill bar avoids native fieldset layout box
     <div
       ref={ref}
       role="group"

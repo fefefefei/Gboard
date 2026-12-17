@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { getTag } from '../../modules/tag.js';
 import { recordCardId, recordStateIcons, recordSecond } from '../../modules/record-components.js';
 import { FocusCard } from './FocusCard.jsx';
 import { Tag } from './Tag.jsx';
 
 const stateIcon = icon => (
-  // biome-ignore lint/a11y/useAriaPropsSupportedByRole: 与生产模板同形（span 状态图标 + aria-label），无障碍投影不在切片内变更
   <span
     key={icon.label}
+    role="img"
     className="card-state-icon"
     aria-label={icon.label}
     // biome-ignore lint/security/noDangerouslySetInnerHtml: 图标字符串来自仓库内 icons.js 单一来源，与生产模板同源注入
@@ -42,6 +42,7 @@ const EMPTY = [];
 // 记录分区：同一视角内多个列表共享唯一聚焦项，动作与退场经 FocusCard 公开契约编排。
 function RecordSections({ sections, context = 'overview', exitingIds = EMPTY, onExitSettled, onAction, onFocusChange }) {
   const [focusedId, setFocusedId] = useState(null);
+  const baseId = useId();
   const latest = useRef({});
   latest.current = { onFocusChange };
   const handleFocusChange = next => {
@@ -52,9 +53,10 @@ function RecordSections({ sections, context = 'overview', exitingIds = EMPTY, on
     if (!section.records.length) return null;
     const cards = section.records.map(record => ({ id: recordCardId(record), record, context: section.context ?? context }));
     const sectionExiting = exitingIds.filter(id => cards.some(card => card.id === id));
+    const headingId = `${baseId}-${section.key}`;
     return (
-      <section className="record-section" key={section.key}>
-        <h3>{section.label}</h3>
+      <section className="record-section" key={section.key} aria-labelledby={headingId}>
+        <h3 id={headingId}>{section.label}</h3>
         <FocusCard
           listKey={section.key}
           cards={cards}

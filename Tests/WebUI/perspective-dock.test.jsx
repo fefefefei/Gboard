@@ -57,9 +57,11 @@ afterEach(() => {
 });
 
 describe('Perspective Dock 切片', () => {
-  test('骨架接管：三个视角页签带 role=tab 与语义标签，初始收起宽度为目标宽', async () => {
+  test('骨架接管：三个视角页签带 role=tab 与语义标签，导航地标可达，初始收起宽度为目标宽', async () => {
     const baseline = engineCounts(engine);
     await mountDock();
+    expect(page.el().tagName).toBe('NAV');
+    expect(page.el().getAttribute('aria-label')).toBe('Perspective Dock');
     const tabs = [...page.el().querySelectorAll('[role="tab"]')];
     expect(tabs.map(tab => tab.getAttribute('aria-label'))).toEqual(['今日', '计划', '归档']);
     expect(page.el().querySelector('[role="tablist"]')).toBeTruthy();

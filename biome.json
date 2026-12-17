@@ -41,16 +41,6 @@
 					}
 				}
 			}
-		},
-		{
-			"includes": ["WebUI/src/**"],
-			"linter": {
-				"rules": {
-					"a11y": {
-						"useSemanticElements": "off"
-					}
-				}
-			}
 		}
 	]
 }

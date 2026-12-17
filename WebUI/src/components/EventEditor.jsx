@@ -162,6 +162,7 @@ function EventEditor({ draft, onSave }) {
                   event.currentTarget.hidden = true;
                 }}
               />
+              {/* biome-ignore lint/a11y/useSemanticElements: renders block markdown with clickable links inside preview */}
               <div
                 className="field-textarea markdown-note"
                 id="edNotePreview"

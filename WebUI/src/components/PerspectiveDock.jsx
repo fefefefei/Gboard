@@ -32,9 +32,7 @@ function PerspectiveDock({ switchWindowView }) {
   }, []);
 
   return (
-    // aria-label 与生产 index.html 的 dock 骨架逐字一致；div 容器角色不承载 label 是旧骨架现状。
-    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: 保持旧骨架语义零变化
-    <div ref={rootRef} id="viewDock" className={`${styles.dock} view-dock`} data-module="perspective-dock" aria-label="Perspective Dock">
+    <nav ref={rootRef} id="viewDock" className={`${styles.dock} view-dock`} data-module="perspective-dock" aria-label="Perspective Dock">
       <div id="viewDockBg" className="view-dock-bg" />
       <div id="viewDockMask" className="view-dock-mask">
         <div id="viewDockTrack" className="view-dock-track">
@@ -68,7 +66,7 @@ function PerspectiveDock({ switchWindowView }) {
           </div>
         </div>
       </div>
-    </div>
+    </nav>
   );
 }
 

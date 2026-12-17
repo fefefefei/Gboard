@@ -317,6 +317,13 @@ function FocusCard({
     propsRef.current.onFocusChange?.(next);
   };
 
+  const handleHeadKeyDown = (id, event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target.closest('a, button, input, textarea, [role="button"]') !== event.currentTarget) return;
+    event.preventDefault();
+    handleHeadClick(id, event);
+  };
+
   const measureInput = cards.map(card => (card.divider ? card : { ...card, baseH: card.baseH ?? CARD_HEIGHT }));
   const layout = layoutHomes(measureInput, exitingIds, { width: width || measuredWidth, compressed });
 
@@ -333,11 +340,10 @@ function FocusCard({
         if (card.divider) {
           const y = layout.homes.get(card.id)?.y ?? 0;
           return (
-            <div
+            <hr
               key={card.id}
               className="tier-divider"
               style={{ transform: `translateY(${y}px)` }}
-              role="separator"
               data-card-divider=""
             />
           );
@@ -379,8 +385,12 @@ function FocusCard({
               record={record}
               context={card.context ?? 'overview'}
               headProps={{
+                role: 'button',
+                tabIndex: exiting ? -1 : 0,
                 'aria-expanded': focused,
-                onClick: event => handleHeadClick(card.id, event)
+                'aria-disabled': exiting || undefined,
+                onClick: event => handleHeadClick(card.id, event),
+                onKeyDown: event => handleHeadKeyDown(card.id, event)
               }}
             />
             <div className="ex-more" data-card-actions="">
