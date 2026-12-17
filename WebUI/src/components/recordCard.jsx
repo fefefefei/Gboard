@@ -15,7 +15,6 @@ const stateIcon = icon => (
   />
 );
 
-// 卡片头部：徽章（生产 Tag）+ 标题 + 状态图标 + 时刻行；时刻与备注摘要来自记录领域层。
 function RecordCardHead({ record, context = 'overview', headProps }) {
   const second = recordSecond(record, context);
   const icons = recordStateIcons(record);
@@ -39,7 +38,6 @@ function RecordCardHead({ record, context = 'overview', headProps }) {
 
 const EMPTY = [];
 
-// 记录分区：同一视角内多个列表共享唯一聚焦项，动作与退场经 FocusCard 公开契约编排。
 function RecordSections({ sections, context = 'overview', exitingIds = EMPTY, onExitSettled, onAction, onFocusChange }) {
   const [focusedId, setFocusedId] = useState(null);
   const baseId = useId();

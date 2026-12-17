@@ -6,7 +6,6 @@ import { getTag } from '../../modules/tag.js';
 import { Tag } from './Tag.jsx';
 import styles from './TagRail.module.css';
 
-// Tag Rail 切片：Overview 左栏互补状态轨，按压回弹与离场提交走共享引擎句柄结果契約。
 function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettled, ref }) {
   const paneRef = useRef(null);
   const scrollerRef = useRef(null);
@@ -42,7 +41,7 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
       const el = refs.current.get(row.id);
       if (!el) continue;
       el.style.transform = `translateY(${row.y.x.toFixed(5)}px)`;
-      // 视口不可测量（替身宿主 clientHeight 0）时无可淡化边缘，按不淡化处理
+      // 视口高度为 0 时无可淡化边缘，按不淡化处理
       const edgeFade = metrics && metrics.height > 0
         ? railBadgeOpacity(metrics.listTop + row.y.x + row.baseH / 2, metrics.height, metrics.badgeSize)
         : 1;
@@ -120,7 +119,6 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
         };
         rows.set(card.id, row);
         if (!railExiting) {
-          // 换栏与栏内新增的卡片自视口下缘入场：起点与速度携带与生产 registerContainer 同构
           const startY = Math.max(homeY + row.baseH, (scroller?.clientHeight ?? 0) + (scroller?.scrollTop ?? 0));
           const carryV = !engine.reduceMotion ? -Math.max(450, (startY - homeY) * 5) : undefined;
           if (row.y.t !== homeY || carryV) trackRail(row, 'y', homeY, carryV !== undefined ? { velocity: carryV } : undefined);
@@ -146,7 +144,6 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
   // biome-ignore lint/correctness/useExhaustiveDependencies: 帧泵挂载一次，读数全部经 ref 直写
   useEffect(() => {
     const off = engine.onFrame(() => {
-      // 到位反向冲量（生产 frameRender railArriving 同构）：新卡到位时上推最近三张先行卡
       for (const row of rowsRef.current.values()) {
         if (row.arriving && row.y.x <= row.y.t) {
           row.arriving = false;
@@ -178,7 +175,6 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
     };
   }, []);
 
-  // 换栏下落层的取材接口：宿主编排（生产 switchColumns 移植）在重渲染前捕获旧栏徽章落点。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 读数全部经 ref 直写，挂载期稳定
   useImperativeHandle(ref, () => ({
     get pane() { return paneRef.current; },
@@ -190,7 +186,7 @@ function TagRail({ railKey, label, cards, exitingIds = [], onToggle, onExitSettl
       return rows.map((row, idx) => {
         const top = row.y.x + metrics.listTop;
         const center = top + row.baseH / 2;
-        // 视口不可测量（替身宿主 clientHeight 0）时无可淡化边缘，按不淡化处理
+        // 视口高度为 0 时无可淡化边缘，按不淡化处理
         const opacity = metrics.height > 0 ? railBadgeOpacity(center, metrics.height, metrics.badgeSize) : 1;
         return {
           el: refs.current.get(row.id),

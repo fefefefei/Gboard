@@ -2,7 +2,6 @@ import { EVENT_TYPES, ICONS } from './icons.js';
 import { formatCountdown, formatEventTime, weekdayNames } from './calendar.js';
 import { escapeHtml, renderEventNote } from './event-note.js';
 
-// 状态图标集合（循环/定时/通知）。
 function recordStateIcons(record) {
   const icons = [];
   if (record.schedule || record.kind === 'scheduled') {
@@ -30,7 +29,6 @@ function noteSummary(note) {
   return '';
 }
 
-// 卡片时刻行内容：时刻由领域字段派生，备注摘要只取首块的内联片段。
 function recordSecond(record, context = 'overview') {
   const isRule = Boolean(record.schedule);
   const time = isRule
@@ -43,7 +41,6 @@ function recordSecond(record, context = 'overview') {
 
 const recordCardId = record => `${record.schedule ? 'rule:' : ''}${record.id}`;
 
-// 卡片动作集合的唯一定义：组件渲染与手势绑定都读取同一描述。
 function recordActions(record, context = 'overview', confettiColor = null) {
   if (!record) return [];
   const isRule = Boolean(record.schedule);

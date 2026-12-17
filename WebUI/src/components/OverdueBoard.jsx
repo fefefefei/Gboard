@@ -6,7 +6,6 @@ import styles from './OverdueBoard.module.css';
 
 const EMPTY = [];
 
-// Overdue Board 切片：逾期列表复用 Focus Card 的聚焦/退场/动作契约，完成旧项进入归档箱历史。
 function OverdueBoard({ records, exitingIds = EMPTY, onExitSettled, onAction, onFocusChange, onTeardown }) {
   const scrollerRef = useRef(null);
   const teardownRef = useRef(onTeardown);

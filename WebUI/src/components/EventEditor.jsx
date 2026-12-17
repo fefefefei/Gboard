@@ -10,8 +10,7 @@ import styles from './EventEditor.module.css';
 
 const eventTypeOptions = Object.entries(EVENT_TYPES).map(([key, { label, icon }]) => ({ key, label, icon }));
 
-// 保存按钮是生产 Base Button 切片；局部 busy 只重渲染按钮自身，
-// 不触碰由 Tag Picker / Alert Switch 命令式编排的相邻 DOM。
+// 独立控制保存忙态，避免重渲染由 TagPicker / AlertSwitch 编排的相邻 DOM。
 function SaveControl({ form, ref }) {
   const [busy, setBusy] = useState(false);
   useImperativeHandle(ref, () => ({
@@ -32,10 +31,6 @@ function SaveControl({ form, ref }) {
   );
 }
 
-// Event Editor 切片：标题、Markdown 备注、类型切换、保存入口与底栏槽位由 React 承载；
-// 标签与排期复用生产切片（Tag Picker / Alert Switch）。写入契约仍由祖先 event-editor.js 编排，组件只
-// 通过 setBusy/showError 接收提交状态。命令式子组件由稳定父节点承载，提交态变化不会
-// 重渲染或重建 Tag Picker / Alert Switch。
 function EventEditor({ draft, onSave }) {
   const d = draft.snapshot();
   const isNew = !d.eventId && !d.ruleId;

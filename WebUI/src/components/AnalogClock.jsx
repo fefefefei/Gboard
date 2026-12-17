@@ -6,9 +6,6 @@ import styles from './AnalogClock.module.css';
 
 const TICKS = Array.from({ length: 12 }, (_, index) => index * 30);
 
-// Analog Clock 切片：表盘骨架由 React 承载，指针角度、全天↔时刻读数滑动与拖拽步进
-// 状态机完全复用生产 mountAnalogClock；clock 核心由业务层创建并经 onChange 回写真源，
-// dial 未提供时按生产同款 createNumberDial 自建并随挂载释放。
 function AnalogClock({ clock, dial = null, allowAllDay = true }) {
   const ref = useRef(null);
 

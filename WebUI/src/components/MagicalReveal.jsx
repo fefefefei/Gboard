@@ -4,8 +4,6 @@ import { mountGenie, mountGooSplit } from '../../modules/magical-reveal.js';
 import { ICONS } from '../../modules/icons.js';
 import styles from './MagicalReveal.module.css';
 
-// 复用生产 mountGooSplit 与 mountGenie：goo 分离与 genie 变形的运动状态由共享机制独占，
-// 揭示飞行是一条 magicalReveal 句柄；每帧经节点引用写卡片呈现与交互权，React 只渲染目标态。
 function MagicalReveal({
   open = false,
   onOpenChange,

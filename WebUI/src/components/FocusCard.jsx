@@ -29,8 +29,6 @@ const buttonAttrs = action => ({
   ...(action.extraAttr ? { [action.extraAttr]: '' } : {})
 });
 
-// 复用共享 engine 弹簧句柄，每帧经节点引用写入 transform/opacity/宽度/高度；React 只在
-// 卡片集合、焦点、退场与布局档位变化时渲染。
 function FocusCard({
   cards,
   exitingIds = EMPTY,
@@ -104,7 +102,6 @@ function FocusCard({
   }, []);
 
   useLayoutEffect(() => {
-    // 依赖转换终态的后续行为只由当前转换的 completed 结果触发，superseded/cancelled/disposed 一律忽略。
     const trackHandle = (row, prop, target, opts) => {
       const handle = row[prop];
       if (handle.t === target && !handle.active && !opts?.velocity) {
@@ -209,7 +206,6 @@ function FocusCard({
     checkExit();
   }, [cards, exitingIds, currentFocusedId, focusedId, width, measuredWidth, compressed, renderRows, checkExit]);
 
-  // Hold 手势复用生产 bindHoldConfirmBtn，编辑/恢复按钮由宿主动作上抛；新卡绑一次、随行销毁。
   useLayoutEffect(() => {
     for (const card of cards) {
       const el = refs.current.get(card.id);
@@ -260,7 +256,6 @@ function FocusCard({
     };
   }, [renderRows]);
 
-  // 容器宽度是布局档位的测量输入：宿主未给 width 时经 ResizeObserver 自测（跨档重排）。
   useEffect(() => {
     if (width || typeof ResizeObserver !== 'function') return undefined;
     const observer = new ResizeObserver(() => {
@@ -271,7 +266,6 @@ function FocusCard({
     return () => observer.disconnect();
   }, [width]);
 
-  // 点击空白收起与生产组合根同语义：聚焦态存在且点击目标不在任何卡片内时收起。
   useEffect(() => {
     const onDocClick = event => {
       if (!propsRef.current.focusedId) return;
@@ -283,7 +277,6 @@ function FocusCard({
     return () => document.removeEventListener('click', onDocClick);
   }, []);
 
-  // 聚焦滚动定位与生产 setFocused 一致：需要时滚动到卡底/卡顶（reduceMotion 走 auto）。
   useLayoutEffect(() => {
     if (!effectiveFocused) return;
     const el = refs.current.get(effectiveFocused);
@@ -299,7 +292,6 @@ function FocusCard({
     }
   }, [effectiveFocused]);
 
-  // 受控收起：供宿主换栏前收起与外部状态对齐。
   useImperativeHandle(ref, () => ({
     collapse() {
       const { currentFocusedId: previous, isControlled: controlled } = propsRef.current;

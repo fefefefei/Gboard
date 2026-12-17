@@ -17,7 +17,6 @@ const VIEW_COMPONENTS = {
   settings: AppSettings
 };
 
-// 单一 React 组合根拥有全部视角；desktop-board 只管理视角层运动与状态，具体视角经 portal 落到对应面板。
 function App({ actions, switchWindowView, ref }) {
   const [views, setViews] = useState(() => new Map());
   const [shell, setShell] = useState({

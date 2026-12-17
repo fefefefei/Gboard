@@ -4,8 +4,6 @@ import { createSegmentedCore } from '../../modules/segmented-control.js';
 import { mountElasticSegmented } from '../../modules/view-effects.js';
 import styles from './BaseSelection.module.css';
 
-// 互斥选择组：选择状态机复用生产 createSegmentedCore，弹性指示器复用生产 mountElasticSegmented；
-// React 只拥有选项 DOM 与 aria 投影，重复同步相同状态由机制内部幂等。
 function BaseSelection({ kind = 'group', label = '', options = [], value, variant = '', onSelect }) {
   const ref = useRef(null);
   const elasticRef = useRef(null);
@@ -44,8 +42,6 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
     elasticRef.current?.sync(false);
   }, [value]);
 
-  // 最新选择立即接受为目标：aria/选中类同步直写，
-  // React 状态随后对齐同一真源；业务回调恰一次，快速反向以真源引用即时可读。
   const choose = key => {
     const core = coreRef.current;
     const groupEl = ref.current;

@@ -13,9 +13,7 @@ const recorderCapture = event => {
   return [modifiers, event.code === 'Space' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key].filter(Boolean).join(' ');
 };
 
-// App Settings 切片：设置骨架由 React 承载，偏好分段直接复用生产 Base Selection，
-// 快捷键录制沿用生产 stopRecording 的命令式投影（外部 hotkeyCaptureDidCancel 事件也
-// 直写该按钮 DOM，录制态不进 React 状态），按钮点击语义与旧模板逐条对应。
+// 快捷键录制态由 stopRecording 直写 DOM，避免重渲染丢失原生捕获会话。
 function AppSettings({
   hotkey,
   permissionLabel,

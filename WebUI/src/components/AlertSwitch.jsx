@@ -27,9 +27,7 @@ const bellButton = id => (
   <button type="button" className="sym-btn md bell-btn schedule-anchor" id={id} aria-label="提醒" title="提醒" aria-pressed="false" />
 );
 
-// Alert Switch 切片：底栏骨架由 React 承载；模式行交叉淡化、排期卡 genie 飞行、铃铛
-// 碰撞物理与卡片内容（日历/表盘）全部复用生产 mountScheduleFields，运动由共享机制独占。
-// 骨架按编辑器打开时的草稿类型渲染一次，类型切换经 syncMode 驱动行交叉，与旧模板一致。
+// 骨架按编辑器打开时的草稿类型渲染一次，切换时由 syncMode 驱动行交叉淡化。
 function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
   const ref = useRef(null);
   const latest = useRef({});

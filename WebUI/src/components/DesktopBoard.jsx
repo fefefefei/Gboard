@@ -9,7 +9,6 @@ const iconHtml = html => (
   <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />
 );
 
-// Desktop Board 外壳与顶栏工具直接由 React 组合，视角层只管理面板的运动与替换。
 function DesktopBoard({ switchWindowView, activeView, overdue, onOverdue, onNew, onSettings, embedded = false }) {
   const content = (
     <>

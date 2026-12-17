@@ -12,7 +12,6 @@ const reducedVelocity = (handle, target) => {
   return handle.x === target ? 0 : handle.x < target ? Math.min(handle.v, limit) : Math.max(handle.v, limit);
 };
 
-// Overview 切片：双栏互补，换栏编排的捕获层、入向淡变与徽章下落全部由共享引擎句柄驱动。
 function Overview({
   activeCol,
   railKey,
@@ -198,7 +197,6 @@ function Overview({
     });
   };
 
-  // 出向捕获层与徽章下落层的逐帧样式写入；完成后的移除与释放由转换 completed 回调负责。
   useEffect(() => {
     const off = engine.onFrame(() => {
       for (const [el, motion] of detailFadesRef.current) {

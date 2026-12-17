@@ -3,7 +3,6 @@ import { bindScrollEdgeFade } from '../../modules/view-effects.js';
 import { RecordSections } from './recordCard.jsx';
 import styles from './Plans.module.css';
 
-// Plans 切片：循环计划与未来事项分区由 React 承载，卡片聚焦/退场/动作统一走 Focus Card。
 function Plans({ sections, exitingIds, onExitSettled, onAction, onFocusChange, onTeardown }) {
   const scrollerRef = useRef(null);
   const teardownRef = useRef(onTeardown);

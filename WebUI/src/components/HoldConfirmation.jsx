@@ -10,10 +10,6 @@ const RING = {
 const ICON_BY_VARIANT = { danger: ICONS.trash, archive: ICONS.archive, complete: ICONS.check };
 const variantClass = variant => (variant === 'danger' ? ' danger' : variant === 'archive' ? ' archive' : '');
 
-// Hold Confirmation 切片：阈值计时、进度运动与确认礼花完全复用生产 mountHoldConfirm，
-// React 只拥有按钮 DOM 与 aria 投影；达到阈值立即经 onConfirm 提交，不经过组件状态。
-// 自挂载模式（传入 onConfirm/onFeedbackEnd）内部绑定生产机制；DOM-only 模式（不传回调）
-// 供宿主把生产 bindHoldConfirmBtn 绑到按钮上，确认会话仍归宿主所有。
 function HoldConfirmation({
   variant = 'complete',
   size = 'lg',

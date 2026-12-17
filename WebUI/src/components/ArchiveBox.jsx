@@ -6,7 +6,6 @@ import styles from './ArchiveBox.module.css';
 
 const EMPTY = [];
 
-// Archive Box 切片：分区骨架与卡片复用 Focus Card，整箱清理由生产 Hold Confirmation 承载。
 function ArchiveBox({
   sections,
   exitingIds = EMPTY,

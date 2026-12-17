@@ -22,7 +22,6 @@ function bindPerspectiveDock(dock, switchWindowView) {
   });
 }
 
-// 宿主骨架与页签由 React 承载，模块经 dom 注入独占交互状态与逐帧写入。
 function PerspectiveDock({ switchWindowView }) {
   const rootRef = useRef(null);
   const buttonsRef = useRef([]);

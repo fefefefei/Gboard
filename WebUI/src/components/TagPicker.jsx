@@ -4,8 +4,6 @@ import { ui } from '../../modules/state.js';
 import { mountTagPickerSection, TAG_PICKER } from '../../modules/tag-picker.js';
 import styles from './TagPicker.module.css';
 
-// Tag Picker 切片：标签轨骨架（轨道与新建入口）由 React 承载；标签球装配、环形重排、
-// 拖拽删除与编辑手势全部复用生产 mountTagPickerSection，运动句柄由共享机制独占。
 function TagPicker({ draft }) {
   const zoneRef = useRef(null);
 
