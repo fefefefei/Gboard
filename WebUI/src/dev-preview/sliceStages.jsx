@@ -2743,6 +2743,7 @@ function EventEditorStage({ onResults, ref }) {
   const runSaveValidation = async () => {
     pauseClock();
     await reset();
+    setInput(get('#edTitle'), '');
     submit();
     const invalid = {
       message: get('#editorError')?.textContent,
