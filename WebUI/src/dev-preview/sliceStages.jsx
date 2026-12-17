@@ -20,6 +20,7 @@ import { MagicalReveal } from '../components/MagicalReveal.jsx';
 import { NumberDial } from '../components/NumberDial.jsx';
 import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
 import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
+import { Plans } from '../components/Plans.jsx';
 import { mountTagSlot, Tag } from '../components/Tag.jsx';
 import { TagPicker } from '../components/TagPicker.jsx';
 import { TagRail } from '../components/TagRail.jsx';
@@ -2481,6 +2482,104 @@ function ArchiveBoxStage({ onResults, ref }) {
   );
 }
 
+function PlansStage({ onResults, ref }) {
+  const rootRef = useRef(null);
+  const [mounted, setMounted] = useState(true);
+  const [remountKey, setRemountKey] = useState(0);
+  const harness = useStageHarness({ schema: 'gboard-workbench-plans/1', component: 'Plans', onResults });
+  const RULES = [
+    { id: 'staged-rule', title: '每日拉伸', schedule: { kind: 'daily', time: '07:30' }, status: 'active', tagId: 'health' },
+    { id: 'staged-rule-weekly', title: '每周复盘', schedule: { kind: 'weekly', weekdays: [1], time: '20:00' }, status: 'active', tagId: 'work' }
+  ];
+  const FUTURE = [{ id: 'staged-future', title: '预约牙科复查', scheduledAt: '2026-12-25T10:00:00', status: 'open', tagId: 'default' }];
+
+  const reset = async () => {
+    flushSync(() => {
+      setMounted(true);
+      setRemountKey(key => key + 1);
+    });
+    await nextTick();
+    harness.renderCount.current = 0;
+  };
+  const clickHead = async cardId => {
+    rootRef.current.querySelector(`[data-card-id="${cardId}"] .ex-head`)
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await nextTick();
+  };
+
+  const runSections = async () => {
+    pauseClock();
+    await reset();
+    const metrics = {
+      sections: [...rootRef.current.querySelectorAll('.record-section h3')].map(node => node.textContent),
+      ruleCards: [...rootRef.current.querySelectorAll('[data-list="rules"] .ex-card')].map(card => card.dataset.cardId),
+      disableLabel: rootRef.current.querySelector('[data-list="rules"] [data-hold-archive] button')?.getAttribute('aria-label'),
+      futureLabel: rootRef.current.querySelector('[data-list="future"] [data-hold-archive] button')?.getAttribute('aria-label'),
+      editButtons: rootRef.current.querySelectorAll('[data-edit-event]').length
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runFocus = async () => {
+    pauseClock();
+    await reset();
+    await clickHead('rule:staged-rule');
+    for (let i = 0; i < 60; i += 1) frame();
+    const metrics = {
+      expanded: rootRef.current.querySelector('[data-card-id="rule:staged-rule"]').classList.contains('expanded'),
+      recessed: rootRef.current.querySelector('[data-card-id="rule:staged-rule-weekly"]').classList.contains('recessed'),
+      actionsShown: Number(rootRef.current.querySelector('[data-card-id="rule:staged-rule"] [data-card-actions], [data-card-id="rule:staged-rule"] .ex-more')?.style.opacity ?? 0) > 0.25
+    };
+    await reset();
+    return metrics;
+  };
+
+  const runCleanup = async () => {
+    pauseClock();
+    await reset();
+    await clickHead('rule:staged-rule');
+    frame();
+    const before = engineCounts(engine);
+    flushSync(() => setMounted(false));
+    await nextTick();
+    engine.advance(0.2);
+    const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
+    flushSync(() => setMounted(true));
+    await nextTick();
+    return metrics;
+  };
+
+  const runCases = async () => ({
+    'section-render': await runSections(),
+    'focus-expansion': await runFocus(),
+    'unmount-cleanup': await runCleanup()
+  });
+
+  useImperativeHandle(ref, () => ({ runAll: () => harness.runAll({ reset, cases: runCases }) }));
+
+  return (
+    <div className="wb-stage" data-wb-stage="plans" ref={rootRef}>
+      <div className="wb-demo">
+        {mounted ? (
+          <Profiler id="plans" onRender={harness.onRender}>
+            <Plans
+              key={remountKey}
+              sections={[
+                { key: 'rules', label: '循环计划', records: RULES },
+                { key: 'future', label: '未来事项', records: FUTURE }
+              ]}
+            />
+          </Profiler>
+        ) : (
+          <span className="wb-muted">组件已卸载</span>
+        )}
+      </div>
+      {harness.results ? <pre className="wb-results" data-wb-results="">{JSON.stringify(harness.results, null, 2)}</pre> : null}
+    </div>
+  );
+}
+
 // 清单 source:react 的词条在此登记舞台；registry.json 与 REACT_STAGES 的键由组件测试钉住一致。
 const REACT_STAGES = {
   'base-button': BaseButtonStage,
@@ -2499,7 +2598,8 @@ const REACT_STAGES = {
   'alert-switch': AlertSwitchStage,
   'tag-picker': TagPickerStage,
   'app-settings': AppSettingsStage,
-  'archive-box': ArchiveBoxStage
+  'archive-box': ArchiveBoxStage,
+  plans: PlansStage
 };
 
 export {
@@ -2517,6 +2617,7 @@ export {
   NumberDialStage,
   OverdueTriggerStage,
   PerspectiveDockStage,
+  PlansStage,
   pauseClock,
   REACT_STAGES,
   restoreClock,
