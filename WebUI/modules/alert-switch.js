@@ -1,14 +1,14 @@
-import { mountGenie, mountGooSplit } from './magical-reveal.js';
-import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
-import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
-import { TOKENS, clamp, engine, f2 } from './motion.js';
-import { syncTransient, viewDisposers } from './view-effects.js';
-import { createAnalogClock, renderAnalogClock, mountAnalogClock } from './analog-clock.js';
-import { mountScheduleCalendarPanel } from './schedule-calendar.js';
-import { createNumberDial } from './number-dial.js';
+import { createAnalogClock, mountAnalogClock, renderAnalogClock } from './analog-clock.js';
+import { mountBellButton } from './bell-button.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
-import { mountBellButton } from './bell-button.js';
+import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
+import { mountGenie, mountGooSplit } from './magical-reveal.js';
+import { clamp, engine, f2, TOKENS } from './motion.js';
+import { createNumberDial } from './number-dial.js';
+import { mountScheduleCalendarPanel } from './schedule-calendar.js';
+import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
+import { syncTransient, viewDisposers } from './view-effects.js';
 
 function renderScheduleFields(d) {
   const pull = (card, label) => `
@@ -95,11 +95,14 @@ function mountScheduleCalendar(button, initial, motion) {
 
   draw();
   const offFrame = motion.onFrame(draw);
-  viewDisposers.push(() => {
-    offFrame();
-    handle.release();
-  });
-  return on => { handle.retarget(Number(on)); };
+  // 释放入口随返回值上交：视角 disposers 与 React 切片卸载共用同一条释放路径
+  return {
+    set(on) { handle.retarget(Number(on)); },
+    dispose() {
+      offFrame();
+      handle.release();
+    }
+  };
 }
 
 const SCHEDULE_PAGES = { date: { label: '日期' }, time: { label: '时刻' } };
@@ -462,7 +465,11 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   };
   document.addEventListener('click', onOutsideClick);
   card.addEventListener('click', e => e.stopPropagation());
-  viewDisposers.push(() => {
+  // 释放幂等：视角切换（viewDisposers）与 React 切片卸载可能各触发一次
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     if (flight) {
       flight.handle.release();
       flight = null;
@@ -470,18 +477,21 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     modeHandle.release();
     genie?.dispose();
     [splitDue, splitReminder, splitRecurring, splitWeek].forEach(split => split?.dispose());
+    setCalendar.dispose();
+    frequencySwitch?.dispose();
     offFlights();
     offMode();
     offWeek();
     releaseCardDom();
     disposeCardContent();
     document.removeEventListener('click', onOutsideClick);
-  });
+  };
+  viewDisposers.push(dispose);
 
   function sync(immediateSplits = false) {
     calendar.classList.toggle('on', d.scheduled);
     calendar.setAttribute('aria-pressed', String(d.scheduled));
-    setCalendar(d.scheduled);
+    setCalendar.set(d.scheduled);
     splitDue(d.scheduled, immediateSplits);
     bellOnce.disabled = !d.scheduled;
     bellOnce.setAttribute('aria-pressed', String(d.notifyOnce));
@@ -548,6 +558,7 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
 
   sync(true);
   return {
+    dispose,
     syncMode() {
       d = draft.snapshot();
       closeCard(false);
@@ -569,4 +580,4 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   };
 }
 
-export { renderScheduleFields, mountScheduleFields };
+export { mountScheduleFields, renderScheduleFields };
