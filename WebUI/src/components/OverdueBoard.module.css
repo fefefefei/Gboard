@@ -1,1 +1,11 @@
-/* Overdue Board 沿用记录视图的共享列表与标题布局。 */
+.view {
+  min-width: 0;
+}
+
+:global([data-module="overdue-board"] .subview-head) {
+  padding: 5px 11px;
+}
+
+:global(.overdue-title) {
+  color: var(--text);
+}

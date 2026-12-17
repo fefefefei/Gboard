@@ -6,16 +6,14 @@ export function loadProduction() {
   productionPromise ??= Promise.all([
     import('../../modules/desktop-board.js'),
     import('../../modules/event-editor.js'),
-    import('../../modules/focus-card.js'),
     import('../../modules/perspective-dock.js'),
     import('../../modules/state.js'),
     import('../../modules/motion.js'),
     import('../../modules/app-settings.js')
-  ]).then(([board, editor, focus, dock, state, motion, settings]) => ({
+  ]).then(([board, editor, dock, state, motion, settings]) => ({
     boardWindow: board.boardWindow,
     switchWindowView: board.switchWindowView,
     openUnifiedEditor: editor.openUnifiedEditor,
-    focusDeck: focus.focusDeck,
     perspectiveDock: dock.perspectiveDock,
     ui: state.ui,
     engine: motion.engine,
@@ -70,9 +68,9 @@ export const HOST_SCENES = {
   },
   async editor(production) {
     if (production.ui.view === 'editor') {
-      // 同视角切换是空操作：先回概览再进编辑器，强制重建编辑器 DOM，重置排期卡层等在途状态。
+      // 同视角切换是空操作：先回概览等退场完成再重开编辑器，重置排期卡层等在途状态。
       production.switchWindowView('overview');
-      await nextTick();
+      await settleMotion(production.engine);
     }
     production.openUnifiedEditor();
   },
@@ -120,7 +118,7 @@ export async function runHostScene(name) {
 export function showHost(visible) {
   return loadProduction().then(production => {
     production.boardWindow.hidden = !visible;
-    if (visible) production.focusDeck.remeasureTargets();
+    if (visible) window.dispatchEvent(new Event('resize'));
   });
 }
 

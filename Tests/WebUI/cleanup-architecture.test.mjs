@@ -59,9 +59,9 @@ test('生产 WebUI 只有一个 React 根，组件不再各自创建根', () => 
   assert.deepEqual(roots, ['WebUI/modules/app.js']);
 });
 
-test('Component Workbench 只展示 React 生产实现，不保留旧模块对照页签', () => {
+test('Component Workbench 标注如实对应承载身份，不保留旧模块对照页签', () => {
   const registry = JSON.parse(source(join(webui, 'src/dev-preview/registry.json')));
-  assert.deepEqual([...new Set(registry.map(entry => entry.source))].sort(), ['react', 'tooling']);
+  assert.deepEqual([...new Set(registry.map(entry => entry.source))].sort(), ['host', 'module', 'react', 'tooling']);
   const workbench = source(join(webui, 'src/dev-preview/workbench.jsx'));
   assert.doesNotMatch(workbench, /生产宿主中的旧模块|setStageChoice/);
 });

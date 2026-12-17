@@ -69,6 +69,7 @@ RULE_DESCRIPTIONS = {
     'deps/assembly-outside-root': '组合根专属的装配入口在 app.js 之外被调用（可复用的组件级挂载如 mountButton 不在管制内）',
     'workbench/display-copy': '术语组件在规范路径之外声明，或开发目录手搭生产 DOM 骨架（data-module 字面量）',
     'workbench/term-mismatch': 'registry.json 清单与 GLOSSARY.md 的术语写法、所属 section 或出现顺序不一致',
+    'workbench/source-truth': 'registry.json 的 source 标注与模块承载身份不一致（React 组件/领域模块/原生宿主/工具）',
     'deps/swift-framework-boundary': 'Swift 模块导入了超出目录边界的框架或引用了越界符号',
     'bridge/execute-bypass': '业务模块绕过 nativeCommand 包装直接调用 client.execute',
     'contracts/motion-contract-coverage': '采用公共动效接口的模块缺少共享动效契约测试套件',
@@ -85,6 +86,7 @@ JS_LAYER_RANK = {
     'WebUI/modules/view-effects.js': 1,
     'WebUI/modules/glass-edge.js': 1,
     'WebUI/modules/state.js': 2,
+    'WebUI/modules/focus-gate.js': 2,
     'WebUI/modules/environment.js': 2,
     'WebUI/modules/board-client.js': 2,
     'WebUI/modules/board-calendar.js': 2,
@@ -106,6 +108,7 @@ JS_LAYER_RANK = {
     'WebUI/modules/hold-confirm.js': 4,
     'WebUI/modules/record-components.js': 4,
     'WebUI/modules/focus-card.js': 4,
+    'WebUI/modules/record-view.js': 4,
     'WebUI/modules/perspective-dock.js': 4,
     'WebUI/modules/tag-picker.js': 4,
     'WebUI/modules/alert-switch.js': 4,
@@ -209,11 +212,24 @@ EXPORT_FUNCTION = re.compile(r'\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][\w
 EXPORT_CONST = re.compile(r'\bexport\s+const\s+([A-Za-z_$][\w$]*)')
 
 ASSEMBLY_ROOT = 'WebUI/modules/app.js'
-# 根专属装配入口只允许在 app.js 调用；组件公开挂载函数（如 mountButton、
-# mountPerspectiveDock）可在组件内部复用。
+# 根专属装配入口只允许在 app.js 调用；组件级挂载只允许在其所属 React 组件与声明模块中调用。
 ASSEMBLY_CALL = re.compile(
-    r'\b(mountFocusCard|mountInitialViewLayer|connectOverview|connectEventEditor|'
+    r'\b(mountFocusCard|mountInitialViewLayer|connectDesktopBoardShell|connectOverview|connectEventEditor|'
     r'connectAppSettings|connectNativeState|connectInspector|connectViewHost)\s*\(')
+COMPONENT_MOUNT_OWNERS = {
+    'mountPerspectiveDock': {'WebUI/modules/perspective-dock.js', 'WebUI/src/components/PerspectiveDock.jsx'},
+    'mountTagPickerSection': {'WebUI/modules/tag-picker.js', 'WebUI/src/components/TagPicker.jsx'},
+    'mountScheduleFields': {'WebUI/modules/alert-switch.js', 'WebUI/src/components/AlertSwitch.jsx'},
+    'mountAnalogClock': {'WebUI/modules/analog-clock.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/AnalogClock.jsx'},
+    'mountButton': {'WebUI/modules/button.js', 'WebUI/src/components/BaseButton.jsx'},
+    'mountHoldConfirm': {'WebUI/modules/hold-confirm.js', 'WebUI/src/components/HoldConfirmation.jsx'},
+    'mountElasticSegmented': {'WebUI/modules/view-effects.js', 'WebUI/modules/segmented-control.js', 'WebUI/src/components/BaseSelection.jsx'},
+    'createNumberDial': {'WebUI/modules/number-dial.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/AnalogClock.jsx', 'WebUI/src/components/NumberDial.jsx'},
+    'mountGenie': {'WebUI/modules/magical-reveal.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/MagicalReveal.jsx'},
+    'mountGooSplit': {'WebUI/modules/magical-reveal.js', 'WebUI/modules/alert-switch.js', 'WebUI/src/components/MagicalReveal.jsx'},
+}
+COMPONENT_MOUNT_CALL = re.compile(
+    r'\b(' + '|'.join(sorted(COMPONENT_MOUNT_OWNERS)) + r')\s*\(')
 
 DEV_DIRS = ('WebUI/src/dev-preview/', 'WebUI/dev/')
 COMPONENTS_DIR = 'WebUI/src/components/'
@@ -730,7 +746,7 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
                 'motion/react-frame-state', rel, f'{fn(line)}:requestAnimationFrame', line,
                 f'在 {fn(line)} 直接使用 requestAnimationFrame；帧泵由公共动效机制独占，请经 engine.onFrame 订阅'))
 
-    # deps/assembly-outside-root：装配入口只属于组合根 app.js；声明（function xxx(）不算调用。
+    # deps/assembly-outside-root：装配入口只属于组合根 app.js；组件级挂载只允许在其所属组件与声明模块调用。
     if rel != ASSEMBLY_ROOT:
         for m in ASSEMBLY_CALL.finditer(stripped):
             if stripped[max(0, m.start() - 10):m.start()].rstrip().endswith('function'):
@@ -738,8 +754,17 @@ def scan_js_module(rel: str, source: str, frames: list[tuple[str, int, int]], st
             line = line_of(starts, m.start())
             violations.append(Violation(
                 'deps/assembly-outside-root', rel, f'{fn(line)}:{m.group(1)}', line,
-                f'在 {fn(line)} 调用组合根专属装配入口 {m.group(1)}；装配只属于 WebUI/modules/app.js，'
-                '可复用的组件级挂载（如 mountButton）不受此限制'))
+                f'在 {fn(line)} 调用组合根专属装配入口 {m.group(1)}；装配只属于 WebUI/modules/app.js'))
+    for m in COMPONENT_MOUNT_CALL.finditer(stripped):
+        name = m.group(1)
+        if stripped[max(0, m.start() - 10):m.start()].rstrip().endswith('function'):
+            continue
+        if rel in COMPONENT_MOUNT_OWNERS[name]:
+            continue
+        line = line_of(starts, m.start())
+        violations.append(Violation(
+            'deps/assembly-outside-root', rel, f'{fn(line)}:{name}', line,
+            f'在 {fn(line)} 调用组件级挂载 {name}；该挂载只允许在其所属组件与声明模块内使用'))
 
     for m in CLIENT_EXECUTE.finditer(stripped):
         line = line_of(starts, m.start())
@@ -842,6 +867,33 @@ def scan_workbench(root: Path, js_rels: list[str], violations: list[Violation]) 
                         f"{entry.get('id', index)}:{mismatched}", 0,
                         f'清单第 {index + 1} 项 {mismatched} 为 {actual[mismatched]!r}，与词表不一致（应为 {expected[mismatched]!r}）；'
                         '术语写法、所属 section 与出现顺序以 GLOSSARY.md 为准'))
+
+    # workbench/source-truth：source 标注须与源码承载身份一致。
+    if registry is not None:
+        allowed_sources = {'react', 'module', 'host', 'tooling'}
+        for index, entry in enumerate(registry):
+            ident = entry.get('id', index)
+            source = entry.get('source')
+            modules = entry.get('modules') or []
+            if source not in allowed_sources:
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'清单词条 {ident} 的 source 为 {source!r}，不在 {sorted(allowed_sources)} 中'))
+                continue
+            jsx = [path for path in modules if str(path).endswith('.jsx')]
+            swift = [path for path in modules if str(path).startswith('Sources/')]
+            if source == 'react' and not jsx:
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'React 词条 {ident} 未列出任何 .jsx 组件源码；领域模块/宿主承载不得标为 react'))
+            elif source == 'module' and (jsx or swift):
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'领域模块词条 {ident} 不应列出 React 组件或 Swift 宿主源码；请如实区分 source'))
+            elif source == 'host' and not swift:
+                violations.append(Violation(
+                    'workbench/source-truth', WORKBENCH_REGISTRY_FILE, f'{ident}:source', 0,
+                    f'宿主词条 {ident} 未列出任何 Sources/ Swift 宿主源码；请如实区分 source'))
 
     # workbench/display-copy：术语组件只在规范路径声明；开发目录不得手搭生产 DOM 骨架。
     if terms is None:
@@ -1275,12 +1327,29 @@ def self_test() -> bool:
         'WebUI/modules/overview.js': "import { mountInitialViewLayer } from './desktop-board.js';\nmountInitialViewLayer();\n",
     }, None, ['new violation: [deps/assembly-outside-root] WebUI/modules/overview.js',
               'mountInitialViewLayer'], 'assembly invalid (initial view layer outside root)')
-    # 可复用的组件级挂载（如 mountButton，React 切片复用生产实现）不在装配管制内。
+    # 组件级挂载只允许在所属 React 组件与声明模块内使用，不得在视图模块、工作台或无关组件调用。
     expect({
         'WebUI/modules/motion.js': 'export const engine = {};\n',
         'WebUI/modules/button.js': 'export function mountButton(el) { return el; }\n',
         'WebUI/src/components/BaseButton.jsx': "import { mountButton } from '../../modules/button.js';\nmountButton(el);\n",
-    }, None, [], 'assembly valid (reusable component-level mount outside root)')
+    }, None, [], 'assembly valid (owning component calls mountButton)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/perspective-dock.js': 'export function mountPerspectiveDock(deps) { return deps; }\n',
+        'WebUI/src/components/PerspectiveDock.jsx': "import { mountPerspectiveDock } from '../../modules/perspective-dock.js';\nmountPerspectiveDock({});\n",
+    }, None, [], 'assembly valid (owning component calls mountPerspectiveDock)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/perspective-dock.js': 'export function mountPerspectiveDock(deps) { return deps; }\n',
+        'WebUI/src/dev-preview/sliceStages.jsx': "import { mountPerspectiveDock } from '../../modules/perspective-dock.js';\nmountPerspectiveDock({});\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/src/dev-preview/sliceStages.jsx',
+              'mountPerspectiveDock'], 'assembly invalid (workbench calls component mount)')
+    expect({
+        'WebUI/modules/motion.js': 'export const engine = {};\n',
+        'WebUI/modules/button.js': 'export function mountButton(el) { return el; }\n',
+        'WebUI/src/components/Overview.jsx': "import { mountButton } from '../../modules/button.js';\nmountButton(el);\n",
+    }, None, ['new violation: [deps/assembly-outside-root] WebUI/src/components/Overview.jsx',
+              'mountButton'], 'assembly invalid (unrelated component calls mountButton)')
 
     # workbench/display-copy：词表组件在规范路径之外声明、开发目录手搭生产 DOM 骨架为违规；
     # 规范路径声明与选择器字符串引用合法。
@@ -1312,8 +1381,9 @@ def self_test() -> bool:
               'data-module'], 'display copy invalid (jsx skeleton attribute)')
 
     # workbench/term-mismatch：清单与词表的中文写法、section、出现顺序不一致为违规；一致则通过。
-    registry_entry = lambda ident, section, en, zh: (
-        {'id': ident, 'section': section, 'term': {'en': en, 'zh': zh}})
+    registry_entry = lambda ident, section, en, zh, source='react', modules=None: (
+        {'id': ident, 'section': section, 'term': {'en': en, 'zh': zh}, 'source': source,
+         'modules': modules if modules is not None else ['WebUI/src/components/BaseButton.jsx']})
     expect({
         'GLOSSARY.md': glossary_fixture,
         'WebUI/src/dev-preview/registry.json': json.dumps([
@@ -1341,6 +1411,35 @@ def self_test() -> bool:
             registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮')], ensure_ascii=False),
     }, None, ['new violation: [workbench/term-mismatch] WebUI/src/dev-preview/registry.json',
               'en'], 'term mismatch invalid (order swap)')
+
+    # workbench/source-truth：source 标注须与模块承载身份一致。
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'react', ['WebUI/modules/foo.js']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/source-truth] WebUI/src/dev-preview/registry.json',
+              'base-button:source'], 'source truth invalid (react without jsx)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'module', ['WebUI/modules/foo.js']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡', 'host', ['Sources/GboardSystem/BoardIdentity.swift'])], ensure_ascii=False),
+    }, None, [], 'source truth valid (module and host)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'module', ['WebUI/src/components/BaseButton.jsx']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/source-truth] WebUI/src/dev-preview/registry.json',
+              'base-button:source'], 'source truth invalid (module with jsx)')
+    expect({
+        'GLOSSARY.md': glossary_fixture,
+        'WebUI/src/dev-preview/registry.json': json.dumps([
+            registry_entry('base-button', '统一交互组件', 'Base Button', '基础按钮', 'host', ['WebUI/modules/foo.js']),
+            registry_entry('focus-card', '统一交互组件', 'Focus Card', '聚焦展开卡')], ensure_ascii=False),
+    }, None, ['new violation: [workbench/source-truth] WebUI/src/dev-preview/registry.json',
+              'base-button:source'], 'source truth invalid (host without swift)')
 
     # tokens/generated-drift：生成产物与 DesignTokens/tokens.json 不一致必须失败；一致则通过。
     token_source = {

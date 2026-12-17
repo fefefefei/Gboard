@@ -17,7 +17,6 @@ const VIEW_COMPONENTS = {
   settings: AppSettings
 };
 
-// 单一 React 组合根拥有全部视角；desktop-board 只管理视角层运动与状态，具体视角经 portal 落到对应面板。
 function App({ actions, switchWindowView, ref }) {
   const [views, setViews] = useState(() => new Map());
   const [shell, setShell] = useState({
@@ -27,7 +26,11 @@ function App({ actions, switchWindowView, ref }) {
 
   useImperativeHandle(ref, () => ({
     updateView(key, pane, props) {
-      setViews(new Map([[key, { pane, props }]]));
+      setViews(current => {
+        const next = new Map(current);
+        next.set(key, { pane, props });
+        return next;
+      });
     },
     removeView(key) {
       setViews(current => {
@@ -54,7 +57,7 @@ function App({ actions, switchWindowView, ref }) {
       />
       {[...views].map(([key, { pane, props }]) => {
         const Component = VIEW_COMPONENTS[key];
-        return Component && pane?.isConnected ? createPortal(<Component {...props} />, pane, key) : null;
+        return Component && pane?.isConnected ? createPortal(<Component key={props.sessionKey ?? key} {...props} />, pane, key) : null;
       })}
     </>
   );

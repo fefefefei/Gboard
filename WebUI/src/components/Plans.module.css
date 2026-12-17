@@ -1,1 +1,7 @@
-/* Plans 沿用记录视图的共享分区与列表布局。 */
+.view {
+  min-width: 0;
+}
+
+:global([data-module="plans"] .subview-head) {
+  padding: 5px 11px;
+}

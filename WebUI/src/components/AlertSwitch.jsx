@@ -2,7 +2,10 @@ import { useLayoutEffect, useRef } from 'react';
 import { mountScheduleFields } from '../../modules/alert-switch.js';
 import { ICONS, SCHEDULE_FREQUENCIES } from '../../modules/icons.js';
 import { engine } from '../../modules/motion.js';
-import './AlertSwitch.module.css';
+import styles from './AlertSwitch.module.css';
+import clockStyles from './AnalogClock.module.css';
+import magicalStyles from './MagicalReveal.module.css';
+import dialStyles from './NumberDial.module.css';
 
 const pullButton = (card, label) => (
   <span className="schedule-slot">
@@ -24,9 +27,7 @@ const bellButton = id => (
   <button type="button" className="sym-btn md bell-btn schedule-anchor" id={id} aria-label="提醒" title="提醒" aria-pressed="false" />
 );
 
-// Alert Switch 切片：底栏骨架由 React 承载；模式行交叉淡化、排期卡 genie 飞行、铃铛
-// 碰撞物理与卡片内容（日历/表盘）全部复用生产 mountScheduleFields，运动由共享机制独占。
-// 骨架按编辑器打开时的草稿类型渲染一次，类型切换经 syncMode 驱动行交叉，与旧模板一致。
+// 骨架按编辑器打开时的草稿类型渲染一次，切换时由 syncMode 驱动行交叉淡化。
 function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
   const ref = useRef(null);
   const latest = useRef({});
@@ -45,13 +46,13 @@ function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
   }, [draft, controlsRef]);
 
   return (
-    <div ref={ref} className="subview-foot editor-foot" data-module="alert-switch" data-exp-alert-switch="">
+    <div ref={ref} className={`${styles.foot} subview-foot editor-foot`} data-module="alert-switch" data-exp-alert-switch="">
       <div className="schedule-card-layer" id="scheduleCardLayer">
-        <div className="schedule-card" id="scheduleCard" role="dialog" aria-label="排期设置" hidden />
+        <div className={`schedule-card ${clockStyles.cardScope} ${dialStyles.cardScope}`} id="scheduleCard" role="dialog" aria-label="排期设置" hidden />
       </div>
       <div className="schedule-modes">
         <div className="schedule-row" data-schedule-mode="once">
-          <svg className="goo-fluid" aria-hidden="true" />
+          <svg className={`goo-fluid ${magicalStyles.fluid}`} aria-hidden="true" />
           <div className="schedule-side">
             <button type="button" className="sym-btn md schedule-anchor" id="scheduleCalendar" aria-label="排期" title="排期" aria-pressed="false">
               <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -73,7 +74,7 @@ function AlertSwitch({ draft, clearError, setPresentation, controlsRef }) {
           </div>
         </div>
         <div className="schedule-row" data-schedule-mode="recurring">
-          <svg className="goo-fluid" aria-hidden="true" />
+          <svg className={`goo-fluid ${magicalStyles.fluid}`} aria-hidden="true" />
           <div className="schedule-side schedule-primary">
             {draft.snapshot().type !== 'instance' ? (
               <>

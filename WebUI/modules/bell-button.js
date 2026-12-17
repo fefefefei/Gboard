@@ -124,12 +124,13 @@ function mountBellButton(btn, isSubscribed, onPress, { engine: motion = engine }
     if (!sim.stopFrame) sim.stopFrame = motion.onFrame(step);
   }
 
+  const input = new AbortController();
   btn.addEventListener('pointerenter', e => {
     if (e.pointerType !== 'mouse' || sim.muffled) return;
     if (e.timeStamp - sim.lastNudge < 700) return;
     sim.lastNudge = e.timeStamp;
     kick(sim.bellSpeed >= 0 ? NUDGE_KICK : -NUDGE_KICK);
-  });
+  }, { signal: input.signal });
 
   function setSubscribed(on) {
     if (sim.on === on) return;
@@ -144,7 +145,11 @@ function mountBellButton(btn, isSubscribed, onPress, { engine: motion = engine }
       kick(-MUTE_KICK);
     }
   }
-  btn.addEventListener('click', () => onPress(sim.on));
+  btn.addEventListener('click', () => onPress(sim.on), { signal: input.signal });
+  setSubscribed.dispose = () => {
+    stopLoop();
+    input.abort();
+  };
   return setSubscribed;
 }
 

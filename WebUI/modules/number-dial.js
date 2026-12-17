@@ -17,6 +17,7 @@ function createNumberDial(scope, { engine: motion = engine } = {}) {
   const digits = offsets.map(() => {
     const digit = document.createElement('span');
     digit.className = 'number-dial-option';
+    digit.dataset.dialOption = '';
     film.append(digit);
     return digit;
   });
@@ -34,14 +35,14 @@ function createNumberDial(scope, { engine: motion = engine } = {}) {
   let wheelAt = -Infinity;
   let lastStepAt = -Infinity;
 
+  function hideFilm() {
+    anchor = null;
+    film.hidden = true;
+  }
+
   function paint() {
     if (!anchor) return;
     const openness = clamp(unfold.value, 0, 1);
-    if (!active && openness < 0.01) {
-      anchor = null;
-      film.hidden = true;
-      return;
-    }
     const rect = anchor.button.getBoundingClientRect();
     film.style.left = f2(rect.left + rect.width / 2) + 'px';
     film.style.top = f2(rect.top + rect.height / 2) + 'px';
@@ -72,9 +73,12 @@ function createNumberDial(scope, { engine: motion = engine } = {}) {
     }
     if (immediate) {
       unfold.settle(0);
-      paint();
+      hideFilm();
     } else {
-      unfold.retarget(0);
+      unfold.retarget(0, result => {
+        if (result !== 'completed' || active) return;
+        hideFilm();
+      });
     }
   }
 

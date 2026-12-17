@@ -5,10 +5,8 @@ import { createAnalogClock } from '../../modules/analog-clock.js';
 import { simNow } from '../../modules/environment.js';
 import { createEventDraft } from '../../modules/event-draft.js';
 import { EVENT_TYPES, ICONS } from '../../modules/icons.js';
-import { focusDeck } from '../../modules/focus-card.js';
 import { engine, TOKENS } from '../../modules/motion.js';
-import { mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
-import { registerFocusLists } from '../../modules/record-components.js';
+import { perspectiveDock } from '../../modules/perspective-dock.js';
 import { railPress } from '../../modules/state.js';
 import { getTag } from '../../modules/tag.js';
 import { AlertSwitch } from '../components/AlertSwitch.jsx';
@@ -26,7 +24,7 @@ import { NumberDial } from '../components/NumberDial.jsx';
 import { OverdueBoard } from '../components/OverdueBoard.jsx';
 import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
 import { Overview } from '../components/Overview.jsx';
-import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
+import { PerspectiveDock, bindPerspectiveDock } from '../components/PerspectiveDock.jsx';
 import { Plans } from '../components/Plans.jsx';
 import { Tag } from '../components/Tag.jsx';
 import { TagPicker } from '../components/TagPicker.jsx';
@@ -44,10 +42,10 @@ const renderTagProbe = (slot, { tagId, className = 'tag-badge' }) => {
   };
 };
 export const INITIAL_CARDS = [
-  { id: 'a', title: '晨间补水与维生素', meta: '每日 07:30 · 空腹温水 300ml' },
-  { id: 'b', title: '早间服药', meta: '每日 08:00 · 饭后 15 分钟' },
-  { id: 'c', title: '每日写作 30 分钟', meta: '每日 10:00 · 先写草稿不回头改' },
-  { id: 'd', title: '晚间服药', meta: '每日 21:00 · 睡前 1 小时' }
+  { id: 'a', record: { id: 'a', title: '晨间补水与维生素', note: '每日 07:30 · 空腹温水 300ml', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' },
+  { id: 'b', record: { id: 'b', title: '早间服药', note: '每日 08:00 · 饭后 15 分钟', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' },
+  { id: 'c', record: { id: 'c', title: '每日写作 30 分钟', note: '每日 10:00 · 先写草稿不回头改', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' },
+  { id: 'd', record: { id: 'd', title: '晚间服药', note: '每日 21:00 · 睡前 1 小时', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' }
 ];
 
 // 用例统一经调试时钟接管，结束后恢复现场：暂停、慢放与减弱动态效果不跨用例残留。
@@ -602,8 +600,11 @@ function FocusCardStage({ onResults, ref }) {
     events.push(rec.frames.length - 1);
     const beforeRefresh = sample(ids);
     const nextCards = [
-      ...INITIAL_CARDS.map(card => ({ ...card, title: `${card.title} · 已刷新`, meta: `${card.meta} · 更新` })),
-      { id: 'e', title: '预约牙科复查', meta: '12-03 10:00 · 确认周六上午号源' }
+      ...INITIAL_CARDS.map(card => ({
+        ...card,
+        record: { ...card.record, title: `${card.record.title} · 已刷新`, note: `${card.record.note} · 更新` }
+      })),
+      { id: 'e', record: { id: 'e', title: '预约牙科复查', note: '12-03 10:00 · 确认周六上午号源', kind: 'adhoc', status: 'open', tagId: 'default' }, context: 'overview' }
     ];
     flushSync(() => setCards(nextCards));
     await nextTick();
@@ -1411,22 +1412,7 @@ function PerspectiveDockStage({ onResults, ref }) {
   const restoreProductionDock = async () => {
     const production = await loadProduction();
     const dockEl = document.getElementById('viewDock');
-    const baseIcons = dockEl?.querySelector('#viewBaseIcons');
-    if (!dockEl || !baseIcons) return;
-    mountPerspectiveDock({
-      switchWindowView: production.switchWindowView,
-      dom: {
-        dock: dockEl,
-        bg: dockEl.querySelector('#viewDockBg'),
-        mask: dockEl.querySelector('#viewDockMask'),
-        track: dockEl.querySelector('#viewDockTrack'),
-        baseIcons,
-        topIcons: dockEl.querySelector('#viewTopIcons'),
-        ind: dockEl.querySelector('#viewInd'),
-        buttons: [...baseIcons.children],
-        tops: [...(dockEl.querySelector('#viewTopIcons')?.children ?? [])]
-      }
-    });
+    if (dockEl) bindPerspectiveDock(dockEl, production.switchWindowView);
     switches.current = [];
   };
 
@@ -2614,7 +2600,6 @@ function OverdueBoardStage({ onResults, ref }) {
       setRemountKey(key => key + 1);
     });
     await nextTick();
-    registerFocusLists(rootRef.current);
     harness.renderCount.current = 0;
   };
 
@@ -2657,7 +2642,6 @@ function OverdueBoardStage({ onResults, ref }) {
     const before = engineCounts(engine);
     flushSync(() => setMounted(false));
     await nextTick();
-    focusDeck.reset();
     engine.advance(1);
     const metrics = { before, after: engineCounts(engine), released: released(before, engineCounts(engine)) };
     flushSync(() => setMounted(true));
@@ -2853,15 +2837,18 @@ function EventEditorStage({ onResults, ref }) {
 
 function DesktopBoardStage({ onResults, ref }) {
   const rootRef = useRef(null);
-  const boardRef = useRef(null);
   const switched = useRef([]);
   const [mounted, setMounted] = useState(true);
   const [remountKey, setRemountKey] = useState(0);
+  const [activeView, setActiveView] = useState('overview');
+  const [overdue, setOverdue] = useState({ count: 0, active: false, visible: false });
   const harness = useStageHarness({ schema: 'gboard-workbench-desktop-board/1', component: 'Desktop Board', onResults });
   const fireClick = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   const reset = async () => {
     switched.current = [];
     flushSync(() => {
+      setActiveView('overview');
+      setOverdue({ count: 0, active: false, visible: false });
       setMounted(true);
       setRemountKey(key => key + 1);
     });
@@ -2889,14 +2876,16 @@ function DesktopBoardStage({ onResults, ref }) {
     pauseClock();
     await reset();
     flushSync(() => {
-      boardRef.current?.syncOverdue({ count: 2, active: true, visible: true });
+      setOverdue({ count: 2, active: true, visible: true });
+      setActiveView('overdue');
     });
     const button = rootRef.current.querySelector('#btnOverdueToggle');
     const wrap = rootRef.current.querySelector('#overdueTriggerWrap');
     const metrics = {
       visible: !wrap.classList.contains('hidden'),
       pressed: button.getAttribute('aria-pressed'),
-      count: button.querySelector('.overdue-badge-num')?.textContent
+      count: button.querySelector('.overdue-badge-num')?.textContent,
+      newActive: rootRef.current.querySelector('#btnToolNew')?.classList.contains('active-tool')
     };
     await reset();
     return metrics;
@@ -2945,7 +2934,11 @@ function DesktopBoardStage({ onResults, ref }) {
           <Profiler id="desktop-board" onRender={harness.onRender}>
             <DesktopBoard
               key={remountKey}
-              ref={boardRef}
+              activeView={activeView}
+              overdue={overdue}
+              onOverdue={harness.countAction}
+              onNew={harness.countAction}
+              onSettings={harness.countAction}
               switchWindowView={key => switched.current.push(key)}
             />
           </Profiler>

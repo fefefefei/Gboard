@@ -4,8 +4,6 @@ import { mountGenie, mountGooSplit } from '../../modules/magical-reveal.js';
 import { ICONS } from '../../modules/icons.js';
 import styles from './MagicalReveal.module.css';
 
-// 复用生产 mountGooSplit 与 mountGenie：goo 分离与 genie 变形的运动状态由共享机制独占，
-// 揭示飞行是一条 magicalReveal 句柄；每帧经节点引用写卡片呈现与交互权，React 只渲染目标态。
 function MagicalReveal({
   open = false,
   onOpenChange,
@@ -63,7 +61,6 @@ function MagicalReveal({
     const card = cardRef.current;
     if (!flight || !card || card.hidden) return;
     const wanted = Number(Boolean(propsRef.current.open));
-    if (flight.handle.target !== wanted) flight.handle.retarget(wanted);
     const settledOpen = wanted === 1 && !flight.handle.active;
     const progress = clamp(flight.handle.value, 0, 1);
     if (flight.ready && !engine.reduceMotion) {
@@ -83,8 +80,6 @@ function MagicalReveal({
       presentationRef.current = presentation;
       propsRef.current.onPresentation?.(Number(presentation));
     }
-    // 收起转换 completed 才收尾：旧目标的收尾不落到新目标上
-    if (wanted === 0 && !flight.handle.active && flight.handle.value <= 0.01) hideFlight();
   };
 
   const syncReveal = () => {
@@ -117,7 +112,10 @@ function MagicalReveal({
       }
       flight.handle.retarget(1);
     } else if (flight) {
-      flight.handle.retarget(0);
+      flight.handle.retarget(0, result => {
+        if (result !== 'completed' || flightRef.current !== flight || propsRef.current.open) return;
+        hideFlight();
+      });
     }
     goo?.(isOpen);
     drawFlight();
@@ -154,7 +152,7 @@ function MagicalReveal({
   return (
     <div ref={rootRef} className={styles.layer} data-exp-reveal="">
       <div ref={surfaceRef} className={styles.row}>
-        <svg className="goo-fluid" aria-hidden="true" />
+        <svg className={`goo-fluid ${styles.fluid}`} aria-hidden="true" />
         <button
           ref={anchorRef}
           type="button"

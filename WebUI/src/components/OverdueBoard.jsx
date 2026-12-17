@@ -1,20 +1,30 @@
-import { useLayoutEffect, useRef } from 'react';
-import { registerFocusLists } from '../../modules/record-components.js';
-import { RecordCard } from './recordCard.jsx';
-import './OverdueBoard.module.css';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { bindScrollEdgeFade } from '../../modules/view-effects.js';
+import { recordCardId } from '../../modules/record-components.js';
+import { FocusCard } from './FocusCard.jsx';
+import styles from './OverdueBoard.module.css';
 
-// Overdue Board 切片：逾期视角骨架由 React 承载，卡片复用 RecordCard；完成旧项经
-// Hold-to-Complete 提交后由写入契约与归档箱「历史已完成」衔接，运动由生产 focusDeck 编排。
-function OverdueBoard({ records }) {
-  const ref = useRef(null);
-  useLayoutEffect(() => registerFocusLists(ref.current));
+const EMPTY = [];
+
+function OverdueBoard({ records, exitingIds = EMPTY, onExitSettled, onAction, onFocusChange, onTeardown }) {
+  const scrollerRef = useRef(null);
+  const teardownRef = useRef(onTeardown);
+  teardownRef.current = onTeardown;
+  useLayoutEffect(() => { bindScrollEdgeFade(scrollerRef.current); }, []);
+  useEffect(() => () => teardownRef.current?.(), []);
+  const cards = records.map(record => ({ id: recordCardId(record), record, context: 'overdue' }));
   return (
-    <div className="subview-card" data-module="overdue-board" ref={ref}>
-      <div className="subview-head"><span className="subview-title overdue-title">逾期事件</span></div>
-      <div className="ex-list-scroll" data-scroll="overdue">
-        <div className="ex-list" data-list="overdue">
-          {records.map(record => <RecordCard key={record.id} record={record} context="overdue" />)}
-        </div>
+    <div className={`${styles.view} subview-card`} data-module="overdue-board">
+      <div className="subview-head"><span className="subview-title overdue-title" data-view-title="">逾期事件</span></div>
+      <div className="ex-list-scroll" data-scroll="overdue" ref={scrollerRef}>
+        <FocusCard
+          listKey="overdue"
+          cards={cards}
+          exitingIds={exitingIds}
+          onExitSettled={onExitSettled}
+          onAction={onAction}
+          onFocusChange={onFocusChange}
+        />
       </div>
     </div>
   );

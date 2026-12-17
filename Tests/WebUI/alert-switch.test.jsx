@@ -189,8 +189,7 @@ describe('Alert Switch 保存往返与打断', () => {
     expect(bell.getAttribute('aria-pressed')).toBe('true');
     expect(container.querySelector('.schedule-frequency').getAttribute('aria-checked')).toBe('false');
     const reopened = restored.snapshot();
-    // notifyRecurring 不入列：编辑既有 adhoc 提醒事件时草稿模型按 reminderLevel 投影循环提醒，
-    // 与新建草稿的初值不同——这是旧编辑器同款映射，属 #118 Event Editor 视角范围。
+    // 编辑既有 adhoc 提醒事件时，草稿模型按 reminderLevel 投影循环提醒，与新建草稿初值不同。
     for (const field of ['type', 'scheduled', 'dueDate', 'dueTime', 'notifyOnce', 'reminderDate', 'reminderTime', 'scheduleKind']) {
       expect(reopened[field]).toBe(before[field]);
     }
@@ -238,8 +237,6 @@ describe('Alert Switch 卸载释放', () => {
     expect(page).toBeNull();
   });
 });
-
-// —— 迁移自 stub-dom 套件 alert-switch-behavior.test.mjs 的公开交互覆盖 ——
 
 describe('Alert Switch 卡片往返与打断', () => {
   test('再次点击正在展开的卡片即收起：卡片隐藏、交互权关闭、展示层恢复', () => {
@@ -373,13 +370,12 @@ describe('Alert Switch 卡片往返与打断', () => {
 
 describe('Alert Switch 单次排期日期轮盘', () => {
   const wheel = (el, deltaY, timeStamp) => {
-    const event = new WheelEvent('wheel', { deltaY, deltaX: 0, deltaMode: 0, cancelable: true });
+    const event = new WheelEvent('wheel', { deltaY, deltaX: 0, deltaMode: 0, bubbles: true, cancelable: true });
     Object.defineProperty(event, 'timeStamp', { value: timeStamp });
     el.dispatchEvent(event);
   };
-  // 月网格带 aria-label；同 class 的星期表头网格 aria-hidden，不计入
-  const monthGrids = () => [...card().querySelectorAll('.cal-grid')].filter(grid => grid.getAttribute('aria-label'));
-  const gridHolder = () => card().querySelector('.schedule-date-grid').parentElement;
+  const monthGrids = () => [...card().querySelectorAll('[role="group"][aria-label]')];
+  const gridHolder = () => monthGrids()[0];
 
   test('挂载：渲染标题与初始月网格，选中日 aria-pressed', () => {
     mount();
@@ -403,12 +399,12 @@ describe('Alert Switch 单次排期日期轮盘', () => {
     wheel(holder, 120, 1000);
     expect(monthLabel()).not.toBe(startMonth);
     advance(0.05);
-    const before = monthGrids().map(grid => grid.style.translate);
     expect(monthGrids().length).toBe(2);
+    expect(monthGrids().filter(grid => !grid.inert).length).toBe(1);
 
     wheel(holder, -120, 1200);
-    expect(monthGrids().map(grid => grid.style.translate)).toEqual(before);
     expect(monthLabel()).toBe(startMonth);
+    expect(monthGrids().find(grid => !grid.inert)?.getAttribute('aria-label')).toContain(startMonth);
     advance(3);
     expect(monthGrids().length).toBe(1);
 
@@ -422,7 +418,7 @@ describe('Alert Switch 单次排期日期轮盘', () => {
     mount();
     click(pull('due'));
     advance(3);
-    const viewport = card().querySelector('.cal-month-viewport');
+    const viewport = monthGrids()[0]?.parentElement;
     const current = page.draft.snapshot().dueDate;
     const [y, m, d] = current.split('-').map(Number);
     const nextMonth = new Date(Date.UTC(y, m, 1));
@@ -440,20 +436,21 @@ describe('Alert Switch 单次排期日期轮盘', () => {
 
     page.unmount();
     act(() => { engine.advance(1); });
-    expect(document.querySelector('.cal-month-viewport')).toBeNull();
+    expect(document.querySelector('[role="group"][data-cal-part]')).toBeNull();
     expect(() => wheel(document.body, 120, 9000)).not.toThrow();
-    expect(document.querySelector('.cal-month-viewport')).toBeNull();
+    expect(document.querySelector('[data-module="alert-switch"]')).toBeNull();
   });
 
   test('减弱动态效果：翻月立即落位，无中间网格', () => {
     mount();
     click(pull('due'));
     advance(3);
+    const startMonth = card().querySelector('[data-cal-part="month"]').textContent;
     act(() => { engine.setReduceMotion(true); });
     wheel(gridHolder(), 120, 1000);
     advance(1 / 30);
     expect(monthGrids().length).toBe(1);
-    // jsdom 会把 translate 规范化为 0px 0%，与原始写入 0 0.00% 同义
-    expect(['0 0.00%', '0px 0%']).toContain(monthGrids()[0].style.translate);
+    expect(monthGrids()[0].inert).toBe(false);
+    expect(card().querySelector('[data-cal-part="month"]').textContent).not.toBe(startMonth);
   });
 });

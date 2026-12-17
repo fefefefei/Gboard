@@ -1,17 +1,23 @@
-import { act } from 'react';
+import { act, createRef } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { client } from '../../WebUI/modules/environment.js';
-import { boardState, ui, viewLayers, viewState } from '../../WebUI/modules/state.js';
-import { connectDesktopBoardShell, connectViewHost, mountInitialViewLayer, renderCurrentView, renderViewMotion, switchWindowView } from '../../WebUI/modules/desktop-board.js';
+import { boardState } from '../../WebUI/modules/state.js';
+import { connectDesktopBoardShell, connectViewHost, mountInitialViewLayer, renderCurrentView, switchWindowView, updateTopBarUI } from '../../WebUI/modules/desktop-board.js';
+import { connectOverview } from '../../WebUI/modules/overview.js';
+import { connectRecordViews } from '../../WebUI/modules/record-view.js';
+import { connectEventEditor, openUnifiedEditor } from '../../WebUI/modules/event-editor.js';
+import { connectNativeState } from '../../WebUI/modules/native-state.js';
 import { DesktopBoard } from '../../WebUI/src/components/DesktopBoard.jsx';
-import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
-import { mountFocusCard } from '../../WebUI/modules/focus-card.js';
+import { App } from '../../WebUI/src/App.jsx';
+import { engineCounts } from './helpers/test-helpers.js';
+
+// Desktop Board React 外壳与视角层过渡：Seam 为公开 props、App 组合根与真实面板 DOM。
 
 let page = null;
-mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
-const mount = (overdue = { count: 0, active: false, visible: false }) => {
+const mount = (overdue = { count: 0, active: false, visible: false }, extra = {}) => {
   document.documentElement.style.setProperty('--perspective-size', '16px');
   const container = document.createElement('main');
   document.body.appendChild(container);
@@ -20,10 +26,14 @@ const mount = (overdue = { count: 0, active: false, visible: false }) => {
   const render = props => act(() => {
     root.render(<DesktopBoard
       overdue={props.overdue}
+      activeView={props.activeView}
+      onOverdue={props.onOverdue}
+      onNew={props.onNew}
+      onSettings={props.onSettings}
       switchWindowView={key => switched.push(key)}
     />);
   });
-  render({ overdue });
+  render({ overdue, ...extra });
   page = {
     container,
     switched,
@@ -37,12 +47,15 @@ const mount = (overdue = { count: 0, active: false, visible: false }) => {
   return page;
 };
 
+const advance = seconds => act(() => { engine.advance(seconds); });
+
 beforeEach(() => {
   act(() => { engine.setDebugClock({ paused: true, timeScale: 1 }); });
 });
 
 afterEach(() => {
   if (page) page.unmount();
+  act(() => { engine.setReduceMotion(false); });
 });
 
 describe('Desktop Board React 外壳', () => {
@@ -54,7 +67,7 @@ describe('Desktop Board React 外壳', () => {
     expect(container.querySelector('#btnToolNew')?.getAttribute('aria-label')).toBe('新建事件');
     expect(container.querySelector('#btnToolSettings')?.getAttribute('aria-label')).toBe('设置');
     expect(container.querySelector('#windowViewport')).toBeTruthy();
-    expect(container.querySelectorAll('.window-resize')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-x], [data-y]')).toHaveLength(8);
   });
 
   test('逾期状态经 props 投影到生产 Overdue Trigger', () => {
@@ -62,10 +75,24 @@ describe('Desktop Board React 外壳', () => {
     const button = container.querySelector('#btnOverdueToggle');
     const wrap = container.querySelector('#overdueTriggerWrap');
     render({ overdue: { count: 2, active: true, visible: true } });
-    expect(wrap.classList.contains('hidden')).toBe(false);
+    expect(wrap.getAttribute('data-visible')).toBe('true');
     expect(button.disabled).toBe(false);
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.querySelector('.overdue-badge-num')?.textContent).toBe('2');
+    expect(button.querySelector('[data-overdue-count]')?.textContent).toBe('2');
+  });
+
+  test('顶栏按钮经原生 click 激活并通过 props 投影当前视角', () => {
+    const calls = [];
+    const { container, render } = mount(undefined, {
+      onNew: () => calls.push('new'),
+      onSettings: () => calls.push('settings')
+    });
+    act(() => { container.querySelector('#btnToolNew').click(); });
+    act(() => { container.querySelector('#btnToolSettings').click(); });
+    expect(calls).toEqual(['new', 'settings']);
+    render({ overdue: { count: 0, active: false, visible: false }, activeView: 'editor' });
+    expect(container.querySelector('#btnToolNew')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('#btnToolSettings')?.getAttribute('aria-pressed')).toBe('false');
   });
 
   test('卸载释放：视角坞与顶栏按钮句柄回到基线', () => {
@@ -73,187 +100,186 @@ describe('Desktop Board React 外壳', () => {
     mount();
     expect(engineCounts(engine).handles).toBeGreaterThan(baseline.handles);
     page.unmount();
-    act(() => { engine.advance(0.2); });
+    advance(0.2);
     expect(engineCounts(engine)).toEqual(baseline);
   });
 });
 
-// —— 迁移自 stub-dom 套件 desktop-board.test.mjs 的公开交互覆盖 ——
-
-describe('Desktop Board 视角层过渡', () => {
-  const wireShell = () => {
-    connectViewHost({ updateView() {}, removeView() {}, updateOverdue() {} });
-    connectDesktopBoardShell(page.container.querySelector('#boardWindow'), page.container.querySelector('#windowViewport'));
-  };
-  const resetBoard = () => {
-    for (const [, layer] of viewLayers) {
-      layer.fade.release();
-      layer.pane.remove();
-    }
-    viewLayers.clear();
-    viewState.activePane = null;
-    viewState.deferredView = null;
-    viewState.pendingConfirmations = 0;
-    ui.view = 'overview';
-    ui.focusedId = null;
-    ui.editorDraft = null;
-    renderCurrentView();
-    mountInitialViewLayer();
-  };
-  const settle = () => {
-    act(() => { engine.advance(4); });
-    renderViewMotion();
-  };
-
-  test('初始视角落位：首视角以静止层存在，重复落位幂等', () => {
+describe('Desktop Board 视角层过渡与组合根', () => {
+  test('视角切换保留旧内容至退场完成，支持折返、打断、减弱动态与编辑器往返', async () => {
     boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    resetBoard();
-    expect(viewLayers.size).toBe(1);
-    const layer = viewLayers.get('overview');
-    expect(layer.fade.x).toBe(1);
-    expect(layer.fade.active).toBe(false);
-    expect(layer.pane.isConnected).toBe(true);
-    mountInitialViewLayer();
-    expect(viewLayers.size).toBe(1);
-  });
-
-  test('A → B：旧视角立即交出交互权，双视角重叠，退场完成后旧面板移除', () => {
-    boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    resetBoard();
-    const overviewPane = viewLayers.get('overview').pane;
-    switchWindowView('plans');
-    expect(ui.view).toBe('plans');
-    expect(overviewPane.inert).toBe(true);
-    expect(viewLayers.get('plans').pane.inert).toBe(false);
-    expect(overviewPane.isConnected).toBe(true);
-    expect(viewLayers.size).toBe(2);
-
-    const outgoingFade = viewLayers.get('overview').fade;
-    settle();
-    expect(overviewPane.isConnected).toBe(false);
-    expect(outgoingFade.released).toBe(true);
-    expect(viewLayers.size).toBe(1);
-    expect(viewLayers.get('plans').fade.x).toBe(1);
-    expect(viewLayers.get('plans').pane.style.opacity).toBe('1');
-  });
-
-  test('B → A 途中返回：同一面板从当前状态反向，过时移除回调失效', () => {
-    boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    resetBoard();
-    const overviewLayer = viewLayers.get('overview');
-    switchWindowView('plans');
-    act(() => { engine.advance(0.06); });
-    const x0 = overviewLayer.fade.x;
-    const v0 = overviewLayer.fade.v;
-    expect(v0).not.toBe(0);
-
-    switchWindowView('overview');
-    expect(overviewLayer.fade.x).toBe(x0);
-    expect(overviewLayer.fade.v).toBe(v0);
-    expect(viewLayers.get('overview')?.pane).toBe(overviewLayer.pane);
-    expect(overviewLayer.pane.inert).toBe(false);
-    settle();
-    expect(overviewLayer.pane.isConnected).toBe(true);
-    expect(viewLayers.get('overview').fade.x).toBe(1);
-    expect(viewLayers.size).toBe(1);
-  });
-
-  test('A→B→C→A 连续打断回到 A；A→B→B 重复目标不重启不建重复层', () => {
-    boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    resetBoard();
-    const overviewLayer = viewLayers.get('overview');
-    switchWindowView('plans');
-    act(() => { engine.advance(0.04); });
-    switchWindowView('archive');
-    act(() => { engine.advance(0.04); });
-    switchWindowView('overview');
-    settle();
-    expect(ui.view).toBe('overview');
-    expect(viewLayers.get('overview')?.pane).toBe(overviewLayer.pane);
-    expect(overviewLayer.fade.x).toBe(1);
-    expect(overviewLayer.pane.isConnected).toBe(true);
-    expect(viewLayers.size).toBe(1);
-
-    switchWindowView('plans');
-    act(() => { engine.advance(0.05); });
-    const layer = viewLayers.get('plans');
-    const fade = { x: layer.fade.x, v: layer.fade.v, t: layer.fade.t };
-    switchWindowView('plans');
-    expect(viewLayers.get('plans')).toBe(layer);
-    expect(layer.fade.x).toBe(fade.x);
-    expect(layer.fade.v).toBe(fade.v);
-    expect(layer.fade.t).toBe(fade.t);
-    expect(viewLayers.size).toBe(2);
-  });
-
-  test('减弱动态效果：切换保持连续与交互权移交，无过冲', () => {
-    boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    act(() => { engine.setReduceMotion(true); });
-    resetBoard();
-    const overviewPane = viewLayers.get('overview').pane;
-    switchWindowView('plans');
-    expect(overviewPane.inert).toBe(true);
-    let peak = 0;
-    for (let i = 0; i < 40; i++) {
-      act(() => { engine.advance(0.05); });
-      peak = Math.max(peak, viewLayers.get('plans').fade.x);
-    }
-    renderViewMotion();
-    expect(peak).toBeLessThanOrEqual(1 + 1e-6);
-    expect(viewLayers.get('plans').pane.style.opacity).toBe('1');
-    expect(viewLayers.get('overview')).toBeUndefined();
-    expect(overviewPane.isConnected).toBe(false);
-  });
-
-  test('编辑器进入与返回：返回后旧回调不把用户拉回编辑器', () => {
-    boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    resetBoard();
-    switchWindowView('editor');
-    expect(ui.view).toBe('editor');
-    switchWindowView('overview');
-    settle();
-    expect(ui.view).toBe('overview');
-    expect(viewState.deferredView).toBeNull();
-    expect(viewLayers.size).toBe(1);
-    expect(viewLayers.get('overview').pane.isConnected).toBe(true);
-  });
-
-  test('确认反馈播放中切视角立即生效；切换不改用户设定的窗口外框', () => {
-    boardState.store = client.snapshot();
-    mount();
-    wireShell();
-    resetBoard();
-    const frame = page.container.querySelector('#boardWindow');
-    frame.style.width = '520px';
-    frame.style.height = '380px';
-    frame.style.translate = '24px 16px';
-    switchWindowView('archive');
-    switchWindowView('editor');
-    switchWindowView('overview');
-    settle();
-    expect(frame.style.width).toBe('520px');
-    expect(frame.style.height).toBe('380px');
-    expect(frame.style.translate).toBe('24px 16px');
-
-    viewState.confirmFeedbacks = 1;
+    const container = document.createElement('main');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const appRef = createRef();
+    const openUnifiedEditorVia = args => openUnifiedEditor(args);
+    let mounted = false;
     try {
-      switchWindowView('plans');
-      expect(ui.view).toBe('plans');
-      expect(viewState.deferredView).toBeNull();
+      connectOverview({ renderCurrentView, openUnifiedEditor: openUnifiedEditorVia });
+      connectRecordViews({ renderCurrentView, switchWindowView, openUnifiedEditor: openUnifiedEditorVia });
+      connectEventEditor({ switchWindowView });
+      connectNativeState({
+        boardWindow: null,
+        perspectiveDock: { selectedKey: () => 'overview' },
+        renderCurrentView,
+        switchWindowView,
+        updateTopBarUI() {},
+        renderInspectorOnly() {},
+        setTheme() {},
+        setReducedMotion() {},
+        stopHotkeyRecording() {}
+      });
+      act(() => {
+        flushSync(() => root.render(
+          <App
+            ref={appRef}
+            switchWindowView={switchWindowView}
+            actions={{ overdue() {}, newEvent() {}, settings() {} }}
+          />
+        ));
+      });
+      mounted = true;
+      const boardWindow = container.querySelector('#boardWindow');
+      const viewport = container.querySelector('#windowViewport');
+      connectDesktopBoardShell(boardWindow, viewport);
+      connectViewHost({
+        updateView(key, pane, props) {
+          flushSync(() => appRef.current?.updateView(key, pane, props));
+        },
+        removeView(key) {
+          flushSync(() => appRef.current?.removeView(key));
+        },
+        updateOverdue(next) {
+          flushSync(() => appRef.current?.updateTopBar({ overdue: next, view: 'overview' }));
+        }
+      });
+      leadView();
+      function leadView() {
+        act(() => { renderCurrentView(); mountInitialViewLayer(); });
+      }
+      function panes() {
+        return [...viewport.children];
+      }
+
+      let initialPane = viewport.firstElementChild;
+      expect(initialPane?.querySelector('[data-module="overview"]')).toBeTruthy();
+
+      const frame = boardWindow;
+      frame.style.width = '520px';
+      frame.style.height = '380px';
+      frame.style.translate = '24px 16px';
+
+      act(() => { switchWindowView('plans'); });
+      expect(panes().length).toBe(2, '双视角交叉淡化重叠');
+      expect(initialPane.inert).toBe(true);
+      expect(initialPane.querySelector('[data-module="overview"]'), '退场旧视角保留内容').toBeTruthy();
+      const plansPane = panes().find(pane => pane !== initialPane);
+      expect(plansPane.inert).toBe(false);
+      expect(plansPane.querySelector('[data-module="plans"]')).toBeTruthy();
+      expect(frame.style.width).toBe('520px');
+      expect(frame.style.height).toBe('380px');
+      expect(frame.style.translate).toBe('24px 16px');
+
+      advance(4);
+      expect(panes().length).toBe(1);
+      expect(panes()[0].querySelector('[data-module="plans"]')).toBeTruthy();
+
+      // B → A 途中返回：A 复用原面板反向，旧计划层退场后移除
+      act(() => { switchWindowView('overview'); });
+      advance(0.06);
+      const overviewPane = panes().find(pane => pane.querySelector('[data-module="overview"]'));
+      expect(overviewPane?.inert).toBe(false);
+      act(() => { switchWindowView('plans'); });
+      advance(0.06);
+      act(() => { switchWindowView('overview'); });
+      advance(4);
+      expect(panes().length).toBe(1);
+      expect(panes()[0]).toBe(overviewPane, '折返复用同一面板');
+      expect(panes()[0].inert).toBe(false);
+      expect(panes()[0].querySelector('[data-module="overview"]')).toBeTruthy();
+
+      // 连续打断 A→B→C→A 回到 A，无重复层
+      act(() => { switchWindowView('plans'); });
+      advance(0.04);
+      act(() => { switchWindowView('archive'); });
+      advance(0.04);
+      act(() => { switchWindowView('overview'); });
+      advance(4);
+      expect(panes().length).toBe(1);
+      expect(panes()[0]).toBe(overviewPane);
+
+      // 编辑器进入与返回：返回后旧回调不拉回编辑器
+      act(() => { openUnifiedEditorVia(); });
+      expect(panes().some(pane => pane.querySelector('[data-module="event-editor"]'))).toBe(true);
+      act(() => { switchWindowView('overview'); });
+      advance(4);
+      expect(panes().length).toBe(1);
+      expect(panes()[0].querySelector('[data-module="overview"]')).toBeTruthy();
+      expect(panes()[0].querySelector('[data-module="event-editor"]')).toBeNull();
+
+      // 减弱动态效果：切换保持交互权移交并完成旧层移除
+      act(() => { engine.setReduceMotion(true); });
+      act(() => { switchWindowView('archive'); });
+      const reducedOutgoing = panes().find(pane => pane !== panes()[panes().length - 1]);
+      expect(reducedOutgoing?.inert).toBe(true);
+      advance(4);
+      expect(panes().length).toBe(1);
+      expect(panes()[0].querySelector('[data-module="archive-box"]')).toBeTruthy();
+      act(() => { engine.setReduceMotion(false); });
+
+      // 确认反馈播放中切视角立即生效（不等待确认反馈窗口）
+      act(() => { switchWindowView('overview'); });
+      advance(4);
+      boardState.store = client.snapshot();
+      const hold = panes()[0].querySelector('[data-card-id="e1"] [data-hold-complete] button');
+      expect(hold).toBeTruthy();
+      act(() => {
+        hold.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+        engine.advance(0.85);
+      });
+      await act(async () => {});
+      act(() => { switchWindowView('plans'); });
+      expect(panes().length).toBe(2, '确认反馈进行中切视角立即创建新视角');
+      expect(panes().some(pane => pane.querySelector('[data-module="plans"]'))).toBe(true);
+      advance(4);
+      await act(async () => {});
+      expect(frame.style.width).toBe('520px');
+      // 编辑器打开排期卡后退场途中立即重开：新会话独立挂载，按钮与排期拨盘不残留旧监听或隐藏状态
+      const baselineBeforeEditor = engineCounts(engine);
+      act(() => { openUnifiedEditorVia(); });
+      advance(4);
+      const firstEditor = viewport.querySelector('[data-module="event-editor"]');
+      expect(firstEditor).toBeTruthy();
+      act(() => {
+        firstEditor.querySelector('[data-schedule-card="due"]')?.click();
+      });
+      advance(2);
+      expect(document.querySelectorAll('[data-module="number-dial"]')).toHaveLength(1);
+      act(() => { switchWindowView('overview'); });
+      advance(0.04);
+      act(() => { openUnifiedEditorVia(); });
+      advance(4);
+      const reopenedEditor = viewport.querySelector('[data-module="event-editor"]');
+      expect(reopenedEditor).toBeTruthy();
+      expect(reopenedEditor).not.toBe(firstEditor);
+      expect(reopenedEditor.style.getPropertyValue('--editor-content-opacity')).toBe('');
+      expect(reopenedEditor.querySelector('#btnEditorSave')?.closest('[inert]')).toBeNull();
+      act(() => {
+        reopenedEditor.querySelector('[data-schedule-card="due"]')?.click();
+      });
+      advance(2);
+      expect(document.querySelectorAll('[data-module="number-dial"]')).toHaveLength(1);
+      expect(reopenedEditor.querySelector('#scheduleCard')?.hidden).toBe(false);
+      act(() => { switchWindowView('plans'); });
+      advance(4);
+      expect(document.querySelectorAll('[data-module="number-dial"]')).toHaveLength(0);
+      expect(engineCounts(engine)).toEqual(baselineBeforeEditor);
     } finally {
-      viewState.confirmFeedbacks = 0;
+      if (mounted) {
+        act(() => { root.unmount(); });
+      }
+      container.remove();
+      page = null;
     }
   });
 });

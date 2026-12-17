@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parents[3]
 os.chdir(root)
 base = root / 'build/verify'
 entry = root / '启动预览版.command'
-probe = Path('WebUI/styles/desktop-board.css')
+probe = Path('WebUI/src/components/DesktopBoard.module.css')
 switch = '/src/dev-preview/preview-switch.js'
 stage = '/src/dev-preview/workbench.jsx'
 

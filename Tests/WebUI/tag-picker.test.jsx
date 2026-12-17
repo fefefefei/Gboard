@@ -17,7 +17,6 @@ import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 connectNativeState({
   boardWindow: {},
   perspectiveDock: { selectedKey: () => 'overview' },
-  focusDeck: { remeasureTargets() {}, hasPendingExits: () => false },
   renderCurrentView() {},
   switchWindowView() {},
   updateTopBarUI() {},
@@ -187,8 +186,6 @@ describe('Tag Picker 卸载释放', () => {
     expect(engineCounts(engine)).toEqual(baseline);
   });
 });
-
-// —— 迁移自 stub-dom 套件 tag-picker-behavior.test.mjs 的公开交互覆盖 ——
 
 describe('Tag Picker 手势取消与保护', () => {
   test('新建手势打开途中窗口失焦取消：不提交；随后重开确认恰一次写入', async () => {

@@ -1,15 +1,13 @@
+import { useId, useRef, useState } from 'react';
 import { getTag } from '../../modules/tag.js';
-import { isOverdue } from '../../modules/calendar.js';
-import { recordStateIcons, recordSecond } from '../../modules/record-components.js';
-import { ICONS } from '../../modules/icons.js';
-import { HoldConfirmation } from './HoldConfirmation.jsx';
+import { recordCardId, recordStateIcons, recordSecond } from '../../modules/record-components.js';
+import { FocusCard } from './FocusCard.jsx';
 import { Tag } from './Tag.jsx';
 
-// 状态图标（循环/定时/通知）：与生产模板同形（span + aria-label），无障碍投影不在切片内变更。
 const stateIcon = icon => (
-  // biome-ignore lint/a11y/useAriaPropsSupportedByRole: 与生产模板同形（span 状态图标 + aria-label），无障碍投影不在切片内变更
   <span
     key={icon.label}
+    role="img"
     className="card-state-icon"
     aria-label={icon.label}
     // biome-ignore lint/security/noDangerouslySetInnerHtml: 图标字符串来自仓库内 icons.js 单一来源，与生产模板同源注入
@@ -17,8 +15,6 @@ const stateIcon = icon => (
   />
 );
 
-// 卡片头部：徽章（生产 Tag）+ 标题 + 状态图标 + 时刻行；时刻与备注摘要来自记录领域层。
-// headProps 供 Focus Card 切片注入聚焦交互（aria-expanded 与卡头点击），默认不注入。
 function RecordCardHead({ record, context = 'overview', headProps }) {
   const second = recordSecond(record, context);
   const icons = recordStateIcons(record);
@@ -40,79 +36,37 @@ function RecordCardHead({ record, context = 'overview', headProps }) {
   );
 }
 
-function IconButton({ icon, ...props }) {
-  return (
-    <button type="button" className="sym-btn lg" {...props}>
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: 图标来自仓库内 icons.js 单一来源 */}
-      <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon }} />
-    </button>
-  );
-}
+const EMPTY = [];
 
-function HoldAction({ attr, variant, label }) {
-  return (
-    <span {...{ [attr]: '' }} style={{ display: 'contents' }}>
-      <HoldConfirmation variant={variant} size="lg" label={label} />
-    </span>
-  );
-}
-
-function CardActions({ record, isRule, context }) {
-  if (context === 'archive') {
+function RecordSections({ sections, context = 'overview', exitingIds = EMPTY, onExitSettled, onAction, onFocusChange }) {
+  const [focusedId, setFocusedId] = useState(null);
+  const baseId = useId();
+  const latest = useRef({});
+  latest.current = { onFocusChange };
+  const handleFocusChange = next => {
+    setFocusedId(next);
+    latest.current.onFocusChange?.(next);
+  };
+  return sections.map(section => {
+    if (!section.records.length) return null;
+    const cards = section.records.map(record => ({ id: recordCardId(record), record, context: section.context ?? context }));
+    const sectionExiting = exitingIds.filter(id => cards.some(card => card.id === id));
+    const headingId = `${baseId}-${section.key}`;
     return (
-      <>
-        <IconButton icon={ICONS.undo} data-restore-record="" aria-label="恢复" />
-        <HoldAction attr="data-purge-record" variant="danger" label="长按彻底删除" />
-      </>
+      <section className="record-section" key={section.key} aria-labelledby={headingId}>
+        <h3 id={headingId}>{section.label}</h3>
+        <FocusCard
+          listKey={section.key}
+          cards={cards}
+          exitingIds={sectionExiting}
+          onExitSettled={onExitSettled}
+          onAction={onAction}
+          focusedId={focusedId}
+          onFocusChange={handleFocusChange}
+        />
+      </section>
     );
-  }
-  if (record.status === 'completed') {
-    return <IconButton icon={ICONS.undo} data-restore-record="" aria-label="撤销完成" />;
-  }
-  return (
-    <>
-      {context !== 'plans' ? <HoldAction attr="data-hold-complete" variant="complete" label="完成打卡" /> : null}
-      <HoldAction
-        attr="data-hold-archive"
-        variant="archive"
-        label={isRule ? '停用循环计划' : record.ruleId ? '跳过这一次' : '归档'}
-      />
-      <IconButton icon={ICONS.edit} data-edit-event="" aria-label="编辑" />
-    </>
-  );
+  });
 }
 
-// 记录卡片：结构、图章、状态图标与动作均由 React 直接渲染，focusDeck 只负责运动与写入绑定。
-function RecordCard({ record, context = 'overview' }) {
-  const isRule = Boolean(record.schedule);
-  const classes = [
-    'ex-card',
-    record.completedAt ? 'completed-card' : '',
-    !isRule && isOverdue(record) ? 'overdue' : ''
-  ].filter(Boolean).join(' ');
-  return (
-    <div className={classes} data-card-id={`${isRule ? 'rule:' : ''}${record.id}`} data-module="focus-card">
-      <RecordCardHead record={record} context={context} />
-      <div className="ex-more">
-        <div className="ex-actions">
-          <CardActions record={record} isRule={isRule} context={context} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// 列表区块为空时不渲染区块元素。
-function RecordSection({ listKey, label, records, context }) {
-  if (!records.length) return null;
-  return (
-    <section className="record-section">
-      <h3>{label}</h3>
-      <div className="ex-list" data-list={listKey}>
-        {records.map(record => <RecordCard key={record.id} record={record} context={context} />)}
-      </div>
-    </section>
-  );
-}
-
-export { RecordCard, RecordCardHead, RecordSection };
+export { RecordCardHead, RecordSections };

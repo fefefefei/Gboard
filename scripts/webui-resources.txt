@@ -18,6 +18,7 @@ modules/event-draft.js
 modules/event-editor.js
 modules/event-note.js
 modules/focus-card.js
+modules/focus-gate.js
 modules/glass-edge.js
 modules/hold-confirm.js
 modules/icons.js
@@ -35,6 +36,7 @@ modules/preview-store.js
 modules/record-commits.js
 modules/record-components.js
 modules/record-id.js
+modules/record-view.js
 modules/save-commit.js
 modules/schedule-calendar.js
 modules/segmented-control.js
@@ -43,18 +45,7 @@ modules/tag-picker.js
 modules/tag-save.js
 modules/tag.js
 modules/view-effects.js
-styles/alert-switch.css
-styles/app-settings.css
-styles/buttons.css
-styles/desktop-board.css
-styles/event-editor.css
-styles/hold-confirm.css
-styles/magical-reveal.css
 styles/native.css
-styles/perspective-dock.css
-styles/record-views.css
-styles/tag-picker.css
-styles/tag.css
 styles/tokens.css
 vendor/markdown-it-14.1.0.min.js
 vendor/markdown-it-LICENSE

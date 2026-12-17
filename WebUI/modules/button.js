@@ -59,9 +59,9 @@ function createButtonCore({ engine: motion = engine, params = TOKENS.buttonPress
   return core;
 }
 
-// DOM 适配器：事件映射到同一个 core，键盘与鼠标走同一套反馈与取消规则；动作仍由原生 click 触发。
+// DOM 适配器：按压反馈走 core，激活只由原生 click 承载，保留辅助技术、合成点击与键盘默认行为。
 function mountButton(element, { engine: motion = engine, targetWindow = globalThis, onActivate } = {}) {
-  const core = createButtonCore({ engine: motion, onActivate });
+  const core = createButtonCore({ engine: motion });
   let pointerDown = false;
   let inside = false;
   let kbArmed = false;
@@ -131,11 +131,15 @@ function mountButton(element, { engine: motion = engine, targetWindow = globalTh
     targetWindow.removeEventListener('pointerup', onWindowPointerUp);
     core.cancel();
   };
-  const onClickCapture = e => {
-    if (!suppressClick) return;
-    suppressClick = false;
-    e.preventDefault();
-    e.stopPropagation();
+  const onClick = e => {
+    if (suppressClick) {
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (!core.enabled || e.defaultPrevented) return;
+    onActivate?.();
   };
   const onBlur = () => {
     kbArmed = false;
@@ -150,7 +154,7 @@ function mountButton(element, { engine: motion = engine, targetWindow = globalTh
   element.addEventListener('pointerenter', onPointerEnter);
   element.addEventListener('pointerleave', onPointerLeave);
   element.addEventListener('pointercancel', onPointerCancel);
-  element.addEventListener('click', onClickCapture, true);
+  element.addEventListener('click', onClick, true);
   element.addEventListener('blur', onBlur);
   element.setAttribute('data-base-button', '');
 
@@ -170,7 +174,7 @@ function mountButton(element, { engine: motion = engine, targetWindow = globalTh
       element.removeEventListener('pointerenter', onPointerEnter);
       element.removeEventListener('pointerleave', onPointerLeave);
       element.removeEventListener('pointercancel', onPointerCancel);
-      element.removeEventListener('click', onClickCapture, true);
+      element.removeEventListener('click', onClick, true);
       element.removeEventListener('blur', onBlur);
       offFrame();
       core.destroy();

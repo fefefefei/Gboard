@@ -1,1 +1,313 @@
-/* Alert Switch 的上下文外观由事件编辑器的共享令牌与布局规则统一承载。 */
+.foot {
+  --foot-height: 42px;
+  --schedule-card-gap: 10px;
+}
+
+:global(.subview-foot) {
+  --foot-height: 42px;
+  --schedule-card-gap: 10px;
+  position: relative;
+  flex: 0 0 auto;
+  min-height: var(--foot-height);
+  padding-inline: 6px;
+  z-index: 20;
+}
+
+:global(.editor-foot [hidden]) {
+  display: none;
+}
+
+:global(.schedule-modes) {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  align-items: center;
+  min-height: var(--foot-height);
+}
+
+:global(.schedule-row),
+:global(.schedule-side) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:global(.schedule-row) {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  justify-content: space-between;
+  min-height: var(--foot-height);
+  gap: 12px;
+  will-change: transform, opacity, filter;
+}
+
+:global(.schedule-side) {
+  min-width: 0;
+}
+
+:global(.schedule-side.schedule-primary) {
+  gap: 7px;
+}
+
+:global(.schedule-side.end) {
+  margin-inline-start: auto;
+}
+
+:global(.schedule-anchor) {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+}
+
+/* 频次胶囊不再是原子层，--seg-bg 轨道才能压在粘液桥之下、白球与图标之上 */
+:global(.schedule-frequency.schedule-anchor) {
+  z-index: auto;
+}
+
+/* 频次胶囊禁缩放，避免 transform 建层叠上下文把白球与图标压到粘液之下 */
+:global(.seg-pills.editor-intent.schedule-frequency:hover),
+:global(.seg-pills.editor-intent.schedule-frequency:active) {
+  transform: none;
+}
+
+:global(.schedule-frequency .elastic-seg-ind) {
+  z-index: 3;
+}
+
+:global(.schedule-frequency .elastic-seg-top) {
+  z-index: 4;
+}
+
+:global(.schedule-anchor svg) {
+  transition: none;
+}
+
+:global(#scheduleCalendar:not(.on)) {
+  color: var(--text-2);
+}
+
+:global(#scheduleCalendar svg) {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.65;
+}
+
+:global(.schedule-card-layer) {
+  position: absolute;
+  bottom: calc(100% + var(--schedule-card-gap));
+  inset-inline: 0;
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+  z-index: 30;
+}
+
+:global(.schedule-card-layer.align-end) {
+  justify-content: flex-end;
+}
+
+:global(.schedule-card-layer:has(> .schedule-card > .schedule-pages)) {
+  inset-inline: var(--editor-field-inset) calc(var(--editor-field-inset) + var(--editor-tag-gap) + var(--editor-tag-width) - var(--editor-tag-outset));
+}
+
+/* 提醒日期卡与左侧日期卡镜像落位，两侧边距互换 */
+:global(.schedule-card-layer.align-end:has(> .schedule-card > .schedule-pages)) {
+  inset-inline: calc(var(--editor-field-inset) + var(--editor-tag-gap) + var(--editor-tag-width) - var(--editor-tag-outset)) var(--editor-field-inset);
+}
+
+:global(.schedule-card) {
+  --card-space: min(296px, calc(100cqh + var(--subview-pad-y) - var(--foot-height) - var(--schedule-card-gap)));
+  --day-size: clamp(16px, calc((var(--card-space) - 76px) / 6), 26px);
+  position: relative;
+  background: var(--glass-fill);
+  border-radius: var(--r-vessel);
+  padding: 8px;
+  width: min(260px, 100%);
+  max-height: var(--card-space);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+:global(.schedule-card:has(.schedule-pages)) {
+  width: 100%;
+  container: schedule-card / inline-size;
+}
+
+:global([data-module="event-editor"] > :is(.subview-head, .editor-stack)) {
+  opacity: var(--editor-content-opacity, 1);
+}
+
+:global(.schedule-date-heading) {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  margin-bottom: 4px;
+}
+
+:global(.cal-title) {
+  display: flex;
+  gap: 2px;
+}
+
+:global(.cal-title button) {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+:global(.cal-title [data-cal-part="month"]) {
+  min-width: calc(3ch + 12px);
+}
+
+:global(.cal-title button:is(:hover, [aria-expanded="true"])) {
+  background: var(--fill-1);
+}
+
+:global(.seg-pills.editor-intent.schedule-page-switch) {
+  --intent-segment-size: 18px;
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 0;
+  z-index: 1;
+}
+
+:global(.cal-grid) {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  justify-items: center;
+}
+
+:global(.cal-month-viewport) {
+  position: relative;
+  margin-top: 2px;
+}
+
+:global(.cal-month-viewport:has(.cal-month-outgoing)) {
+  overflow: hidden;
+}
+
+:global(.cal-month-outgoing) {
+  position: absolute;
+  inset: 0;
+}
+
+:global(.cal-dow) {
+  height: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--muted);
+}
+
+:global(.cal-day) {
+  appearance: none;
+  border: 0;
+  position: relative;
+  width: var(--day-size);
+  height: var(--day-size);
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 540;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+:global(.cal-day:not(.on):hover) {
+  background: var(--fill-2);
+  transform: scale(1.06);
+}
+
+:global(.cal-day.outside:not(.on)) {
+  color: var(--muted-2);
+  opacity: 0.55;
+}
+
+:global(.cal-day.today) {
+  background: var(--fill-1);
+  font-weight: 640;
+}
+
+:global(.cal-day.today:not(.on)::after) {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+:global(.cal-day.on) {
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-weight: 620;
+}
+
+:global(.cal-day.on:hover) {
+  background: var(--inverse);
+  color: var(--on-inverse);
+  transform: scale(1.06);
+}
+
+:global(.schedule-card-weekdays) {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  gap: 3px;
+}
+
+:global(.schedule-card-weekdays .weekday-pill) {
+  background: var(--card);
+  width: min(28px, 100%);
+  aspect-ratio: 1;
+  height: auto;
+}
+
+:global(.schedule-card-weekdays .weekday-pill.on) {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+
+:global(.schedule-pages) {
+  position: relative;
+}
+
+:global(.schedule-viewport) {
+  display: grid;
+  overflow: hidden;
+}
+
+:global(.schedule-viewport > *) {
+  grid-area: 1 / 1;
+}
+
+@container schedule-card (min-width: 360px) {
+  :global(.schedule-viewport) {
+    --clock-inline-reserve: 0px;
+    grid-template-columns: minmax(0, 3fr) minmax(140px, 2fr);
+    gap: 12px;
+  }
+
+  :global(.schedule-viewport > *) {
+    grid-area: auto;
+  }
+
+  :global(.seg-pills.editor-intent.schedule-page-switch) {
+    display: none;
+  }
+}

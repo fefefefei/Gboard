@@ -1,2 +1,141 @@
-/* 表盘骨架的视觉由生产 alert-switch.css 的 .analog-clock 系列承载（钟面、指针、读数与
-   滑动条带都含生产模块直写的子节点）；挂载期间骨架沿用同一全局来源，不复制样式。 */
+.cardScope {
+  --analog-readout-height: 24px;
+  --analog-gap: 9px;
+}
+
+:global(.schedule-viewport .analog-face) {
+  width: min(152px, max(24px, calc(100% - var(--clock-inline-reserve, 78px))), calc(60px + 6 * var(--day-size) - var(--analog-readout-height) - var(--analog-gap)));
+}
+
+:global(.analog-clock) {
+  --analog-readout-height: 24px;
+  --analog-gap: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--analog-gap);
+  min-width: 0;
+}
+
+:global(.analog-face) {
+  position: relative;
+  width: min(152px, 100%, max(24px, calc(var(--card-space) - 48px)));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: none;
+}
+
+:global(.analog-face[aria-pressed]) {
+  transition: scale 0.2s ease-out;
+}
+
+:global(.analog-face[aria-pressed="false"]) {
+  scale: 0.95;
+}
+
+:global(.analog-face[aria-pressed="true"]) {
+  scale: 1;
+}
+
+:global(.analog-face svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+:global(.analog-dial) {
+  fill: var(--fill-1);
+}
+
+:global(.analog-tick) {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.5;
+}
+
+:global(.analog-hand) {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transform-origin: 50% 50%;
+  transform-box: view-box;
+}
+
+:global(.analog-hand.hour) {
+  stroke-width: 2.3;
+}
+
+:global(.analog-center) {
+  fill: currentColor;
+}
+
+:global(.analog-clock.dormant .analog-face) {
+  color: var(--muted);
+  opacity: 0.45;
+}
+
+:global(.analog-readout) {
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+:global(.analog-readout button) {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-width: calc(2ch + 4px);
+  height: var(--analog-readout-height);
+  border: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: none;
+}
+
+:global(.analog-clock.dormant .analog-readout) {
+  color: var(--muted);
+}
+
+:global(.analog-digit) {
+  grid-area: 1 / 1;
+}
+
+:global(.analog-readout button[aria-expanded="true"]) {
+  background: var(--fill-1);
+}
+
+:global(.analog-readout-slide) {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+}
+
+:global(.analog-readout-slide span) {
+  display: grid;
+  place-items: center;
+  height: var(--analog-readout-height);
+}
+
+:global(.analog-readout button:has(.analog-readout-slide) .analog-digit) {
+  visibility: hidden;
+}
+
+:global(body.reduce-motion .analog-face) {
+  transition: none;
+}

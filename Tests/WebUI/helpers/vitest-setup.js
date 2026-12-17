@@ -34,6 +34,5 @@ if (!Element.prototype.getAnimations) {
   };
 }
 
-// 滚动是浏览器视口能力：jsdom 未实现 Element.scrollTo；聚焦卡的滚动定位走生产
-// focusDeck 公开路径，替身吞掉调用即与「滚动发生在真实视口」等价，不承载断言。
+// 滚动是浏览器视口能力：jsdom 未实现 Element.scrollTo，吞掉调用与「滚动发生在真实视口」等价，不承载断言。
 Element.prototype.scrollTo ??= function scrollTo() {};

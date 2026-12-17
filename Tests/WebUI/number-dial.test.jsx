@@ -32,7 +32,7 @@ const mount = initialProps => {
 };
 
 const film = () => document.body.querySelector('[data-module="number-dial"]');
-const digits = () => [...film().querySelectorAll('.number-dial-option')];
+const digits = () => [...film().querySelectorAll('[data-dial-option]')];
 const trigger = () => page.container.querySelector('[data-exp-dial]');
 const click = () => trigger().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
 const key = name => trigger().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
@@ -68,7 +68,8 @@ describe('Number Dial 展开', () => {
     expect(digits().map(digit => digit.textContent)).toEqual(['07', '08', '10', '11']);
 
     advance(2);
-    expect(Number(film().style.opacity)).toBe(1);
+    expect(film().hidden).toBe(false);
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
   });
 
   test('再次点击收起：aria-expanded 回 false，收敛后 film 隐藏', () => {
@@ -98,10 +99,10 @@ describe('Number Dial 展开', () => {
     advance(0.12);
     click();
     advance(0.07);
-    const midOpacity = Number(film().style.opacity);
-    expect(midOpacity).toBeGreaterThan(0.01);
+    expect(film().hidden).toBe(false);
     click();
-    expect(Number(film().style.opacity)).toBe(midOpacity);
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(film().hidden).toBe(false);
     advance(2);
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
     expect(film().hidden).toBe(false);

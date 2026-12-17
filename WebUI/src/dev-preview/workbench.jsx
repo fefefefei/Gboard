@@ -6,7 +6,7 @@ import { engineCounts, focusOutline, hostFocusOf, loadProduction, locateEntry, r
 import { REACT_STAGES } from './sliceStages.jsx';
 import './workbench.css';
 
-const SOURCE_LABEL = { react: 'React', tooling: '工具' };
+const SOURCE_LABEL = { react: 'React', module: '领域模块', host: '原生宿主', tooling: '工具' };
 const KIND_LABEL = { domain: '领域概念', view: '视角', component: '组件', tooling: '开发工具' };
 const TIME_SCALES = [1, 0.5, 0.25, 0.0625];
 

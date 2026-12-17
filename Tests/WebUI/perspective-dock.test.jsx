@@ -6,7 +6,7 @@ import { perspectiveDock } from '../../WebUI/modules/perspective-dock.js';
 import { ui } from '../../WebUI/modules/state.js';
 import { PerspectiveDock } from '../../WebUI/src/components/PerspectiveDock.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
-import { dispatchPointer } from '../../WebUI/src/dev-preview/sliceStages.jsx';
+import { dispatchPointer } from './helpers/dom-events.js';
 
 // Seam 是 dock 公开接口（isExpanded/selectedKey/inspect）与页签节点的 aria/宽度投影。
 // 几何常量沿用生产定义：TAB=40、GAP=4、N=3，--perspective-size=48 时展开宽 136、收起宽 48。
@@ -29,7 +29,7 @@ const mountDock = async () => {
     container,
     switched,
     el: () => container.querySelector('#viewDock'),
-    width: () => Number.parseFloat(page.el().style.width),
+    width: () => perspectiveDock.telemetry().w,
     // 生产帧泵每帧驱动 frameRender；测试用可控时钟推进后手动驱动一次
     settle: seconds => act(() => {
       engine.advance(seconds);
@@ -57,9 +57,11 @@ afterEach(() => {
 });
 
 describe('Perspective Dock 切片', () => {
-  test('骨架接管：三个视角页签带 role=tab 与语义标签，初始收起宽度为目标宽', async () => {
+  test('骨架接管：三个视角页签带 role=tab 与语义标签，导航地标可达，初始收起宽度为目标宽', async () => {
     const baseline = engineCounts(engine);
     await mountDock();
+    expect(page.el().tagName).toBe('NAV');
+    expect(page.el().getAttribute('aria-label')).toBe('Perspective Dock');
     const tabs = [...page.el().querySelectorAll('[role="tab"]')];
     expect(tabs.map(tab => tab.getAttribute('aria-label'))).toEqual(['今日', '计划', '归档']);
     expect(page.el().querySelector('[role="tablist"]')).toBeTruthy();
@@ -137,8 +139,6 @@ describe('Perspective Dock 切片', () => {
     expect(engineCounts(engine)).toEqual(baseline);
   });
 });
-
-// —— 迁移自 stub-dom 套件 perspective-dock.test.mjs 的公开交互覆盖 ——
 
 describe('Perspective Dock 打断与幂等', () => {
   test('展开途中收起、收起途中重新呼出：同一句柄从当前状态反向，值与速度连续', async () => {

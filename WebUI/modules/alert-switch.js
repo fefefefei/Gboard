@@ -317,8 +317,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       return;
     }
     if (flight) {
-      flight.handle.retarget(0);
-      if (flight.ready && returnTarget) genie?.retarget(returnTarget, 1 - flight.handle.value);
+      const closing = flight;
+      closing.handle.retarget(0, result => {
+        if (result !== 'completed' || flight !== closing || currentKey !== null) return;
+        hideCard();
+      });
+      if (closing.ready && returnTarget) genie?.retarget(returnTarget, 1 - closing.handle.value);
     }
     drawFlights();
     sync();
@@ -327,7 +331,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   function drawFlights() {
     if (!flight || card.hidden) return;
     const target = Number(Boolean(currentKey));
-    if (flight.handle.target !== target) flight.handle.retarget(target);
     const settledOpen = target === 1 && !flight.handle.active;
     const progress = clamp(flight.handle.value, 0, 1);
     if (flight.ready && !motion.reduceMotion) {
@@ -343,10 +346,6 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
       card.inert = !target;
     }
     setPresentation(f2(1 - progress * flight.dim), true);
-    // 退场转换 completed 才收尾：旧目标的收尾不能落到新目标的面板上
-    if (target === 0 && !flight.handle.active && flight.handle.value <= 0.01) {
-      hideCard();
-    }
   }
   const offFlights = motion.onFrame(drawFlights);
 
@@ -406,18 +405,21 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   }
   const offWeek = motion.onFrame(stepWeekSequence);
 
+  const listeners = new AbortController();
   const onOutsideClick = e => {
     if (!currentKey) return;
     if (e.target.closest('#scheduleCard') || e.target.closest('.goo-pull-btn')) return;
     closeCard();
   };
-  document.addEventListener('click', onOutsideClick);
-  card.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', onOutsideClick, { signal: listeners.signal });
+  card.addEventListener('click', e => e.stopPropagation(), { signal: listeners.signal });
   // 释放幂等：视角切换（viewDisposers）与 React 切片卸载可能各触发一次
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    listeners.abort();
+    syncTransient(closeCard, false);
     if (flight) {
       flight.handle.release();
       flight = null;
@@ -426,13 +428,14 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     genie?.dispose();
     [splitDue, splitReminder, splitRecurring, splitWeek].forEach(split => split?.dispose());
     setCalendar.dispose();
+    setBellOnce.dispose?.();
+    setBellRecurring.dispose?.();
     frequencySwitch?.dispose();
     offFlights();
     offMode();
     offWeek();
-    releaseCardDom();
+    releaseCardDom(true);
     disposeCardContent();
-    document.removeEventListener('click', onOutsideClick);
   };
   viewDisposers.push(dispose);
 
@@ -480,12 +483,12 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
     }
     sync();
     clearError();
-  });
+  }, { signal: listeners.signal });
 
   pullButtons.forEach(btn => btn.addEventListener('click', e => {
     e.stopPropagation();
     openCard(btn.dataset.scheduleCard);
-  }));
+  }, { signal: listeners.signal }));
 
   const frequencySwitch = mountToggleSwitch(frequency, SCHEDULE_FREQUENCIES, () => d.scheduleKind, next => {
     change('scheduleKind', next);

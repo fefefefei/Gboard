@@ -6,7 +6,6 @@ import styles from './BaseButton.module.css';
 const variantClass = { default: '', primary: styles.primary, danger: styles.danger };
 const sizeClass = { default: '', sm: styles.sm, md: styles.md, lg: styles.lg };
 
-// 复用生产 mountButton 的状态机与共享弹簧句柄，每帧经节点引用写入 --button-scale，运动期间零重渲染。
 function BaseButton({
   label = '基础按钮',
   variant = 'default',
@@ -16,6 +15,7 @@ function BaseButton({
   id,
   disabled = false,
   busy = false,
+  pressed,
   icon = <CheckIcon />,
   className = '',
   buttonRef,
@@ -53,6 +53,7 @@ function BaseButton({
       id={id}
       className={`${styles.button}${variantName}${sizeName}${extraName}`}
       aria-label={label}
+      aria-pressed={pressed}
       aria-busy={busy || undefined}
       disabled={disabled}
       data-exp-button=""

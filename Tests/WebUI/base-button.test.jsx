@@ -3,10 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { BaseButton } from '../../WebUI/src/components/BaseButton.jsx';
-import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
-import { buttonScale, dispatchKey, dispatchPointer, leavePointer, releasePointer } from '../../WebUI/src/dev-preview/sliceStages.jsx';
+import { engineCounts } from './helpers/test-helpers.js';
+import { buttonScale, dispatchKey, dispatchPointer, leavePointer, releasePointer } from './helpers/dom-events.js';
 
-// Seam 是组件公开 props 与生产 mountButton 写入的 --button-scale；经调试时钟逐帧推进观察。
+// Seam 是组件公开 props、原生 click 激活与生产 mountButton 写入的 --button-scale；经调试时钟逐帧推进观察。
 
 const FRAME = 1 / 60;
 const advance = seconds => act(() => { engine.advance(seconds); });
@@ -15,6 +15,7 @@ const moveOut = el => leavePointer(el);
 const release = () => releasePointer();
 const key = (el, type, value) => dispatchKey(el, type, value);
 const scaleOf = el => buttonScale(el);
+const click = el => act(() => { el.click(); });
 
 let page = null;
 const mount = initialProps => {
@@ -22,7 +23,15 @@ const mount = initialProps => {
   document.body.appendChild(container);
   const root = createRoot(container);
   const render = props => act(() => {
-    root.render(<BaseButton label={props.label} disabled={props.disabled} onActivate={props.onActivate} />);
+    root.render(
+      <BaseButton
+        label={props.label}
+        disabled={props.disabled}
+        type={props.type}
+        form={props.form}
+        id={props.id}
+        onActivate={props.onActivate}
+      />);
   });
   render(initialProps);
   page = {
@@ -47,7 +56,22 @@ afterEach(() => {
 });
 
 describe('Base Button', () => {
-  test('按下后移出取消：缩放回落至基线且不触发激活', () => {
+  test('原生 click 是唯一激活入口：合成 click 恰一次激活，仅按压释放不激活', () => {
+    let activated = 0;
+    mount({ label: '保存', onActivate: () => { activated += 1; } });
+    const el = page.el();
+
+    press(el);
+    advance(FRAME * 2);
+    release();
+    advance(2);
+    expect(activated, '释放只结束按压反馈').toBe(0);
+    click(el);
+    expect(activated, '合成 click（辅助技术/脚本）激活恰一次').toBe(1);
+    expect(scaleOf(el)).toBe(1);
+  });
+
+  test('按下后移出取消：缩放回落至基线且释放不触发激活', () => {
     let activated = 0;
     mount({ label: '保存', onActivate: () => { activated += 1; } });
     const el = page.el();
@@ -65,7 +89,7 @@ describe('Base Button', () => {
     expect(activated).toBe(0);
   });
 
-  test('disabled 同步：禁用期按下与键盘都不激活、缩放恒基线，恢复后激活生效', () => {
+  test('disabled 同步：禁用期按下、键盘与 click 都不激活、缩放恒基线，恢复后激活生效', () => {
     let activated = 0;
     const onActivate = () => { activated += 1; };
     mount({ label: '保存', disabled: true, onActivate });
@@ -79,6 +103,7 @@ describe('Base Button', () => {
     key(el, 'keydown', ' ');
     advance(FRAME * 10);
     key(el, 'keyup', ' ');
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     advance(3);
     expect(activated).toBe(0);
     expect(scaleOf(el)).toBe(1);
@@ -89,6 +114,7 @@ describe('Base Button', () => {
     key(enabled, 'keydown', ' ');
     advance(FRAME * 2);
     key(enabled, 'keyup', ' ');
+    click(enabled);
     advance(3);
     expect(activated).toBe(1);
     expect(scaleOf(enabled)).toBe(1);
@@ -101,6 +127,7 @@ describe('Base Button', () => {
 
     press(page.el());
     release();
+    click(page.el());
     advance(3);
     expect(calls).toEqual(['latest']);
     expect(scaleOf(page.el())).toBe(1);
@@ -134,7 +161,7 @@ describe('Base Button', () => {
     expect(scaleOf(el)).toBe(1);
   });
 
-  test('键盘聚焦与激活：Space 与 Enter 各激活一次，Escape 取消且点击被抑制', () => {
+  test('键盘聚焦与激活：Space 释放后 click、Enter 按下时 click 各激活一次，Escape 取消且后续 click 被抑制', () => {
     let activated = 0;
     mount({ label: '保存', onActivate: () => { activated += 1; } });
     const el = page.el();
@@ -146,11 +173,13 @@ describe('Base Button', () => {
     expect(scaleOf(el)).toBeLessThan(1);
     key(el, 'keyup', ' ');
     advance(2);
+    click(el);
     expect(activated).toBe(1);
     expect(scaleOf(el)).toBe(1);
 
     key(el, 'keydown', 'Enter');
     advance(FRAME * 3);
+    click(el);
     key(el, 'keyup', 'Enter');
     advance(2);
     expect(activated).toBe(2);
@@ -171,7 +200,7 @@ describe('Base Button', () => {
     expect(scaleOf(el)).toBe(1);
   });
 
-  test('快速反向：连按连放各激活恰一次，缩放无跳变，终值回基线', () => {
+  test('快速反向：连按连放各由原生 click 激活恰一次，缩放无跳变，终值回基线', () => {
     let activated = 0;
     mount({ label: '保存', onActivate: () => { activated += 1; } });
     const el = page.el();
@@ -181,6 +210,7 @@ describe('Base Button', () => {
       advance(FRAME);
       series.push(scaleOf(el));
       release();
+      click(el);
       advance(FRAME);
       series.push(scaleOf(el));
     }
@@ -192,7 +222,7 @@ describe('Base Button', () => {
     expect(scaleOf(el)).toBe(1);
   });
 
-  test('Escape 取消后改用 Enter 激活：新输入不被旧抑制拦截', () => {
+  test('Escape 取消后改用 Enter 激活：新输入的 click 不被旧抑制拦截', () => {
     let activated = 0;
     mount({ label: '保存', onActivate: () => { activated += 1; } });
     const el = page.el();
@@ -202,15 +232,36 @@ describe('Base Button', () => {
     key(el, 'keydown', 'Escape');
     advance(2);
     key(el, 'keyup', ' ');
+    act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
     advance(1);
     expect(activated).toBe(0);
 
     key(el, 'keydown', 'Enter');
     advance(FRAME * 3);
+    click(el);
     key(el, 'keyup', 'Enter');
     advance(2);
     expect(activated).toBe(1);
     expect(scaleOf(el)).toBe(1);
+  });
+
+  test('保存按钮保留表单提交契约：submit 类型、form 指向与 click 默认行为不被阻断', () => {
+    const form = document.createElement('form');
+    form.id = 'probeForm';
+    document.body.appendChild(form);
+    let activated = 0;
+    let prevented = null;
+    const probe = event => { prevented = event.defaultPrevented; };
+    document.addEventListener('click', probe);
+    mount({ label: '保存', type: 'submit', form: 'probeForm', onActivate: () => { activated += 1; } });
+    const el = page.el();
+    expect(el.type).toBe('submit');
+    expect(el.getAttribute('form')).toBe('probeForm');
+    click(el);
+    expect(activated).toBe(1);
+    expect(prevented).toBe(false);
+    document.removeEventListener('click', probe);
+    form.remove();
   });
 
 });

@@ -5,10 +5,11 @@ import { client, simNow } from '../../WebUI/modules/environment.js';
 import { createEventDraft } from '../../WebUI/modules/event-draft.js';
 import { editorViewProps } from '../../WebUI/modules/event-editor.js';
 import { engine } from '../../WebUI/modules/motion.js';
-import { mountPerspectiveDock, perspectiveDock } from '../../WebUI/modules/perspective-dock.js';
+import { perspectiveDock } from '../../WebUI/modules/perspective-dock.js';
 import { boardState, ui, viewState } from '../../WebUI/modules/state.js';
 import { disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { EventEditor } from '../../WebUI/src/components/EventEditor.jsx';
+import { PerspectiveDock } from '../../WebUI/src/components/PerspectiveDock.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
 let page = null;
@@ -139,12 +140,9 @@ describe('Event Editor 切片', () => {
     });
     document.documentElement.style.setProperty('--perspective-size', '16px');
     const dock = document.createElement('div');
-    dock.innerHTML = `
-      <div id="viewDock"><div id="viewDockBg"></div><div id="viewDockMask"><div id="viewDockTrack">
-        <div id="viewBaseIcons"></div><div id="viewInd"></div><div id="viewTopIcons"></div>
-      </div></div></div>`;
     document.body.appendChild(dock);
-    mountPerspectiveDock({ switchWindowView() {} });
+    const dockRoot = createRoot(dock);
+    act(() => { dockRoot.render(<PerspectiveDock switchWindowView={() => {}} />); });
     const container = document.createElement('div');
     document.body.appendChild(container);
     viewState.activePane = container;
@@ -171,7 +169,7 @@ describe('Event Editor 切片', () => {
       container,
       draft: ui.editorDraft,
       unmount: () => {
-        act(() => { editorRoot.unmount(); disposeViewEffects(); });
+        act(() => { editorRoot.unmount(); disposeViewEffects(); dockRoot.unmount(); });
         container.remove();
         dock.remove();
         page = null;
@@ -199,7 +197,7 @@ describe('Event Editor 切片', () => {
     renderDraft();
     const editTitle = container.querySelector('#edTitle');
     expect(editTitle.value).toBe('新建往返');
-    expect(container.querySelector('.subview-title')?.textContent).toBe('编辑事件');
+    expect(container.querySelector('[data-view-title]')?.textContent).toBe('编辑事件');
     editTitle.value = '编辑往返';
     editTitle.dispatchEvent(new Event('input', { bubbles: true }));
     await persist();

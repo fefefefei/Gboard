@@ -6,12 +6,11 @@ import { AlertSwitch } from './AlertSwitch.jsx';
 import { BaseButton } from './BaseButton.jsx';
 import { BaseSelection } from './BaseSelection.jsx';
 import { TagPicker } from './TagPicker.jsx';
-import './EventEditor.module.css';
+import styles from './EventEditor.module.css';
 
 const eventTypeOptions = Object.entries(EVENT_TYPES).map(([key, { label, icon }]) => ({ key, label, icon }));
 
-// 保存按钮是生产 Base Button 切片；局部 busy 只重渲染按钮自身，
-// 不触碰由 Tag Picker / Alert Switch 命令式编排的相邻 DOM。
+// 独立控制保存忙态，避免重渲染由 TagPicker / AlertSwitch 编排的相邻 DOM。
 function SaveControl({ form, ref }) {
   const [busy, setBusy] = useState(false);
   useImperativeHandle(ref, () => ({
@@ -32,10 +31,6 @@ function SaveControl({ form, ref }) {
   );
 }
 
-// Event Editor 切片：标题、Markdown 备注、类型切换、保存入口与底栏槽位由 React 承载；
-// 标签与排期复用生产切片（Tag Picker / Alert Switch）。写入契约仍由祖先 event-editor.js 编排，组件只
-// 通过 setBusy/showError 接收提交状态。命令式子组件由稳定父节点承载，提交态变化不会
-// 重渲染或重建 Tag Picker / Alert Switch。
 function EventEditor({ draft, onSave }) {
   const d = draft.snapshot();
   const isNew = !d.eventId && !d.ruleId;
@@ -101,7 +96,7 @@ function EventEditor({ draft, onSave }) {
   };
 
   return (
-    <div className="subview-card" data-module="event-editor" ref={rootRef}>
+    <div className={`${styles.editor} subview-card`} data-module="event-editor" ref={rootRef}>
       <div className="subview-head" ref={headerRef}>
         {isNew ? (
           <span className="editor-type-slot">
@@ -118,7 +113,7 @@ function EventEditor({ draft, onSave }) {
             />
           </span>
         ) : (
-          <span className="subview-title">{d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
+          <span className="subview-title" data-view-title="">{d.ruleId ? '编辑循环计划' : d.type === 'instance' ? '编辑当日事件' : '编辑事件'}</span>
         )}
         <span className="editor-save-slot">
           <SaveControl form="eventForm" ref={saveControlRef} />
@@ -162,6 +157,7 @@ function EventEditor({ draft, onSave }) {
                   event.currentTarget.hidden = true;
                 }}
               />
+              {/* biome-ignore lint/a11y/useSemanticElements: renders block markdown with clickable links inside preview */}
               <div
                 className="field-textarea markdown-note"
                 id="edNotePreview"
