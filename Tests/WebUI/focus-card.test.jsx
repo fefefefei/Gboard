@@ -2,6 +2,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
+import { CARD_ACTION_DELAY, CARD_SETTLED_POSITION, CARD_SETTLED_VELOCITY, DIVIDER_SPACE, TWO_COLUMN_MIN }
+  from '../../WebUI/modules/focus-card.js';
+import { CARD_GAP, CARD_HEIGHT, cardTargets, frameSettledHandle, layoutHomes }
+  from '../../WebUI/src/components/focusCardScene.js';
 import { FocusCard } from '../../WebUI/src/components/FocusCard.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 import { INITIAL_CARDS } from '../../WebUI/src/dev-preview/sliceStages.jsx';
@@ -223,5 +227,104 @@ describe('Focus Card 切片', () => {
     page.unmount();
     advance(0.2);
     expect(engineCounts(engine)).toEqual(baseline);
+  });
+});
+
+// —— 迁移自 stub-dom 套件 react-components.test.mjs 的纯函数契约（无 DOM 依赖） ——
+
+describe('Focus Card 场景几何与退场阈值', () => {
+  test('场景表：退场卡不占位、兄弟补位、两列与生产 stackHomes 同构、分层分隔线计入高度', () => {
+    const cards = ['a', 'b', 'c', 'd'].map(id => ({ id }));
+    const all = layoutHomes(cards, []);
+    expect(all.homes.get('b').y).toBe(CARD_HEIGHT + CARD_GAP);
+    expect(all.homes.get('b').x).toBe(0);
+    expect(all.colW).toBeNull();
+    expect(all.height).toBe(4 * (CARD_HEIGHT + CARD_GAP));
+    expect(all.homes.get('c').y).toBe(2 * (CARD_HEIGHT + CARD_GAP));
+
+    const exiting = layoutHomes(cards, ['b']);
+    expect(exiting.homes.has('b')).toBe(false);
+    expect(exiting.homes.get('c').y).toBe(CARD_HEIGHT + CARD_GAP);
+    expect(exiting.homes.get('d').y).toBe(2 * (CARD_HEIGHT + CARD_GAP));
+
+    const grid = layoutHomes(cards, [], { width: 640 });
+    const colW = (640 - CARD_GAP) / 2;
+    expect(grid.cols).toBe(2);
+    expect(grid.colW).toBe(colW);
+    expect(grid.homes.get('b').x).toBe(colW + CARD_GAP);
+    expect(grid.homes.get('c').x).toBe(0);
+    expect(grid.homes.get('d').y).toBe(CARD_HEIGHT + CARD_GAP);
+    expect(layoutHomes(cards, [], { width: TWO_COLUMN_MIN - 1 }).cols).toBe(1);
+    expect(layoutHomes(cards, [], { width: 640, compressed: true }).cols).toBe(1);
+
+    const tiered = layoutHomes([{ id: 'a' }, { id: 'd1', divider: true }, { id: 'c' }], []);
+    expect(tiered.homes.get('a').y).toBe(0);
+    expect(tiered.homes.get('d1').divider).toBe(true);
+    expect(tiered.homes.get('d1').y).toBe(CARD_HEIGHT + DIVIDER_SPACE);
+    expect(tiered.homes.get('c').y).toBe(CARD_HEIGHT + DIVIDER_SPACE * 2 + 1);
+  });
+
+  test('聚焦目标表与退场提交阈值取生产已知字面量', () => {
+    expect(cardTargets({ id: 'a', focusedId: 'a' })).toEqual({ a: 1, o: 1, s: 1.018 });
+    expect(cardTargets({ id: 'b', focusedId: 'a' })).toEqual({ a: 0, o: 0.56, s: 0.968 });
+    expect(cardTargets({ id: 'b', focusedId: 'a', exiting: true })).toEqual({ a: 0, o: 0, s: 0.96 });
+    expect(CARD_ACTION_DELAY).toBe(0.08);
+    // 期望值 0.01 / 0.04 是生产退场提交阈值的已知字面量，不由被测逻辑复算。
+    expect(CARD_SETTLED_POSITION).toBe(0.01);
+    expect(CARD_SETTLED_VELOCITY).toBe(0.04);
+    expect(frameSettledHandle({ x: 1.005, t: 1, v: 0 })).toBe(true);
+    expect(frameSettledHandle({ x: 1.02, t: 1, v: 0 })).toBe(false);
+    expect(frameSettledHandle({ x: 1, t: 1, v: 0.05 })).toBe(false);
+  });
+});
+
+describe('Focus Card 减弱动态与收起重开', () => {
+  // —— 迁移自 stub-dom 套件 focus-card.test.mjs 的公开交互覆盖 ——
+
+  test('减弱动态效果：临界阻尼无过冲（聚焦峰值 ≤1.018、后景不透明度 ≥0.56），交互权照常切换', () => {
+    mountDeck();
+    act(() => { engine.setReduceMotion(true); });
+    clickHead(page.container, 'a');
+    let maxFocusedScale = 0;
+    let minRecessedOpacity = 1;
+    for (let i = 0; i < 90; i++) {
+      advance(1 / 30);
+      const a = readCard(page.container, 'a');
+      const b = readCard(page.container, 'b');
+      maxFocusedScale = Math.max(maxFocusedScale, a.s);
+      minRecessedOpacity = Math.min(minRecessedOpacity, b.o);
+    }
+    // 判据与已知良好字面量（TOKENS.cardScale 聚焦目标 1.018、cardFade 后景 0.56）对账
+    expect(maxFocusedScale).toBeLessThanOrEqual(1.018);
+    expect(minRecessedOpacity).toBeGreaterThanOrEqual(0.56);
+    const settled = readCard(page.container, 'a');
+    expect(settled.expanded).toBe(true);
+    expect(readCard(page.container, 'b').recessed).toBe(true);
+
+    clickHead(page.container, 'b');
+    advance(FRAME * 3);
+    const before = readCard(page.container, 'b');
+    clickHead(page.container, 'a');
+    advance(FRAME);
+    const after = readCard(page.container, 'b');
+    expect(after.y, '减弱动态下打断仍值连续').toBe(before.y);
+    advance(3);
+    expect(readCard(page.container, 'a').expanded).toBe(true);
+  });
+
+  test('重复点击当前卡片直接收起，收起途中重开从当前状态反向', () => {
+    mountDeck();
+    clickHead(page.container, 'a');
+    advance(1);
+    clickHead(page.container, 'a');
+    expect(page.deck.current.inspect('a').s.t).toBe(1);
+    advance(0.15);
+    const mid = readCard(page.container, 'a');
+    clickHead(page.container, 'a');
+    const reopened = readCard(page.container, 'a');
+    expect(reopened.s, '重开瞬间值连续（C⁰）').toBe(mid.s);
+    advance(3);
+    expect(page.deck.current.inspect('a').s.t).toBe(1.018);
+    expect(readCard(page.container, 'a').expanded).toBe(true);
   });
 });

@@ -41,11 +41,6 @@ function makeOrbBackground(hex) {
   ].join(', ');
 }
 
-function renderTagBadgeHtml(tag, cls = 'tag-badge') {
-  const t = tag || boardState.store.tags[0];
-  return `<span class="${cls} orb-surface" style="background:${makeOrbBackground(t.color)};">${getTagIconSvg(t.icon)}</span>`;
-}
-
 const getTagIconSvg = key => TAG_ICONS[key === 'pill' ? 'activity' : key] || TAG_ICONS.circle;
 
-export { hexToHsl, getTag, makeOrbBackground, renderTagBadgeHtml, getTagIconSvg };
+export { hexToHsl, getTag, makeOrbBackground, getTagIconSvg };

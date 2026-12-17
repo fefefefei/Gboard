@@ -1,2 +1,1 @@
-/* Event Editor 的视觉收口在消费方上下文 CSS（styles/event-editor.css）；迁移期复用全局类
-   保持零视觉变化，#119 完成后吸收进本文件。 */
+/* Event Editor 的编辑区、备注与校验态共享编辑器上下文布局和设计令牌。 */

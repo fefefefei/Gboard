@@ -1,6 +1,3 @@
-import { createElement } from 'react';
-import { mountViewSlot } from '../src/components/viewSlot.js';
-import { EventEditor } from '../src/components/EventEditor.jsx';
 import { saveWrittenIn, startEditorSave } from './editor-save.js';
 import { simNow } from './environment.js';
 import { createEventDraft } from './event-draft.js';
@@ -8,7 +5,6 @@ import { nativeCommand, reportNativeError } from './native-state.js';
 import { perspectiveDock } from './perspective-dock.js';
 import { boardState, ui } from './state.js';
 import { getTag } from './tag.js';
-import { viewDisposers } from './view-effects.js';
 
 let onSwitchView;
 
@@ -25,9 +21,9 @@ function openUnifiedEditor({ ruleId, eventId } = {}) {
   onSwitchView('editor');
 }
 
-function renderEditorView(container) {
+function editorViewProps() {
   const draft = ui.editorDraft;
-  if (!draft) return;
+  if (!draft) return null;
   const d = draft.snapshot();
   const isNew = !d.eventId && !d.ruleId;
 
@@ -61,13 +57,10 @@ function renderEditorView(container) {
     });
   }
 
-  // 迁移期挂载桥（#119 收口）：Event Editor 已由 React 身份承载；flushSync 保证
-  // renderEditorView 返回即完成生产组件挂载。保存与写入契约仍留在本模块。
-  const viewSlot = mountViewSlot(container, createElement(EventEditor, {
+  return {
     draft,
     onSave: (prepared, controls) => saveEditor(prepared, controls)
-  }));
-  viewDisposers.push(viewSlot.dispose);
+  };
 }
 
-export { connectEventEditor, openUnifiedEditor, renderEditorView };
+export { connectEventEditor, openUnifiedEditor, editorViewProps };

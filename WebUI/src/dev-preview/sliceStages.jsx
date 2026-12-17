@@ -1,5 +1,6 @@
 import { Profiler, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { createAnalogClock } from '../../modules/analog-clock.js';
 import { simNow } from '../../modules/environment.js';
 import { createEventDraft } from '../../modules/event-draft.js';
@@ -27,12 +28,21 @@ import { OverdueTrigger } from '../components/OverdueTrigger.jsx';
 import { Overview } from '../components/Overview.jsx';
 import { PerspectiveDock } from '../components/PerspectiveDock.jsx';
 import { Plans } from '../components/Plans.jsx';
-import { mountTagSlot, Tag } from '../components/Tag.jsx';
+import { Tag } from '../components/Tag.jsx';
 import { TagPicker } from '../components/TagPicker.jsx';
 import { TagRail } from '../components/TagRail.jsx';
 import { engineCounts, loadProduction, nextTick } from './hostScenes.js';
 
 const DT = 1 / 60;
+const renderTagProbe = (slot, { tagId, className = 'tag-badge' }) => {
+  const root = createRoot(slot);
+  const render = id => flushSync(() => root.render(<Tag tag={getTag(id)} className={className} />));
+  render(tagId);
+  return {
+    sync: render,
+    dispose() { flushSync(() => root.unmount()); }
+  };
+};
 export const INITIAL_CARDS = [
   { id: 'a', title: '晨间补水与维生素', meta: '每日 07:30 · 空腹温水 300ml' },
   { id: 'b', title: '早间服药', meta: '每日 08:00 · 饭后 15 分钟' },
@@ -1115,13 +1125,12 @@ function TagStage({ onResults, ref }) {
   const slotHostRef = useRef(null);
   const CUSTOM_TAG = { color: '#BF5AF2', icon: 'heart' };
 
-  // 挂载桥只在异步用例上下文里创建/销毁（flushSync 不得进入 React 生命周期）；
-  // 槽位挂在舞台根下的命令式容器里，不属于 React 管理的子树。
+  // 同步换标签的探针只在异步用例上下文里创建/销毁，独立于舞台 React 子树。
   const withBridgeSlot = async run => {
     const slot = document.createElement('span');
     slot.className = 'tag-badge-slot';
     slotHostRef.current.appendChild(slot);
-    const bridge = mountTagSlot(slot, { tagId: 'work', className: 'tag-badge' });
+    const bridge = renderTagProbe(slot, { tagId: 'work', className: 'tag-badge' });
     try {
       return await run(slot, bridge);
     } finally {
@@ -1170,7 +1179,7 @@ function TagStage({ onResults, ref }) {
       const after = readBadge(slot.querySelector('[data-exp-tag]'));
       bridge.dispose();
       const disposedSlot = slot.textContent;
-      const remount = mountTagSlot(slot, { tagId: 'work', className: 'tag-badge' });
+      const remount = renderTagProbe(slot, { tagId: 'work', className: 'tag-badge' });
       const remounted = readBadge(slot.querySelector('[data-exp-tag]'));
       remount.dispose();
       return {

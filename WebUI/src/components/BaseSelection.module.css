@@ -1,2 +1,1 @@
-/* Base Selection 的视觉收口在消费方上下文 CSS（app-settings/event-editor/alert-switch 的
-   seg-pills 与变体规则）；迁移期组件复用全局类保证零视觉变化，#117/#119 完成后吸收进本文件。 */
+/* Base Selection 沿用共享设计令牌与宿主提供的分段控件上下文布局。 */

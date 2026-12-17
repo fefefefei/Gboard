@@ -1,6 +1,4 @@
 import { useLayoutEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
 import { PERSPECTIVE_VIEWS, mountPerspectiveDock, perspectiveDock } from '../../modules/perspective-dock.js';
 import './PerspectiveDock.module.css';
 
@@ -74,21 +72,4 @@ function PerspectiveDock({ switchWindowView }) {
   );
 }
 
-// 迁移期挂载桥（#119 收口）：组合根把顶栏槽位交给 React 骨架；骨架为静态结构，无 sync 面。
-function mountPerspectiveDockSlot(slot, initialProps = {}) {
-  const root = createRoot(slot);
-  const props = { ...initialProps };
-  const render = () => flushSync(() => {
-    root.render(<PerspectiveDock {...props} />);
-  });
-  render();
-  return {
-    dock: slot.querySelector('#viewDock'),
-    dispose() {
-      root.unmount();
-      slot.textContent = '';
-    }
-  };
-}
-
-export { PerspectiveDock, mountPerspectiveDockSlot };
+export { PerspectiveDock };

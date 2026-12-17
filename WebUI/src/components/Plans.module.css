@@ -1,2 +1,1 @@
-/* Plans 的视觉收口在消费方上下文 CSS（styles/record-views.css 的 subview-card、
-   record-section 与 ex-list 规则）；迁移期组件复用全局类保证零视觉变化，#119 完成后吸收进本文件。 */
+/* Plans 沿用记录视图的共享分区与列表布局。 */

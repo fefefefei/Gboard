@@ -6,7 +6,6 @@ import { renderInspectorOnly } from './inspector.js';
 import { getBuckets } from './calendar.js';
 import { nativeCommand } from './native-state.js';
 import { bindHoldConfirmBtn } from './hold-confirm.js';
-import { mountHoldConfirmTarget } from '../src/components/HoldConfirmation.jsx';
 import { createRecordCommits, eventCompletedIn, recordArchivedIn, recordPurgedFrom, recordRestoredIn } from './record-commits.js';
 
 const CARD_GAP = 8;
@@ -27,9 +26,8 @@ const listItems = (el, rowsByCard) => [...el.children].flatMap(child =>
 const liveRows = container => container.items.flatMap(item => item.row && !item.row.exiting ? [item.row] : []);
 
 let focusDeck;
-// 迁移期桥（#119 收口）：Overview 视角退场与换栏改由 React 切片编排后，未决退场经外部
-// 提供者并入公共闸门（视角切换延迟、状态同步延迟与 pagehide 强制收口共用同一判据），
-// 换栏编排经注册委托接管（railPress 冲量、聚焦收起等全局副作用仍留在 setActiveCol）。
+// Overview 经公开注册口把未决退场并入公共闸门，并把换栏编排委托给 React 组件；
+// railPress 冲量与聚焦收起等全局副作用仍由 setActiveCol 统一协调。
 let externalExits = { count: () => 0, flush() {} };
 let externalColumnSwitch = null;
 const registerExternalExits = provider => { externalExits = provider; };
@@ -435,21 +433,21 @@ function mountFocusCard({ renderCurrentView, switchWindowView, openUnifiedEditor
       });
     };
 
-    const complete = mountHoldConfirmTarget(card.querySelector('[data-hold-complete]'));
+    const complete = { el: card.querySelector('[data-hold-complete] button') };
     if (complete) holdCommit(complete, {
       command: 'completeEvent',
       verify: eventCompletedIn,
       confettiColor: ev ? getTag(ev.tagId).color : null,
       withConfetti: true
     });
-    const archive = mountHoldConfirmTarget(card.querySelector('[data-hold-archive]'));
+    const archive = { el: card.querySelector('[data-hold-archive] button') };
     if (archive) holdCommit(archive, { command: 'archiveRecord', verify: recordArchivedIn, withConfetti: false });
     card.querySelector('[data-edit-event]')?.addEventListener('click', event => {
       event.stopPropagation();
       openUnifiedEditor(rule ? { ruleId: rule.id } : { eventId: ev.id });
     });
     restoreCommit(card.querySelector('[data-restore-record]'));
-    const purge = mountHoldConfirmTarget(card.querySelector('[data-purge-record]'));
+    const purge = { el: card.querySelector('[data-purge-record] button') };
     holdCommit(purge, { command: 'purgeRecord', verify: recordPurgedFrom, withConfetti: false });
   }
 

@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
-import { OverdueTrigger, mountOverdueTriggerSlot } from '../../WebUI/src/components/OverdueTrigger.jsx';
+import { OverdueTrigger } from '../../WebUI/src/components/OverdueTrigger.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
 // Seam 是 wrap 的 hidden 类、按钮 aria-pressed/disabled 与角标数字；切换语义由组合根
@@ -65,28 +65,6 @@ describe('Overdue Trigger 切片', () => {
     await mountTrigger({ count: 2, active: false, visible: true });
     expect(page.wrap().className).toBe('overdue-trigger-wrap');
     expect(page.button().disabled).toBe(false);
-  });
-
-  test('挂载桥：sync 投影计数与激活态，button 引用供组合根绑原生监听，dispose 清槽', () => {
-    const baseline = engineCounts(engine);
-    const slot = document.createElement('span');
-    slot.id = 'overdueTriggerSlot';
-    document.body.appendChild(slot);
-    const bridge = mountOverdueTriggerSlot(slot, { count: 0, active: false, visible: false });
-    const clicked = [];
-    bridge.button.addEventListener('click', () => clicked.push('go'));
-
-    bridge.sync({ count: 4, active: true, visible: true });
-    expect(bridge.button.getAttribute('aria-pressed')).toBe('true');
-    expect(slot.querySelector('.overdue-badge-num').textContent).toBe('4');
-
-    bridge.button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    expect(clicked).toEqual(['go']);
-
-    bridge.dispose();
-    expect(slot.textContent).toBe('');
-    expect(engineCounts(engine)).toEqual(baseline);
-    slot.remove();
   });
 
   test('卸载释放：句柄计数回到基线', async () => {

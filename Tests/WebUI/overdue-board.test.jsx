@@ -1,11 +1,13 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { focusDeck, mountFocusCard } from '../../WebUI/modules/focus-card.js';
-import { renderOverdueBoard } from '../../WebUI/modules/overdue-board.js';
+import { overdueViewProps } from '../../WebUI/modules/overdue-board.js';
 import { boardState, viewState } from '../../WebUI/modules/state.js';
 import { disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+import { OverdueBoard } from '../../WebUI/src/components/OverdueBoard.jsx';
 
 // Overdue Board 视角测试：Seam 为 renderOverdueBoard 公开接口与渲染出的逾期列表。
 // 观察逾期卡片展示与打卡/归档入口，完成的旧项经写入契约进入归档箱「历史已完成」。
@@ -26,13 +28,14 @@ const freshOverdue = ({ overdue = [] } = {}) => {
   };
   const container = document.createElement('div');
   document.body.appendChild(container);
-  act(() => { renderOverdueBoard(container); });
+  const root = createRoot(container);
+  act(() => { root.render(<OverdueBoard {...overdueViewProps()} />); });
   viewState.activePane = container;
   page = {
     container,
     unmount: () => {
       // 与 renderCurrentView 同序：先跑视图销毁队列再复位 focusDeck，句柄全部释放
-      act(() => { disposeViewEffects(); focusDeck.reset(); });
+      act(() => { root.unmount(); disposeViewEffects(); focusDeck.reset(); });
       container.remove();
       page = null;
     }

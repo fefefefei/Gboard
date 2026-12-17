@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
 import { TOKENS, engine } from '../../modules/motion.js';
 import { createSegmentedCore } from '../../modules/segmented-control.js';
 import { mountElasticSegmented } from '../../modules/view-effects.js';
@@ -16,7 +14,7 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
   onSelectRef.current = onSelect;
   const currentRef = useRef(value);
   const [current, setCurrent] = useState(value);
-  // 弹性机制会重排选项父级，选项序列必须挂载期稳定；变化经挂载桥整体重建。
+  // 弹性机制会重排选项父级，选项序列必须挂载期稳定；变化时重建轨道。
   const optionsKey = options.map(option => String(option.key)).join('\u0000');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 选项序列稳定后机制挂载一次；value 的外部对账走专用 effect
@@ -46,7 +44,7 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
     elasticRef.current?.sync(false);
   }, [value]);
 
-  // 最新选择立即接受为目标：aria/选中类同步直写（乐观回显与 legacy 一致），
+  // 最新选择立即接受为目标：aria/选中类同步直写，
   // React 状态随后对齐同一真源；业务回调恰一次，快速反向以真源引用即时可读。
   const choose = key => {
     const core = coreRef.current;
@@ -134,23 +132,4 @@ function BaseSelection({ kind = 'group', label = '', options = [], value, varian
   );
 }
 
-// 迁移期挂载桥（#119 收口）：legacy 渲染点临时挂 React 根；sync 投影外部真源变化。
-// flushSync 保证 legacy 调用方（innerHTML 模板之后的场景点击、立即查询）看到已提交的 DOM。
-function mountBaseSelectionSlot(slot, initialProps = {}) {
-  const root = createRoot(slot);
-  let props = { ...initialProps };
-  const render = () => flushSync(() => root.render(<BaseSelection {...props} />));
-  render();
-  return {
-    sync(value) {
-      props = { ...props, value };
-      render();
-    },
-    dispose() {
-      root.unmount();
-      slot.textContent = '';
-    }
-  };
-}
-
-export { BaseSelection, mountBaseSelectionSlot };
+export { BaseSelection };

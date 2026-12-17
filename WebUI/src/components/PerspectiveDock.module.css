@@ -1,5 +1,1 @@
-/* 迁移期挂载槽位（#119 收口）：顶栏左侧槽位由 index.html 留出，React 根渲染进槽内，
-   display:contents 让 Perspective Dock 直接成为顶栏 flex 行的成员，布局与旧骨架一致。 */
-:global(#viewDockSlot) {
-  display: contents;
-}
+/* Perspective Dock 直接作为顶栏 flex 行的成员参与布局。 */

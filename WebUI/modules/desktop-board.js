@@ -1,12 +1,11 @@
 import { getBuckets } from './calendar.js';
 import { nativeState, railPress, ui, viewLayers, viewState } from './state.js';
-import { ICONS } from './icons.js';
-import { renderOverview } from './overview.js';
-import { renderPlans } from './plans.js';
-import { renderOverdueBoard } from './overdue-board.js';
-import { renderArchiveView } from './archive-box.js';
-import { renderEditorView } from './event-editor.js';
-import { renderSettingsView } from './app-settings.js';
+import { overviewViewProps } from './overview.js';
+import { plansViewProps } from './plans.js';
+import { overdueViewProps } from './overdue-board.js';
+import { archiveViewProps } from './archive-box.js';
+import { editorViewProps } from './event-editor.js';
+import { settingsViewProps } from './app-settings.js';
 import { disposeViewEffects } from './view-effects.js';
 import { focusDeck } from './focus-card.js';
 import { renderInspectorOnly } from './inspector.js';
@@ -14,10 +13,9 @@ import { client } from './environment.js';
 import { nativeCommand, reportNativeError } from './native-state.js';
 import { TOKENS, clamp, engine } from './motion.js';
 
-// Overdue Trigger 状态投影桥由组合根连接；未连接时（直测替身宿主）回写旧骨架 DOM（#119 收口移除）。
-let overdueTriggerBridge = null;
-function connectOverdueTrigger(bridge) {
-  overdueTriggerBridge = bridge;
+let viewHost = null;
+function connectViewHost(host) {
+  viewHost = host;
 }
 
 function updateTopBarUI() {
@@ -25,20 +23,7 @@ function updateTopBarUI() {
   viewState.lastOverdue = overdue.map(ev => ev.id).join(',');
   const showOverdue = overdue.length > 0 || ui.view === 'overdue';
   const active = ui.view === 'overdue';
-  if (overdueTriggerBridge) {
-    overdueTriggerBridge.sync({ count: overdue.length, active, visible: showOverdue });
-  } else {
-    const wrap = document.getElementById('overdueTriggerWrap');
-    const ovBtn = document.getElementById('btnOverdueToggle');
-    wrap.classList.toggle('hidden', !showOverdue);
-    ovBtn.disabled = !showOverdue;
-    ovBtn.setAttribute('aria-pressed', String(active));
-    ovBtn.classList.toggle('active', active);
-    ovBtn.innerHTML = `${ICONS.overdue}<span class="overdue-badge-num tabular">${overdue.length}</span>`;
-  }
-
-  document.getElementById('btnToolNew').classList.toggle('active-tool', ui.view === 'editor');
-  document.getElementById('btnToolSettings').classList.toggle('active-tool', ui.view === 'settings');
+  viewHost?.updateOverdue({ count: overdue.length, active, visible: showOverdue });
 }
 
 // 组合根在 React 外壳挂载后回填；直测仍在模块加载期从同构替身宿主解析。
@@ -48,7 +33,14 @@ function connectDesktopBoardShell(nextBoardWindow, nextViewport) {
   boardWindow = nextBoardWindow;
   viewport = nextViewport;
 }
-const viewRenderers = { overview: renderOverview, plans: renderPlans, overdue: renderOverdueBoard, archive: renderArchiveView, editor: renderEditorView, settings: renderSettingsView };
+const viewBuilders = {
+  overview: overviewViewProps,
+  plans: plansViewProps,
+  overdue: overdueViewProps,
+  archive: archiveViewProps,
+  editor: editorViewProps,
+  settings: settingsViewProps
+};
 
 function createViewLayer(pane, value) {
   return { pane, fade: engine.acquire({ value, params: TOKENS.fade }) };
@@ -60,7 +52,10 @@ function retireViewLayer(key, layer) {
   layer.fade.retarget(0, result => {
     if (result !== 'completed') return;
     layer.pane.remove();
-    if (viewLayers.get(key) === layer) viewLayers.delete(key);
+    if (viewLayers.get(key) === layer) {
+      viewLayers.delete(key);
+      viewHost?.removeView(key);
+    }
     layer.fade.release();
   });
 }
@@ -74,7 +69,8 @@ function renderCurrentView() {
     viewport.appendChild(viewState.activePane);
   }
   const scroll = new Map([...viewState.activePane.querySelectorAll('[data-scroll]')].map(el => [el.dataset.scroll, el.scrollTop]));
-  viewRenderers[ui.view](viewState.activePane);
+  const props = viewBuilders[ui.view]?.();
+  if (props) viewHost?.updateView(ui.view, viewState.activePane, props);
   viewState.activePane.querySelectorAll('[data-scroll]').forEach(el => { el.scrollTop = scroll.get(el.dataset.scroll) || 0; });
   updateTopBarUI();
   renderInspectorOnly();
@@ -131,4 +127,4 @@ function resetBoardFrame() {
   focusDeck.remeasureTargets();
 }
 
-export { connectDesktopBoardShell, connectOverdueTrigger, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };
+export { connectDesktopBoardShell, connectViewHost, updateTopBarUI, boardWindow, renderCurrentView, mountInitialViewLayer, switchWindowView, renderViewMotion, resetBoardFrame };

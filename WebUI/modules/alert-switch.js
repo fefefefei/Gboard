@@ -2,7 +2,7 @@ import { createAnalogClock, mountAnalogClock, renderAnalogClock } from './analog
 import { mountBellButton } from './bell-button.js';
 import { formatYMD, weekdayNames } from './calendar.js';
 import { simNow } from './environment.js';
-import { ICONS, SCHEDULE_FREQUENCIES } from './icons.js';
+import { SCHEDULE_FREQUENCIES } from './icons.js';
 import { mountGenie, mountGooSplit } from './magical-reveal.js';
 import { clamp, engine, f2, TOKENS } from './motion.js';
 import { createNumberDial } from './number-dial.js';
@@ -10,58 +10,6 @@ import { mountScheduleCalendarPanel } from './schedule-calendar.js';
 import { mountToggleSwitch, renderToggleSwitchHtml } from './segmented-control.js';
 import { syncTransient, viewDisposers } from './view-effects.js';
 
-function renderScheduleFields(d) {
-  const pull = (card, label) => `
-    <span class="schedule-slot">
-      <button type="button" class="sym-btn md goo-pull-btn" data-schedule-card="${card}" aria-label="${label}" title="${label}"
-        aria-controls="scheduleCard" aria-expanded="false">${ICONS.chevronU}</button>
-    </span>`;
-  return `
-    <div class="subview-foot editor-foot" data-module="alert-switch">
-      <div class="schedule-card-layer" id="scheduleCardLayer">
-        <div class="schedule-card" id="scheduleCard" role="dialog" aria-label="排期设置" hidden></div>
-      </div>
-      <div class="schedule-modes">
-        <div class="schedule-row" data-schedule-mode="once">
-          <svg class="goo-fluid" aria-hidden="true"></svg>
-          <div class="schedule-side">
-            <button type="button" class="sym-btn md schedule-anchor" id="scheduleCalendar" aria-label="排期" title="排期" aria-pressed="false">
-              <svg viewBox="0 0 32 32" aria-hidden="true">
-                <g transform="translate(4 4)">
-                  <path data-calendar-line d="M3 10h18"/><path d="M8 2v4m8-4v4"/>
-                  <g transform="translate(12 13)">
-                    <path data-calendar-outline/>
-                    <path data-calendar-edge pathLength="100" d="M9 5.25V7C9 8.104 8.104 9 7 9H-7C-8.104 9-9 8.104-9 7V5.25"/>
-                  </g>
-                </g>
-              </svg>
-            </button>
-            ${pull('due', '设置日期与时刻')}
-          </div>
-          <div class="schedule-side end">
-            ${pull('reminder', '设置提醒时间')}
-            <button type="button" class="sym-btn md bell-btn schedule-anchor" id="btnNotifyOnce" aria-label="提醒" title="提醒" aria-pressed="false"></button>
-          </div>
-        </div>
-        <div class="schedule-row" data-schedule-mode="recurring">
-          <svg class="goo-fluid" aria-hidden="true"></svg>
-          <div class="schedule-side schedule-primary">
-            ${d.type !== 'instance' ? `
-              ${renderToggleSwitchHtml(SCHEDULE_FREQUENCIES, { cls: 'schedule-frequency schedule-anchor', label: '每周循环' })}
-              ${pull('weekdays', '设置每周触发日')}
-            ` : ''}
-          </div>
-          <div class="schedule-side end">
-            ${pull('recurringReminder', '设置提醒时刻')}
-            <button type="button" class="sym-btn md bell-btn schedule-anchor" id="btnNotifyRecurring" aria-label="提醒" title="提醒" aria-pressed="false"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-// 日历图标折叠绘制：运动由公共机制独占（替换原自建 dt/(8/30) 帧插值），绘制只读句柄值。
 function mountScheduleCalendar(button, initial, motion) {
   const line = button.querySelector('[data-calendar-line]');
   const outline = button.querySelector('[data-calendar-outline]');
@@ -580,4 +528,4 @@ function mountScheduleFields(root, draft, clearError, { setPresentation, engine:
   };
 }
 
-export { mountScheduleFields, renderScheduleFields };
+export { mountScheduleFields };

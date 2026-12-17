@@ -1,6 +1,4 @@
 import { useLayoutEffect, useRef } from 'react';
-import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
 import { ICONS } from '../../modules/icons.js';
 import { ui } from '../../modules/state.js';
 import { mountTagPickerSection, TAG_PICKER } from '../../modules/tag-picker.js';
@@ -43,19 +41,4 @@ function TagPicker({ draft }) {
   );
 }
 
-// 迁移期挂载桥（#119 收口）：legacy 渲染点临时挂 React 根；flushSync 保证挂载后的
-// 同步查询与焦点定位看到已提交的标签轨。结构化替身宿主（直测）没有 React 渲染面。
-function mountTagPickerSlot(slot, draft) {
-  if (!slot || slot.nodeType !== 1) return { dispose() {} };
-  const root = createRoot(slot);
-  const render = () => flushSync(() => root.render(<TagPicker draft={draft} />));
-  render();
-  return {
-    dispose() {
-      root.unmount();
-      slot.textContent = '';
-    }
-  };
-}
-
-export { mountTagPickerSlot, TagPicker };
+export { TagPicker };

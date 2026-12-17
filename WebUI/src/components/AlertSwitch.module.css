@@ -1,5 +1,1 @@
-/* 迁移期挂载槽位（#119 收口）：底栏由 legacy 模板留槽，React 根渲染进槽内，
-   display:contents 让 .editor-foot 直接成为 subview-card 的 flex 成员，布局与旧模板一致。 */
-:global(.editor-foot-slot) {
-  display: contents;
-}
+/* Alert Switch 的上下文外观由事件编辑器的共享令牌与布局规则统一承载。 */

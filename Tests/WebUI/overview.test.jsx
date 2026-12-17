@@ -1,19 +1,23 @@
 import { act } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { focusDeck, mountFocusCard } from '../../WebUI/modules/focus-card.js';
-import { connectOverview, renderOverview } from '../../WebUI/modules/overview.js';
+import { connectOverview, overviewViewProps } from '../../WebUI/modules/overview.js';
 import { connectNativeState, nativeCommand, applyNativeState } from '../../WebUI/modules/native-state.js';
 import { client } from '../../WebUI/modules/environment.js';
 import { boardState, nativeState, ui, viewState } from '../../WebUI/modules/state.js';
 import { disposeViewEffects } from '../../WebUI/modules/view-effects.js';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
+import { Overview } from '../../WebUI/src/components/Overview.jsx';
 
 // Overview 视角测试：Seam 为 renderOverview 公开接口与双栏 DOM。观察双栏互补、聚焦
 // 连续性、打卡/归档/恢复经写入契约与真实预览适配器（内存后端）往返、刷新身份连续、
 // 换栏编排与句柄卸载释放。不 mock 仓库内部协作者；权威数据以 client.snapshot() 为准。
 
-mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview() {} });
+let rerenderOverview = () => {};
+mountFocusCard({ renderCurrentView() {}, switchWindowView() {}, openUnifiedEditor() {}, renderOverview: () => rerenderOverview() });
 
 // 与生产 app.js 帧闸门同序：未决状态同步在闸门清空后先应用权威快照，再回落到重渲染
 const productionFrameRender = () => {
@@ -23,7 +27,7 @@ const productionFrameRender = () => {
     applyNativeState(state);
     return;
   }
-  renderOverview(viewState.activePane);
+  rerenderOverview();
 };
 
 connectOverview({ renderCurrentView: productionFrameRender, openUnifiedEditor() {} });
@@ -56,16 +60,21 @@ const freshOverview = async ({ activeCol = 'pending' } = {}) => {
   viewState.confirmFeedbacks = 0;
   const container = document.createElement('div');
   document.body.appendChild(container);
-  act(() => { renderOverview(container); });
+  const root = createRoot(container);
+  const renderNow = () => flushSync(() => root.render(<Overview {...overviewViewProps()} />));
+  const render = () => act(renderNow);
+  rerenderOverview = renderNow;
   viewState.activePane = container;
   ui.view = 'overview';
+  renderNow();
   page = {
     container,
-    rerender: () => act(() => { renderOverview(container); }),
+    rerender: render,
     unmount: () => {
-      // 与视角切换同前提：面板不再是活跃面板时挂载桥才会收口
+      // 面板不再是活跃面板，并卸载生产 React 树与视角运动。
       viewState.activePane = document.createElement('div');
-      act(() => { disposeViewEffects(); focusDeck.reset(); });
+      rerenderOverview = () => {};
+      act(() => { root.unmount(); disposeViewEffects(); focusDeck.reset(); });
       container.remove();
       page = null;
     }
@@ -236,6 +245,47 @@ describe('Overview 视角', () => {
     advance(2);
     expect(page.container.querySelectorAll('.column-fall-layer').length).toBe(0, '全部捕获层稳定后移除');
     expect(detailIds(page.container)).toEqual(['e1', 'e3', 'e4', 'e7b', 'e7', 'e6b', 'e6', 'event-r4:2026-12-04']);
+  });
+
+  test('A 提交中可确认无关的 B：两张卡各自提交、各自退场', async () => {
+    await freshOverview();
+    fire(page.container.querySelector('[data-card-id="e1"] [data-hold-complete] button'), 'pointerdown');
+    advance(0.9);
+    await act(async () => {});
+    expect(authorityEvent('e1').completedAt).toBeTruthy();
+
+    // e1 反馈窗口未走完时确认 e3：两条提交互不阻塞
+    fire(page.container.querySelector('[data-card-id="e3"] [data-hold-complete] button'), 'pointerdown');
+    advance(0.9);
+    await act(async () => {});
+    await act(async () => {});
+    expect(authorityEvent('e3').completedAt, '无关卡的提交不受 e1 提交影响').toBeTruthy();
+    advance(4);
+    expect(readCard(page.container, 'e1')).toBeNull();
+    expect(readCard(page.container, 'e3')).toBeNull();
+    expect(viewState.confirmFeedbacks).toBe(0);
+  });
+
+  test('退场未收口时帧闸门延迟重建：退场接续不复活；收口后按权威数据离场', async () => {
+    await freshOverview();
+    fire(page.container.querySelector('[data-card-id="e1"] [data-hold-complete] button'), 'pointerdown');
+    advance(0.9);
+    await act(async () => {});
+    advance(0.6);
+    // 生产帧闸门（app.js 同序）：有未决退场时不重建面板，退场接续且卡不可交互
+    expect(focusDeck.hasPendingExits()).toBe(true);
+    productionFrameRender();
+    const during = readCard(page.container, 'e1');
+    expect(during, '退场在途的面板不被重建').not.toBeNull();
+    expect(during.inert).toBe(true);
+    advance(3);
+    expect(readCard(page.container, 'e1')).toBeNull();
+    // 闸门清空后应用权威快照：已完成的 e1 不再回到待办列表
+    productionFrameRender();
+    advance(0.4);
+    expect(readCard(page.container, 'e1')).toBeNull();
+    expect(detailIds(page.container)).not.toContain('e1');
+    expect(viewState.confirmFeedbacks).toBe(0);
   });
 
   test('卸载释放句柄：视角句柄计数回到基线', async () => {

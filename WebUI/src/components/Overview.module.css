@@ -1,2 +1,1 @@
-/* Overview 的视觉收口在消费方上下文 CSS（styles/record-views.css 与 desktop-board.css 的
-   board-two-cols、overview-detail 与 ex-list 规则）；迁移期组件复用全局类保证零视觉变化，#119 完成后吸收进本文件。 */
+/* Overview 的两栏布局与互补记录列表共享看板设计令牌。 */

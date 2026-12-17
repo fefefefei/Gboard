@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { engine } from '../../WebUI/modules/motion.js';
 import { getTag } from '../../WebUI/modules/tag.js';
-import { Tag, mountTagSlot } from '../../WebUI/src/components/Tag.jsx';
+import { Tag } from '../../WebUI/src/components/Tag.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
 // Seam 是组件公开 props 与徽章节点的类名、球底背景与图标结构；默认标签回退走生产 getTag。
@@ -69,26 +69,6 @@ describe('Tag 切片', () => {
     await mount({ tag: { color: '#3898FF', icon: 'pill' } });
     expect(page.el().style.background, '不同颜色渲染不同球底').not.toBe(customBackground);
     expect(page.el().querySelector('svg path')).toBeTruthy();
-  });
-
-  test('挂载桥：槽位渲染徽章，sync 换标签，dispose 清空槽位且句柄回基线', () => {
-    const baseline = engineCounts(engine);
-    const slot = document.createElement('span');
-    slot.className = 'tag-badge-slot';
-    document.body.appendChild(slot);
-    const bridge = mountTagSlot(slot, { tagId: 'health', className: 'tag-badge' });
-    const badge = slot.querySelector('[data-exp-tag]');
-    expect(badge, 'flushSync 后徽章立即可查询').toBeTruthy();
-    expect(badge.className).toBe('tag-badge orb-surface');
-    const before = badge.style.background;
-
-    bridge.sync('writing');
-    expect(slot.querySelector('[data-exp-tag]').style.background).not.toBe(before);
-
-    bridge.dispose();
-    expect(slot.textContent).toBe('');
-    expect(engineCounts(engine)).toEqual(baseline);
-    slot.remove();
   });
 
   test('卸载释放：句柄计数回到基线', async () => {

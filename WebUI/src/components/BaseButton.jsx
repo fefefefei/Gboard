@@ -1,6 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
 import { mountButton } from '../../modules/button.js';
 import { CheckIcon } from './checkIcon.jsx';
 import styles from './BaseButton.module.css';
@@ -64,27 +62,4 @@ function BaseButton({
   );
 }
 
-// 迁移期挂载桥（#119 收口）：legacy 渲染点临时挂 React 根；setEnabled/setBusy 投影为 props。
-// flushSync 保证 legacy 调用方（innerHTML 模板之后的立即查询）看到已提交的 DOM。
-function mountBaseButtonSlot(slot, initialProps = {}) {
-  const root = createRoot(slot);
-  let props = { ...initialProps };
-  const render = () => flushSync(() => root.render(<BaseButton {...props} />));
-  render();
-  return {
-    setEnabled(on) {
-      props = { ...props, disabled: !on };
-      render();
-    },
-    setBusy(on) {
-      props = { ...props, busy: Boolean(on) };
-      render();
-    },
-    dispose() {
-      root.unmount();
-      slot.textContent = '';
-    }
-  };
-}
-
-export { BaseButton, mountBaseButtonSlot };
+export { BaseButton };

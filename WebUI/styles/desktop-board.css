@@ -24,6 +24,7 @@
   user-select: none;
 }
 .board-window[hidden] { display: none; }
+.app-root { display: contents; }
 .menubar-left { display: flex; align-items: center; gap: 10px; }
 
 .stage {

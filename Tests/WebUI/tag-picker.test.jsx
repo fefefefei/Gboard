@@ -1,11 +1,12 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { simNow, client } from '../../WebUI/modules/environment.js';
 import { createEventDraft } from '../../WebUI/modules/event-draft.js';
 import { engine } from '../../WebUI/modules/motion.js';
 import { connectNativeState, nativeCommand } from '../../WebUI/modules/native-state.js';
 import { boardState, ui } from '../../WebUI/modules/state.js';
-import { mountTagPickerSlot } from '../../WebUI/src/components/TagPicker.jsx';
+import { TagPicker } from '../../WebUI/src/components/TagPicker.jsx';
 import { engineCounts } from '../../WebUI/src/dev-preview/hostScenes.js';
 
 // Seam 是标签轨公开交互面（标签球 aria-pressed/aria-label、轨道 data-tag-id）与
@@ -45,11 +46,13 @@ const mountPicker = ({ tagId = 'default' } = {}) => {
   document.body.appendChild(container);
   const draft = createEventDraft({ now: simNow, tagId });
   draft.change({ field: 'title', value: '标签用例' });
+  const root = createRoot(container);
   act(() => {
+    root.render(<TagPicker draft={draft} />);
     page = {
       container,
       draft,
-      bridge: mountTagPickerSlot(container, draft),
+      bridge: { dispose: () => act(() => root.unmount()) },
       unmount: () => {
         page.bridge.dispose();
         container.remove();
@@ -182,5 +185,77 @@ describe('Tag Picker 卸载释放', () => {
     expect(ui.syncTagPicker).toBeNull();
     await flushWrites();
     expect(engineCounts(engine)).toEqual(baseline);
+  });
+});
+
+// —— 迁移自 stub-dom 套件 tag-picker-behavior.test.mjs 的公开交互覆盖 ——
+
+describe('Tag Picker 手势取消与保护', () => {
+  test('新建手势打开途中窗口失焦取消：不提交；随后重开确认恰一次写入', async () => {
+    mountPicker();
+    const seeded = boardState.store.tags.map(tag => tag.id);
+    click(addButton());
+    advance(0.06);
+    expect(document.querySelector('.tag-gesture')).not.toBeNull();
+
+    window.dispatchEvent(new Event('blur'));
+    advance(1);
+    gestureDone();
+    await flushWrites();
+    expect(boardState.store.tags.filter(tag => !seeded.includes(tag.id)).length).toBe(0);
+
+    click(addButton());
+    advance(1);
+    confirmGesture();
+    advance(0.3);
+    confirmGesture();
+    await flushWrites();
+    advance(1);
+    gestureDone();
+    expect(boardState.store.tags.filter(tag => !seeded.includes(tag.id)).length).toBe(1);
+  });
+
+  test('拖拽未达阈值松手取消：不发起删除，拖拽球回位后移除', async () => {
+    mountPicker();
+    pill('writing').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 80, clientY: 60, bubbles: true, cancelable: true }));
+    advance(0.2);
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, cancelable: true }));
+    await flushWrites();
+    advance(4);
+    expect(boardState.store.tags.some(tag => tag.id === 'writing')).toBe(true);
+    expect(document.querySelector('.tag-drag-ghost')).toBeNull();
+    expect(pill('writing')).not.toBeNull();
+  });
+
+  test('默认 Tag 拖拽删除受保护：武装环不推进，松手不发起删除', async () => {
+    mountPicker();
+    pill('default').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 200, clientY: 300, bubbles: true, cancelable: true }));
+    advance(2);
+    // jsdom 矩形为零，移出即超出阈值：受保护的 Tag 不进入武装态
+    const ghost = document.querySelector('.tag-drag-ghost');
+    expect(ghost, '拖拽球在途').not.toBeNull();
+    expect(ghost.classList.contains('armed'), '默认 Tag 的武装环不推进').toBe(false);
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, cancelable: true }));
+    await flushWrites();
+    advance(4);
+    expect(boardState.store.tags.some(tag => tag.id === 'default')).toBe(true);
+    expect(pill('default')).not.toBeNull();
+  });
+
+  test('确认提交后立即卸载：写入仍执行恰一次，新 Tag 入库', async () => {
+    mountPicker();
+    const seeded = boardState.store.tags.map(tag => tag.id);
+    click(addButton());
+    advance(1);
+    confirmGesture();
+    advance(0.3);
+    confirmGesture();
+    page.unmount();
+    await flushWrites();
+    advance(1);
+    const created = boardState.store.tags.filter(tag => !seeded.includes(tag.id));
+    expect(created.length).toBe(1);
   });
 });

@@ -1,9 +1,3 @@
-/* 迁移期挂载槽位（#119 收口）：长按按钮由 legacy 模板留槽，React 根渲染进槽内，
-   display:contents 让按钮直接成为动作区 flex 行的成员，间距与旧模板一致。 */
-:global(.hold-confirm-slot) {
-  display: contents;
-}
-
 /* 图标包装层不参与布局：svg 直接成为按钮圆心的 flex 成员，与旧模板结构一致。 */
 .icon {
   display: contents;
